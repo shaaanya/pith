@@ -1,6 +1,7 @@
 """Durable contextual groups, with revision-checked atomic organization updates."""
 from __future__ import annotations
 
+import json
 import re
 
 from pith.store.db import transaction
@@ -19,7 +20,8 @@ class ConflictError(Exception):
 def read(conn) -> dict:
     """Read one consistent snapshot, excluding soft-deleted group members."""
     with transaction(conn):
-        revision = conn.execute("SELECT revision FROM desk_state WHERE singleton=1").fetchone()[0]
+        state = conn.execute("SELECT revision, last_auto FROM desk_state WHERE singleton=1").fetchone()
+        revision = state["revision"]
         groups = []
         for row in conn.execute("SELECT * FROM desk_groups ORDER BY position, id"):
             members = conn.execute(
@@ -33,9 +35,12 @@ def read(conn) -> dict:
                       "shelf": r["shelf_id"] or "other"} for r in members]
             groups.append({"id": row["id"], "title": row["title"],
                            "description": row["description"], "icon": row["icon"],
-                           "focused": bool(row["focused"]), "item_ids": [r["id"] for r in items],
+                           "focused": bool(row["focused"]), "created_by": row["created_by"],
+                           "item_ids": [r["id"] for r in items],
                            "items": items})
-        return {"revision": revision, "groups": groups}
+        undo = json.loads(state["last_auto"]) if state["last_auto"] else None
+        return {"revision": revision, "groups": groups,
+                "can_undo_auto": bool(undo and undo["revision"] == revision)}
 
 
 def _text(group, key: str, cap: int, *, required: bool = False) -> str:
@@ -46,7 +51,8 @@ def _text(group, key: str, cap: int, *, required: bool = False) -> str:
 
 
 def _validate(body) -> tuple[int, list[dict]]:
-    if not isinstance(body, dict) or set(body) != {"revision", "groups"}:
+    # can_undo_auto is read-only: a client that sends back what it GOT is accepted and the key ignored
+    if not isinstance(body, dict) or set(body) - {"can_undo_auto"} != {"revision", "groups"}:
         raise ValueError("expected {revision, groups}")
     revision, groups = body["revision"], body["groups"]
     if type(revision) is not int or revision < 0:
@@ -55,7 +61,8 @@ def _validate(body) -> tuple[int, list[dict]]:
         raise ValueError(f"groups must be a list of at most {MAX_GROUPS} groups")
     clean, seen, member_count = [], set(), 0
     for group in groups:
-        if not isinstance(group, dict) or set(group) != {
+        # created_by is read-only (the server decides it); a client echoing it back is ignored
+        if not isinstance(group, dict) or set(group) - {"created_by"} != {
                 "id", "title", "description", "icon", "focused", "item_ids"}:
             raise ValueError("expected group {id, title, description, icon, focused, item_ids}")
         gid = group["id"]
@@ -79,27 +86,98 @@ def _validate(body) -> tuple[int, list[dict]]:
     return revision, clean
 
 
+def _check_items(conn, groups) -> None:
+    for iid in {iid for group in groups for iid in group["item_ids"]}:
+        if conn.execute("SELECT 1 FROM knowledge_items WHERE id=? AND deleted_at IS NULL"
+                        " AND kind IN ('note','summary')", (iid,)).fetchone() is None:
+            raise ValueError("One of the chosen notes is unavailable. Reload your desk and try again.")
+
+
+def _write(conn, groups, origin_of, extra_sql="", extra_args=()) -> None:
+    """Rewrite every group (positions follow list order) and bump the revision. Caller holds the
+    transaction and has checked the revision."""
+    conn.execute("DELETE FROM desk_groups")
+    for position, group in enumerate(groups):
+        conn.execute("INSERT INTO desk_groups(id,title,description,icon,position,focused,created_by)"
+                     " VALUES (?,?,?,?,?,?,?)",
+                     (group["id"], group["title"], group["description"], group["icon"], position,
+                      int(group["focused"]), origin_of(group)))
+        conn.executemany("INSERT INTO desk_group_items(group_id,item_id,position) VALUES (?,?,?)",
+                         [(group["id"], iid, i) for i, iid in enumerate(group["item_ids"])])
+    conn.execute("UPDATE desk_state SET revision=revision+1" + extra_sql + " WHERE singleton=1",
+                 extra_args)
+
+
+def _current(conn, revision) -> None:
+    if revision != conn.execute("SELECT revision FROM desk_state WHERE singleton=1").fetchone()[0]:
+        raise ConflictError("Your desk changed in another window. Reload it before making changes.")
+
+
 def replace(conn, body) -> dict:
-    """Replace group organization atomically; reject stale writes without changing data."""
+    """The user's save: replace group organization atomically; reject stale writes without changing
+    data. A group the user changed (title, description, icon, members or their order) becomes theirs."""
     revision, groups = _validate(body)
     with transaction(conn):
-        current = conn.execute("SELECT revision FROM desk_state WHERE singleton=1").fetchone()[0]
-        if revision != current:
-            raise ConflictError("Your desk changed in another window. Reload it before making changes.")
-        ids = {iid for group in groups for iid in group["item_ids"]}
-        for iid in ids:
-            if conn.execute("SELECT 1 FROM knowledge_items WHERE id=? AND deleted_at IS NULL"
-                            " AND kind IN ('note','summary')", (iid,)).fetchone() is None:
-                raise ValueError("One of the chosen notes is unavailable. Reload your desk and try again.")
-        conn.execute("DELETE FROM desk_groups")
-        for position, group in enumerate(groups):
-            conn.execute("INSERT INTO desk_groups(id,title,description,icon,position,focused)"
-                         " VALUES (?,?,?,?,?,?)", (group["id"], group["title"], group["description"],
-                                                  group["icon"], position, int(group["focused"])))
-            conn.executemany("INSERT INTO desk_group_items(group_id,item_id,position) VALUES (?,?,?)",
-                             [(group["id"], iid, i) for i, iid in enumerate(group["item_ids"])])
-        conn.execute("UPDATE desk_state SET revision=revision+1 WHERE singleton=1")
+        _current(conn, revision)
+        _check_items(conn, groups)
+        old = {r["id"]: r for r in conn.execute("SELECT * FROM desk_groups")}
+        members = {}
+        for r in conn.execute("SELECT group_id, item_id FROM desk_group_items ORDER BY group_id, position"):
+            members.setdefault(r["group_id"], []).append(r["item_id"])
+
+        def origin(g):
+            o = old.get(g["id"])
+            same = o is not None and (g["title"], g["description"], g["icon"], g["item_ids"]) == (
+                o["title"], o["description"], o["icon"], members.get(g["id"], []))
+            return o["created_by"] if same else "user"
+        _write(conn, groups, origin, ", last_auto=NULL")
         return read(conn)
+
+
+def plain(group) -> dict:
+    return {k: group[k] for k in ("id", "title", "description", "icon", "focused", "item_ids")}
+
+
+def apply_auto(conn, snapshot: dict, groups: list[dict], origins: dict[str, str], loose_left: int) -> dict:
+    """Pith's own write: `groups` is the full new list (user groups unchanged), `origins` maps group id
+    to created_by. Revision-checked against `snapshot`; keeps what is needed to undo it."""
+    with transaction(conn):
+        _current(conn, snapshot["revision"])
+        _validate({"revision": snapshot["revision"], "groups": groups})
+        _check_items(conn, groups)
+        before = {"revision": snapshot["revision"] + 1,
+                  "groups": [{**plain(g), "created_by": g["created_by"]} for g in snapshot["groups"]]}
+        _write(conn, groups, lambda g: origins[g["id"]],
+               ", auto_loose=?, last_auto=?", (loose_left, json.dumps(before)))
+        return read(conn)
+
+
+def undo_auto(conn, revision: int, loose_now: int) -> dict:
+    """Restore the desk as it was before Pith's last auto run, if nothing changed since."""
+    with transaction(conn):
+        _current(conn, revision)
+        row = conn.execute("SELECT last_auto FROM desk_state WHERE singleton=1").fetchone()[0]
+        before = json.loads(row) if row else None
+        if not before or before["revision"] != revision:
+            raise ConflictError("There is nothing of Pith's to undo.")
+        groups = before["groups"]
+        _check_items_live(conn, groups)
+        origins = {g["id"]: g["created_by"] for g in groups}
+        _write(conn, groups, lambda g: origins[g["id"]], ", auto_loose=?, last_auto=NULL", (loose_now,))
+        return read(conn)
+
+
+def _check_items_live(conn, groups) -> None:
+    """Undo tolerates notes deleted since: they simply drop out of the restored groups."""
+    for g in groups:
+        g["item_ids"] = [i for i in g["item_ids"] if conn.execute(
+            "SELECT 1 FROM knowledge_items WHERE id=? AND deleted_at IS NULL", (i,)).fetchone()]
+
+
+def mark_checked(conn, loose: int) -> None:
+    """An auto run found nothing to do: remember the loose count so it does not re-run every note."""
+    with transaction(conn):
+        conn.execute("UPDATE desk_state SET auto_loose=? WHERE singleton=1", (loose,))
 
 
 def rebind(conn, replaced_ids: list[str], replacement_id: str | None) -> None:

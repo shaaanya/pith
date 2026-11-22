@@ -228,11 +228,28 @@ export const useDesk = () =>
 export function useSaveDesk() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (desk: S.Desk) =>
+    mutationFn: (desk: Pick<S.Desk, "revision" | "groups">) =>
       request(S.Desk, "PATCH", "/api/desk", {
         revision: desk.revision,
-        groups: desk.groups.map(({ items: _items, ...group }) => group),
+        groups: desk.groups.map(({ items: _items, created_by: _by, ...group }) => group),
       }),
     onSuccess: (data) => qc.setQueryData(["desk"], data),
+  });
+}
+
+/** Pith groups the notes that are in no group yet. The server only adds; it never rearranges. */
+export function useOrganizeDesk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => request(S.OrganizeResult, "POST", "/api/desk/organize", {}),
+    onSuccess: (r) => qc.setQueryData(["desk"], r.desk),
+  });
+}
+
+export function useUndoAutoDesk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (revision: number) => request(S.Desk, "POST", "/api/desk/undo-auto", { revision }),
+    onSuccess: (desk) => qc.setQueryData(["desk"], desk),
   });
 }

@@ -1,0 +1,202 @@
+[
+ {
+  "topic": "postgres",
+  "title": "Postgres logical replication",
+  "body": "Set wal_level=logical, create a publication on the primary, subscribe from the replica. Sequences are not replicated."
+ },
+ {
+  "topic": "postgres",
+  "title": "Fixing slow Postgres queries",
+  "body": "Run EXPLAIN ANALYZE, look for sequential scans on big tables, add a btree index on the filter column."
+ },
+ {
+  "topic": "postgres",
+  "title": "Postgres vacuum and bloat",
+  "body": "Autovacuum reclaims dead tuples. Tune autovacuum_vacuum_scale_factor for large tables."
+ },
+ {
+  "topic": "postgres",
+  "title": "pgbouncer connection pooling",
+  "body": "Transaction pooling lets a few server connections serve thousands of clients; prepared statements need care."
+ },
+ {
+  "topic": "postgres",
+  "title": "Postgres JSONB indexing",
+  "body": "A GIN index on a jsonb column speeds up containment queries with the @> operator."
+ },
+ {
+  "topic": "kubernetes",
+  "title": "Debugging a crashing pod",
+  "body": "kubectl describe pod, then kubectl logs --previous. Exit code 137 usually means OOMKilled."
+ },
+ {
+  "topic": "kubernetes",
+  "title": "Kubernetes resource limits",
+  "body": "Requests are what the scheduler reserves, limits are the hard cap. Set memory limits above the working set."
+ },
+ {
+  "topic": "kubernetes",
+  "title": "Helm chart basics",
+  "body": "helm create scaffolds a chart; values.yaml holds defaults; helm upgrade --install is idempotent."
+ },
+ {
+  "topic": "kubernetes",
+  "title": "k9s terminal UI for clusters",
+  "body": "k9s shows pods, logs and shells in a keyboard driven terminal UI for any kube context."
+ },
+ {
+  "topic": "kubernetes",
+  "title": "Kubernetes ingress and TLS",
+  "body": "An ingress controller routes hostnames to services; cert-manager issues certificates automatically."
+ },
+ {
+  "topic": "rust",
+  "title": "Rust ownership and borrowing",
+  "body": "Each value has one owner; borrows must not outlive it. The borrow checker enforces this at compile time."
+ },
+ {
+  "topic": "rust",
+  "title": "Rust error handling with Result",
+  "body": "Use the question mark operator to propagate errors; thiserror derives error types for libraries."
+ },
+ {
+  "topic": "rust",
+  "title": "cargo-flamegraph profiling",
+  "body": "Install cargo-flamegraph and run cargo flamegraph to see hot paths in a release build."
+ },
+ {
+  "topic": "rust",
+  "title": "Async Rust with tokio",
+  "body": "tokio runs futures on a thread pool; avoid blocking calls inside async functions, use spawn_blocking."
+ },
+ {
+  "topic": "rust",
+  "title": "Rust lifetimes explained",
+  "body": "A lifetime annotation names how long a reference is valid; most are inferred by the compiler."
+ },
+ {
+  "topic": "baking",
+  "title": "Sourdough starter feeding",
+  "body": "Keep 50g starter, add 50g flour and 50g water at 24C. It doubles in four to six hours."
+ },
+ {
+  "topic": "baking",
+  "title": "Baking crusty bread at home",
+  "body": "Preheat a dutch oven to 250C, bake covered 20 minutes, then uncovered until deep brown."
+ },
+ {
+  "topic": "baking",
+  "title": "Hydration in bread dough",
+  "body": "Higher hydration gives an open crumb but sticky dough; stretch and fold instead of kneading."
+ },
+ {
+  "topic": "baking",
+  "title": "Cinnamon rolls recipe",
+  "body": "Enriched dough with butter and milk, rolled with cinnamon sugar, proofed overnight in the fridge."
+ },
+ {
+  "topic": "baking",
+  "title": "Pizza dough cold fermentation",
+  "body": "Ferment dough in the fridge for 48 hours for flavour; bring to room temperature before stretching."
+ },
+ {
+  "topic": "coffee",
+  "title": "Espresso dialing in",
+  "body": "18g in, 36g out, 28 to 30 seconds. If it tastes sour, grind finer."
+ },
+ {
+  "topic": "coffee",
+  "title": "Pour over coffee ratios",
+  "body": "Use 1:16 coffee to water, 94C water, bloom for 30 seconds, finish by three minutes."
+ },
+ {
+  "topic": "coffee",
+  "title": "Cleaning an espresso machine",
+  "body": "Backflush weekly with detergent, descale monthly, and wipe the steam wand after every use."
+ },
+ {
+  "topic": "coffee",
+  "title": "Choosing coffee beans",
+  "body": "Light roasts keep origin character; dark roasts taste of roast. Buy whole beans within a month of roasting."
+ },
+ {
+  "topic": "coffee",
+  "title": "Milk steaming for latte art",
+  "body": "Stretch the milk for two seconds then roll it to a glossy microfoam at 60C."
+ },
+ {
+  "topic": "running",
+  "title": "Couch to 5k plan",
+  "body": "Three runs a week alternating walking and running intervals, building to thirty minutes over nine weeks."
+ },
+ {
+  "topic": "running",
+  "title": "Marathon training taper",
+  "body": "Cut weekly mileage by forty percent in the last three weeks and keep a few short race pace efforts."
+ },
+ {
+  "topic": "running",
+  "title": "Choosing running shoes",
+  "body": "Get fitted at a specialist store; replace shoes every 600 to 800 kilometres."
+ },
+ {
+  "topic": "running",
+  "title": "Preventing shin splints",
+  "body": "Increase mileage by no more than ten percent a week and strengthen calves and hips."
+ },
+ {
+  "topic": "running",
+  "title": "Heart rate zones for easy runs",
+  "body": "Zone two conversational pace builds the aerobic base; most weekly volume should sit there."
+ },
+ {
+  "topic": "japan",
+  "title": "Kyoto temples itinerary",
+  "body": "Fushimi Inari at sunrise, Kinkaku-ji by ten, Gion in the evening; buy a bus day pass."
+ },
+ {
+  "topic": "japan",
+  "title": "Tokyo food guide",
+  "body": "Ramen in Shinjuku, sushi at Tsukiji outer market, convenience store onigiri for breakfast."
+ },
+ {
+  "topic": "japan",
+  "title": "Japan Rail Pass worth it",
+  "body": "Since the price rise it only pays off with a long Tokyo to Kyoto to Hiroshima loop."
+ },
+ {
+  "topic": "japan",
+  "title": "Onsen etiquette",
+  "body": "Wash thoroughly before entering, no swimsuits, small towel stays out of the water, tattoos may be refused."
+ },
+ {
+  "topic": "japan",
+  "title": "Hiking the Nakasendo trail",
+  "body": "Walk the old post road between Magome and Tsumago, about eight kilometres through forest villages."
+ },
+ {
+  "topic": "finance",
+  "title": "Index fund investing basics",
+  "body": "Low cost broad market index funds beat most active managers over decades; rebalance once a year."
+ },
+ {
+  "topic": "finance",
+  "title": "Emergency fund size",
+  "body": "Keep three to six months of expenses in a high yield savings account."
+ },
+ {
+  "topic": "finance",
+  "title": "Pension and retirement accounts",
+  "body": "Employer match is free money; contribute at least enough to get the full match."
+ },
+ {
+  "topic": "finance",
+  "title": "Budgeting with the 50/30/20 rule",
+  "body": "Fifty percent needs, thirty wants, twenty savings and debt repayment."
+ },
+ {
+  "topic": "finance",
+  "title": "Paying off credit card debt",
+  "body": "The avalanche method pays the highest interest rate first and saves the most money."
+ }
+]

@@ -44,7 +44,7 @@ def group(gid="group-one", ids=(), **extra):
 def test_desk_http_round_trip_persistence_and_safe_group_removal(svc, desk_client):
     """Editing, membership, order, Focus and deletion persist without deleting notes."""
     first, second = note(svc), note(svc, "Another saved note")
-    assert desk_client.req("GET", "/api/desk")[:2] == (200, {"revision": 0, "groups": []})
+    assert desk_client.req("GET", "/api/desk")[:2] == (200, {"revision": 0, "groups": [], "can_undo_auto": False})
     groups = [group(ids=[second, first], focused=True), group("group-two", [first])]
     status, saved, _ = desk_client.req("PATCH", "/api/desk", {"revision": 0, "groups": groups})
     assert status == 200 and saved["revision"] == 1
@@ -89,7 +89,7 @@ def test_invalid_desk_updates_are_atomic(svc, body):
     """Malformed or stale/deleted membership never leaves a half-written desk."""
     with pytest.raises(ValueError):
         desk.replace(svc.conn, body)
-    assert desk.read(svc.conn) == {"revision": 0, "groups": []}
+    assert desk.read(svc.conn) == {"revision": 0, "groups": [], "can_undo_auto": False}
 
 
 def test_deleted_notes_are_excluded_and_cannot_be_selected(svc, desk_client):

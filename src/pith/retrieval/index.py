@@ -16,6 +16,17 @@ def _model_id(embedder) -> str:
     return mid
 
 
+def active_model_id(services) -> str | None:
+    """The embedding model in use, or None when there is none or it cannot be reached right now."""
+    emb = services.registry.first("embed")
+    if emb is None:
+        return None
+    try:
+        return _model_id(emb)
+    except Exception:  # pylint: disable=broad-exception-caught  # a down embedder just means no vectors
+        return None
+
+
 def _owners(conn, model_id: str, only_missing: bool):
     q = ("SELECT 'segment' AS t, CAST(g.id AS TEXT) AS id, g.text AS text FROM segments g"
          " UNION ALL SELECT 'item', k.id, k.title || char(10) || k.body FROM knowledge_items k"

@@ -12,7 +12,7 @@ from pith.ids import utcnow
 from pith.jobs import require_lease
 from pith.pipeline.chunk import chunk_text, chunk_timed
 from pith.pipeline.detect import detect
-from pith.pipeline import dedupe, entities, note, place, provenance
+from pith.pipeline import dedupe, entities, group, note, place, provenance
 from pith.providers import egress
 from pith.pipeline.distill import distill
 from pith.pipeline.schemas import profile_for
@@ -329,6 +329,7 @@ def _process(services, inbox_id: str):
         place_items(s, inbox_id, item_ids)
         sync_entries(s, inbox_id, item_ids)
         enrich(s, inbox_id, item_ids, cands)
+        group.maybe_organize(s)
         return Processed()
     except NeedsClarificationError as e:
         return NeedsClarification(e.reason)

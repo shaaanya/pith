@@ -19,6 +19,7 @@ from pith.retrieval import search as search_mod
 from pith import resurface as resurface_mod
 from pith.pipeline import place as place_mod, runner as runner_mod
 from pith.store import entries as entry_store, knowledge, shelves as shelf_store, state as state_store
+from pith.pipeline import group
 from pith.store import desk as desk_store
 
 MAX_TEXT = 200_000  # clarification / body edits
@@ -606,6 +607,19 @@ def desk(s) -> dict:
 def desk_update(s, body) -> dict:
     """Save one revision-checked organization snapshot."""
     return desk_store.replace(s.conn, body)
+
+
+def desk_organize(s) -> dict:
+    """Group the notes that are in no group yet (Pith adds, never rearranges). Model calls happen here."""
+    return group.organize(s)
+
+
+def desk_undo_auto(s, body) -> dict:
+    """Undo Pith's last organize, if the desk has not changed since."""
+    rev = body.get("revision") if isinstance(body, dict) else None
+    if type(rev) is not int:
+        raise ValueError("expected {revision}")
+    return desk_store.undo_auto(s.conn, rev, group.loose_count(s.conn))
 
 
 def shelf_create(s, body) -> dict:

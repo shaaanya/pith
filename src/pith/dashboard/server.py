@@ -321,6 +321,8 @@ def _blob(h, svc, x, _q):
 _ROUTES = (
     ("/api/desk", {"GET": lambda h, s, x, q: api.desk(s),
                    "PATCH": lambda h, s, x, q: api.desk_update(s, h.json_body())}, True),
+    ("/api/desk/organize", {"POST": lambda h, s, x, q: (h.json_body(), api.desk_organize(s))[1]}, True),
+    ("/api/desk/undo-auto", {"POST": lambda h, s, x, q: api.desk_undo_auto(s, h.json_body())}, True),
     ("/api/inbox", {"GET": lambda h, s, x, q: api.inbox_list(s, q.get("status")),
                     "POST": lambda h, s, x, q: api.inbox_submit(s, h.submission())}, True),
     (rf"/api/inbox/{_ID}", {"GET": _inbox_item}, True),

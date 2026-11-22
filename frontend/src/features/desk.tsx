@@ -13,22 +13,25 @@ import {
   MoreHorizontal,
   Plus,
   Settings2,
+  Sparkles,
   Terminal,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Link } from "react-router";
 import { DeskDialog } from "@/components/desk-dialog";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { useCapture } from "@/app/capture";
-import { ApiError } from "@/lib/api";
+import { ApiError, offlineStore } from "@/lib/api";
 import { cleanTitle } from "@/lib/format";
 import { read, write } from "@/lib/local";
-import { useAppState, useDesk, useLibrary, useSaveDesk, useSearch } from "@/lib/queries";
-import type { Desk as DeskState, DeskGroup, DeskItem } from "@/lib/schemas";
+import { useAppState, useDesk, useLibrary, useOrganizeDesk, useSaveDesk, useSearch, useUndoAutoDesk } from "@/lib/queries";
+import type { Desk as DeskData, DeskGroup, DeskItem } from "@/lib/schemas";
 import { ReaderContent } from "./reader";
 import "./desk.css";
 
+/** What a save needs: the revision it was read at and the groups to write. */
+type DeskState = Pick<DeskData, "revision" | "groups">;
 type Workspace = "focus" | "overview";
 type View = { workspace: Workspace; expanded: Record<Workspace, string[]> };
 const VIEW_KEY = "pith.desk.view.v1";
@@ -62,6 +65,9 @@ type Overlay =
 export function Desk() {
   const desk = useDesk();
   const save = useSaveDesk();
+  const autoOrganize = useOrganizeDesk();
+  const autoUndo = useUndoAutoDesk();
+  const offline = useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
   const state = useAppState();
   const working = (state.data?.counts.pending ?? 0) + (state.data?.counts.processing ?? 0) + (state.data?.counts.new ?? 0);
   const attention = (state.data?.counts.failed ?? 0) + (state.data?.counts.needs_clarification ?? 0);
@@ -113,7 +119,7 @@ export function Desk() {
     setArranging(false);
     requestAnimationFrame(() => window.scrollTo({ top: pageScroll.current[next], behavior: "instant" }));
   }
-  async function organize(next: DeskGroup[], announcement: string, keepUndo = true, base = desk.data) {
+  async function organize(next: DeskGroup[], announcement: string, keepUndo = true, base: DeskState | undefined = desk.data) {
     if (!base || saving.current) return false;
     saving.current = true;
     try {
@@ -125,6 +131,44 @@ export function Desk() {
       return true;
     } catch {
       return false;
+    } finally {
+      saving.current = false;
+    }
+  }
+  async function organizeNew() {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      const r = await autoOrganize.mutateAsync();
+      setUndo(null); // Pith's own undo (below) takes over
+      const text = r.skipped
+        ? "Your desk changed while organizing. Try again."
+        : r.created + r.added === 0
+          ? "Nothing new to organize."
+          : [
+              r.created ? `${r.created} new ${r.created === 1 ? "group" : "groups"}` : "",
+              r.added ? `${r.added} ${r.added === 1 ? "note" : "notes"} added to existing groups` : "",
+            ]
+              .filter(Boolean)
+              .join(", ") + ".";
+      setMessage(text);
+      toast(text);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not organize your desk.");
+    } finally {
+      saving.current = false;
+    }
+  }
+  async function undoOrganize() {
+    if (!desk.data || saving.current) return;
+    saving.current = true;
+    try {
+      await autoUndo.mutateAsync(desk.data.revision);
+      setMessage("Pith's grouping undone.");
+      toast("Pith's grouping undone.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not undo.");
+      void desk.refetch();
     } finally {
       saving.current = false;
     }
@@ -215,6 +259,14 @@ export function Desk() {
               {arranging ? <Check size={16} aria-hidden /> : <Settings2 size={16} aria-hidden />}
               {arranging ? "Finish arranging" : "Arrange"}
             </button>
+            <button
+              className="desk-quiet"
+              disabled={autoOrganize.isPending || save.isPending || offline}
+              onClick={() => void organizeNew()}
+            >
+              <Sparkles size={16} aria-hidden />
+              {autoOrganize.isPending ? "Organizing…" : "Organize"}
+            </button>
             <button className="desk-quiet desk-accent" onClick={(e) => open({ kind: "edit" }, e.currentTarget)}>
               <Plus size={16} aria-hidden />
               New group
@@ -284,7 +336,14 @@ export function Desk() {
                     >
                       <Icon className="desk-group-symbol" size={18} aria-hidden />
                       <span className="desk-group-label">
-                        <span>{group.title}</span>
+                        <span>
+                          {group.title}
+                          {group.created_by !== "user" && (
+                            <span className="desk-auto">
+                              Auto<span className="sr-only"> (grouped by Pith)</span>
+                            </span>
+                          )}
+                        </span>
                         {group.description && <small>{group.description}</small>}
                       </span>
                       <span className="desk-group-count">
@@ -359,8 +418,14 @@ export function Desk() {
       )}
       <footer className="desk-footer">
         <span>
-          {groups.length} {groups.length === 1 ? "context" : "contexts"} · Organized by you
+          {groups.length} {groups.length === 1 ? "context" : "contexts"} ·{" "}
+          {groups.some((g) => g.created_by !== "user") ? "Organized by you and Pith" : "Organized by you"}
         </span>
+        {desk.data?.can_undo_auto && !undo && (
+          <button className="desk-quiet desk-accent" disabled={autoUndo.isPending || offline} onClick={() => void undoOrganize()}>
+            Undo Pith's grouping
+          </button>
+        )}
         {undo && (
           <button
             className="desk-quiet desk-accent"
@@ -548,6 +613,7 @@ function GroupEditor({
       description: description.trim(),
       icon: group?.icon ?? "bookmark",
       focused: group?.focused ?? false,
+      created_by: group?.created_by ?? "user",
       item_ids,
       items: group?.items ?? [],
     });

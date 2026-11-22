@@ -522,3 +522,13 @@
     transition: transform 150ms ease-out;
   }
 }
+
+.desk-auto {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--mut);
+  font: 500 11px/1.5 var(--font-sans);
+  vertical-align: 2px;
+}

@@ -20,7 +20,8 @@ The dashboard keeps a read-only copy of the page and of what you have opened in 
 paused. This needs the dashboard opened at `http://127.0.0.1:<port>` (browsers only allow it on loopback or
 HTTPS) and covers only pages you opened before it went down. Clear site data to remove the copy.
 
-The V5 dashboard opens on **Your Working Desk**. Use **New group** to choose notes from your real library,
+The V5 dashboard opens on **Your Working Desk**. **Organize** groups notes that are in no group yet (Pith
+adds groups, never rearranges yours; **Undo Pith's grouping** reverses it). Use **New group** to choose notes from your real library,
 then open groups independently. Group options let you edit membership or add a context to **Focus**;
 **Arrange** changes their order, and **Undo last change** reverses the last organization change. Groups
 and Focus are saved in the Pith database across browser and app restarts. Removing a group keeps its

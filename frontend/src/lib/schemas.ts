@@ -273,9 +273,17 @@ export const DeskGroup = z.object({
   description: str,
   icon: str,
   focused: z.boolean(),
+  /** Who made it: you, or Pith (a model named it, or rules did). A change by you makes it yours. */
+  created_by: z.enum(["user", "model", "rule"]).default("user"),
   item_ids: z.array(str),
   items: z.array(DeskItem),
 });
 export type DeskGroup = z.infer<typeof DeskGroup>;
-export const Desk = z.object({ revision: z.number().int(), groups: z.array(DeskGroup) });
+export const Desk = z.object({
+  revision: z.number().int(),
+  groups: z.array(DeskGroup),
+  can_undo_auto: z.boolean().default(false),
+});
 export type Desk = z.infer<typeof Desk>;
+export const OrganizeResult = z.object({ desk: Desk, created: z.number(), added: z.number(), skipped: z.boolean() });
+export type OrganizeResult = z.infer<typeof OrganizeResult>;
