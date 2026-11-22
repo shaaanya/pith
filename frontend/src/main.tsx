@@ -16,6 +16,9 @@ z.config({ jitless: true }); // the page CSP forbids dynamic code generation
   document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce || undefined;
 applyTheme(getTheme());
 
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {}); // offline reading is a bonus, never required
+}
 void migrateLocal().then(() => queryClient.invalidateQueries());
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

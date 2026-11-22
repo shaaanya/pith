@@ -1,11 +1,11 @@
 import { BookOpen, Home, Inbox, Keyboard, Menu, Moon, Plus, Search, Settings, Sun, TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useRouteError } from "react-router";
 import { DeskDialog } from "@/components/desk-dialog";
 import { TooltipProvider } from "@/components/overlay";
 import { Button, EmptyState } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { ApiError, offlineStore } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import { getTheme, setTheme } from "@/lib/local";
 import { useAppState } from "@/lib/queries";
@@ -52,6 +52,7 @@ function Frame() {
   );
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const state = useAppState();
+  const offline = useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
   const data = useShelfData();
   const attention = (state.data?.counts.failed ?? 0) + (state.data?.counts.needs_clarification ?? 0);
   const working = (state.data?.counts.pending ?? 0) + (state.data?.counts.processing ?? 0) + (state.data?.counts.new ?? 0);
@@ -215,6 +216,11 @@ function Frame() {
         </DeskDialog>
       )}
       <div className="v5-shell-content">
+        {offline && (
+          <p role="status" className="v5-shell-offline">
+            Pith is not running. Showing your last saved copy. Saving and editing are paused.
+          </p>
+        )}
         <header className="v5-shell-topbar">
           <button
             ref={menuTrigger}

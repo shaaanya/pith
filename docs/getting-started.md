@@ -15,6 +15,11 @@ pith                              # same as `pith run`: worker + dashboard + ena
 `pith` prints the dashboard address (loopback only, with a token). Open it, press `n` and paste a link or a
 note. It works at once with no model: Pith stores and searches the text with a deterministic fallback.
 
+The dashboard keeps a read-only copy of the page and of what you have opened in your browser. If `pith` stops
+(or the machine sleeps) you can reload the tab and still read; a banner says it is a saved copy and saving is
+paused. This needs the dashboard opened at `http://127.0.0.1:<port>` (browsers only allow it on loopback or
+HTTPS) and covers only pages you opened before it went down. Clear site data to remove the copy.
+
 The V5 dashboard opens on **Your Working Desk**. Use **New group** to choose notes from your real library,
 then open groups independently. Group options let you edit membership or add a context to **Focus**;
 **Arrange** changes their order, and **Undo last change** reverses the last organization change. Groups

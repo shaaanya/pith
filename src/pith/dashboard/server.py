@@ -41,17 +41,20 @@ _SHELF = r"([0-9a-z-]{1,64})"
 _LOOP_NAMES = {"127.0.0.1", "localhost", "::1"}
 
 
+def _static(name: str) -> str:
+    return resources.files("pith.dashboard").joinpath(f"static/{name}").read_text(encoding="utf-8")
+
+
 def _index_html() -> str:
     """The single-page UI source."""
-    page = resources.files("pith.dashboard").joinpath("static/index.html")
-    return page.read_text(encoding="utf-8")
+    return _static("index.html")
 
 
 class _Handler(QuietHandler):
     """Routing, auth and browser-security checks; the logic lives in dashboard.api."""
 
     # ---- output
-    def _headers(self, nonce: str | None = None) -> None:
+    def _headers(self, nonce: str | None = None, csp: str | None = None) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -60,17 +63,18 @@ class _Handler(QuietHandler):
         if nonce:
             self.send_header("Content-Security-Policy", (
                 f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                "connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; "
+                "connect-src 'self'; img-src 'self'; worker-src 'self'; base-uri 'none'; "
+                "form-action 'none'; "
                 "frame-ancestors 'none'"))
         else:
-            self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+            self.send_header("Content-Security-Policy", csp or "default-src 'none'; sandbox")
 
     def _send(self, status: int, data: bytes, ctype: str, *,  # pylint: disable=too-many-arguments  # status/body/type + header options
-              nonce=None, extra=(), close=False) -> None:
+              nonce=None, csp=None, extra=(), close=False) -> None:
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self._headers(nonce)
+        self._headers(nonce, csp)
         for k, v in extra:
             self.send_header(k, v)
         if close or status in (400, 401, 403, 411, 413):
@@ -140,6 +144,11 @@ class _Handler(QuietHandler):
         path, q = parts.path, {k: v[0] for k, v in parse_qs(parts.query).items()}
         if self.command in ("GET", "HEAD") and path in ("/", "/index.html"):
             self._index(q)
+        elif self.command in ("GET", "HEAD") and path == "/sw.js":
+            # public on purpose: a worker script fetch may carry no cookie, and it holds no data
+            self._send(200, self.server.worker.encode(), "application/javascript; charset=utf-8",
+                       csp="default-src 'none'; connect-src 'self'",
+                       extra=[("Service-Worker-Allowed", "/")])
         elif self.command in ("GET", "HEAD") and path == "/favicon.ico":
             self._send(204, b"", "image/x-icon")
         elif not path.startswith("/api/"):
@@ -353,6 +362,7 @@ class DashboardServer(ThreadingHTTPServer):
 
     def __init__(self, services, host: str, port: int, token: str):
         self.services, self.token, self.bind_host, self.index = services, token, host, _index_html()
+        self.worker = _static("sw.js")
         self.listeners = []  # called with the new Registry after a settings save
         super().__init__((host, port), _Handler)
 

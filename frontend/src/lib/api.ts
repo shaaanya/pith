@@ -4,6 +4,22 @@
  */
 import type { z } from "zod";
 
+/** True while responses come from the browser's saved copy (the service worker marks them). */
+let offline = false;
+const listeners = new Set<() => void>();
+export const offlineStore = {
+  get: () => offline,
+  subscribe: (fn: () => void) => {
+    listeners.add(fn);
+    return () => void listeners.delete(fn);
+  },
+};
+function setOffline(v: boolean) {
+  if (v === offline) return;
+  offline = v;
+  listeners.forEach((fn) => fn());
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -32,8 +48,10 @@ export async function request<S extends z.ZodType>(
     res = await fetch(path, init);
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
+    setOffline(false); // nothing saved to show for this request; the error says so
     throw new ApiError(0, "Pith is not responding. Is it still running?");
   }
+  setOffline(res.headers.get("X-Pith-Offline") === "1");
   const text = await res.text();
   let data: unknown = null;
   try {

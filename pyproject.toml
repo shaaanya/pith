@@ -20,7 +20,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "pith.store" = ["migrations/*.sql"]
-"pith.dashboard" = ["static/*.html"]
+"pith.dashboard" = ["static/*.html", "static/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

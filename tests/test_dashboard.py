@@ -103,6 +103,18 @@ def test_security_headers_and_csp(client):
     assert "Access-Control-Allow-Origin" not in dict(r.getheaders())
 
 
+def test_service_worker_for_offline_reading(srv, client):
+    """/sw.js is public and scoped to /; the page CSP lets it register; a wrong Host is refused."""
+    anon = Client(srv)
+    st, body, r = anon.req("GET", "/sw.js")
+    assert st == 200 and b"X-Pith-Offline" in body
+    assert r.getheader("Content-Type").startswith("application/javascript")
+    assert r.getheader("Service-Worker-Allowed") == "/"
+    assert r.getheader("Content-Security-Policy") == "default-src 'none'; connect-src 'self'"
+    assert "worker-src 'self'" in client.req("GET", "/")[2].getheader("Content-Security-Policy")
+    assert anon.req("GET", "/sw.js", headers={"Host": "evil.example:80"})[0] == 403
+
+
 def test_host_allow_list_blocks_dns_rebinding(client):
     """Foreign Host headers are rejected."""
     assert client.req("GET", "/api/inbox", headers={"Host": "evil.example:80"})[0] == 403

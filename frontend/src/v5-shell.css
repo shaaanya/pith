@@ -386,3 +386,11 @@
       background-color 150ms ease-out;
   }
 }
+.v5-shell-offline {
+  margin: 0;
+  padding: 8px 28px;
+  font-size: 13px;
+  background: var(--v5-hover);
+  border-bottom: 1px solid var(--line);
+  color: var(--soft);
+}
