@@ -56,6 +56,20 @@ channel needs `enabled = true`. Channels only receive; the one exception is the 
 | `telegram.allowed_chat_ids` | `[]` | Chat ids always accepted. Other chats join by pairing (below) |
 | `telegram.poll_timeout` | `25` | Long-poll seconds for `getUpdates` |
 | `telegram.api_base` | `https://api.telegram.org` | Only change for testing |
+| `imap.enabled` | `false` | Read mail from a folder of your own mailbox |
+| `imap.host`, `imap.user` | none | Your mail server and login (required) |
+| `imap.folder` | `Pith` | Folder to read. Not INBOX by default: file or forward what you want kept |
+| `imap.port`, `imap.ssl` | `993`, `true` | Plain-text login is refused unless the host is `localhost` |
+| `imap.interval` | `60` | Seconds between checks |
+| `imap.max_size` | `max_fetch_bytes` | Larger messages are skipped (once) |
+| `imap.first_run_limit` | `20` | On the first run only the newest N messages are taken |
+
+IMAP details: the password is read from `PITH_IMAP_PASSWORD` or `<home>/imap_password`, never from `config.toml`, and
+never appears in an error. The folder is opened read-only and messages are fetched with `BODY.PEEK`, so nothing
+is marked read, moved or deleted. Each new message becomes an `.eml` item; its attachments (up to 10, 25 MB each,
+no signatures or tiny logos) become their own items. App-password IMAP only: Gmail or Outlook sign-in through
+OAuth needs a registered app (a third-party service) and is not supported. Mail items count as other people's
+content: links inside are fetched with public addresses only.
 
 Quickest setup: create a bot with @BotFather (you own it), then run `pith setup` (also offered at the end of
 `pith init` in a terminal). It asks for the token (hidden), checks it with Telegram, saves it, enables the channel and
@@ -149,6 +163,7 @@ is honoured (a LAN server you trust), and `pith doctor` warns about it.
 | `PITH_HOME` | Home directory (see precedence above) |
 | `PITH_CONFIG` | Config file path, used when `--config` is not given |
 | `PITH_HTTP_TOKEN` | Overrides `[http] token` |
+| `PITH_IMAP_PASSWORD` | IMAP password (else `<home>/imap_password`) |
 | `PITH_YT_DLP`, `PITH_FFMPEG` | Override `[media]` executables |
 | the variable named by a backend's `api_key_env` | API key for that backend |
 | `PITH_LIVE_CHAT_MODEL`, `PITH_LIVE_EMBED_MODEL`, `OLLAMA_HOST` | Tests only |

@@ -316,7 +316,7 @@ function NoteBody({ item, embedded = false }: { item: ItemDetail; embedded?: boo
   const meta = [
     item.source?.platform && item.source.platform !== "unknown" ? item.source.platform : null,
     hostOf(sourceUrl),
-    item.source?.content_type,
+    item.read_as ?? item.source?.content_type,
   ].filter(Boolean);
 
   return (

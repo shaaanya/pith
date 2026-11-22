@@ -343,3 +343,34 @@ def test_vtt_hours_and_empty_cue():
 def test_login_clarification_is_pasteable_because_it_invites_pasting():
     e = media._login_clarification("https://www.instagram.com/reel/x/", "login", {"title": "t"})
     assert "paste" in e.reason and e.pasteable is True
+
+
+def _info(tmp_path, **extra):
+    p = tmp_path / "info.json"
+    p.write_text(json.dumps({"id": "v2", "title": "Новости", "uploader": "Канал", "duration": 6, **extra}))
+    return str(p)
+
+
+def test_caption_langs_prefer_the_videos_own_language_over_translated_english():
+    from pith.pipeline.extractors.media import YtDlp
+    langs = YtDlp.caption_langs
+    assert langs({}) == ["en.*,en"] and langs({"language": "en-US"}) == ["en.*,en"]
+    # real yt-dlp keys: uploaded tracks carry a hash suffix, auto-captions have `<lang>-orig`
+    assert langs({"language": "de-DE", "subtitles": {"de-DE-A98L2PYZtXg": []}}) == ["de.*,de", "en.*,en"]
+    assert langs({"language": "ru", "automatic_captions": {"ru-orig": [], "en": []}}) == ["ru-orig", "en.*,en"]
+
+
+def test_non_english_video_uses_its_own_captions_and_never_asks_for_all(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_YTDLP_INFO", _info(tmp_path, language="ru", automatic_captions={"ru-orig": [], "en": []}))
+    ex = media.extract(url_ctx(env))
+    sub_calls = [c for c in env.calls() if "--sub-langs" in c]
+    assert sub_calls[0][sub_calls[0].index("--sub-langs") + 1] == "ru-orig" and len(sub_calls) == 1
+    assert ex.timed and not any("all" in c for c in sub_calls)
+
+
+def test_falls_back_to_english_when_the_original_language_has_no_captions(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_YTDLP_INFO", _info(tmp_path, language="ru"))
+    monkeypatch.setenv("FAKE_YTDLP_SUBS", "en")
+    ex = media.extract(url_ctx(env))
+    asked = [c[c.index("--sub-langs") + 1] for c in env.calls() if "--sub-langs" in c]
+    assert asked == ["ru.*,ru", "en.*,en"] and ex.timed

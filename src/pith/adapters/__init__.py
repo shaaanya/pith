@@ -24,7 +24,12 @@ def _telegram(svc: Services, section: dict) -> Channel:
     return TelegramChannel(svc, section)  # token is read on the first poll
 
 
-CHANNELS = {"fs": _fs, "telegram": _telegram}
+def _imap(svc: Services, section: dict) -> Channel:
+    from pith.adapters.imap import ImapChannel
+    return ImapChannel(svc, section)  # password is read on the first poll
+
+
+CHANNELS = {"fs": _fs, "telegram": _telegram, "imap": _imap}
 
 
 def enabled_channels(cfg: Config) -> list[str]:

@@ -10,6 +10,7 @@ from pith.config import Config
 from pith.domain.models import Status, SubmitResult
 from pith.domain.urls import canonicalize_url, detect_platform
 from pith.ids import new_id, utcnow
+from pith.inbox import links
 from pith.store.blobs import BlobStore
 from pith.store.db import transaction
 
@@ -37,15 +38,21 @@ class Inbox:
         platform: str | None = None,
         external_id: str | None = None,
         as_note: bool = False,
+        _child: bool = False,
     ) -> SubmitResult:
         """external_id: adapter-scoped stable id (e.g. Telegram chat:message).
 
         A repeat with the same (adapter, external_id) is a pure no-op duplicate: no new row, no
         context appended, no requeue.
 
-        as_note: keep a bare-URL text as a note (verbatim, never fetched or URL-deduped)."""
+        as_note: keep a bare-URL text as a note (verbatim, never fetched or URL-deduped).
+        _child: set by Inbox itself for items made from a split or an email's attachments: they are
+        never split or unpacked again, so one submission expands exactly one level (a hostile mail
+        cannot chain zip -> eml -> zip -> 200 links)."""
         if (text is None) == (file is None):
             raise ValueError("exactly one of text or file is required")
+        if not as_note and not _child and (kids := links.split(text, file, filename)):
+            return self._submit_split(kids, adapter, filename, user_context, platform, external_id)
         kind, sha, url = self._classify(text, file, as_note)
         now = utcnow()
         with self._tx():
@@ -63,7 +70,26 @@ class Inbox:
             )
             self._insert_job(iid)
             self._record_external(adapter, external_id, iid)
+        if file is not None and not as_note and not _child:
+            self._attachments(file, filename, iid, adapter, platform, external_id)
         return SubmitResult(iid)
+
+    def _attachments(self, file, filename, parent, adapter, platform, external_id) -> None:
+        """A new .eml: each real attachment becomes its own item (read by its own extractor)."""
+        subject, found = links.eml_attachments(file, filename)
+        for i, (name, body) in enumerate(found):
+            self.submit(adapter=adapter, file=body, filename=name, platform=platform,
+                        user_context=f'attachment of "{subject or filename}"',
+                        external_id=f"{external_id or parent}:att:{i}", _child=True)
+
+    def _submit_split(self, kids, adapter, filename, user_context, platform, external_id) -> SubmitResult:
+        """A list of links or a zip: one inbox item per child, each with its own stable external id."""
+        context = user_context or (f"from {filename}" if filename else None)
+        done = [self.submit(adapter=adapter, user_context=context, platform=platform,
+                            external_id=f"{external_id}:{i}" if external_id else None, _child=True, **kid)
+                for i, kid in enumerate(kids)]
+        return SubmitResult(done[0].id, done[0].duplicate_of, any(r.requeued for r in done),
+                            tuple(r.id for r in done))
 
     def _classify(self, text: str | None, file: Path | bytes | None, as_note: bool = False):
         """-> (kind, blob sha256 or None, canonical url or None); stores the blob first."""

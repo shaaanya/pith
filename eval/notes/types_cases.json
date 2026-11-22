@@ -1,0 +1,14 @@
+[
+ {"name": "recipe_plain_text", "shape": "recipe", "title": "Lentil soup", "kind": "web",
+  "segments": [["char=0-700", "Weeknight lentil soup. Serves 4. Prep 15 minutes, cook 35 minutes. You need 1 cup red lentils, 1 onion diced, 2 cloves garlic and 4 cups vegetable stock. Sweat the onion and garlic in oil for 5 minutes. Add the lentils and stock, then simmer for 25 minutes. Blend half of the soup and season with salt."]],
+  "require": ["1 cup red lentils", "4 cups vegetable stock", "25 minutes", "Serves 4", "5 minutes"]},
+ {"name": "qa_python", "shape": "qa", "title": "How do I reverse a list in Python?", "kind": "qa",
+  "segments": [["question", "# How do I reverse a list in Python?\n\nI have my_list = [1, 2, 3] and want it reversed."], ["answer=1", "Accepted answer:\n\nUse the reverse method to reverse in place:\n\n```\nmy_list.reverse()\n```\n\nIt returns None."], ["answer=2", "Answer (score 41):\n\nFor a new list use slicing:\n\n```\nmy_list[::-1]\n```"]],
+  "require": ["my_list.reverse()", "my_list[::-1]", "accepted", "None"]},
+ {"name": "thread_tools", "shape": "thread", "title": "Ask HN: best note app?", "kind": "thread",
+  "segments": [["post", "# Ask HN: best note app?\n\nLooking for something offline-first."], ["comment=1", "alice: Obsidian works fully offline and stores plain markdown files."], ["comment=2", "bob: I switched to Logseq because of the outliner, but sync is manual."], ["comment=3", "carol: lol same question every month"]],
+  "require": ["alice", "Obsidian", "bob", "Logseq", "sync"]},
+ {"name": "job_text", "shape": "record", "title": "Backend Engineer", "kind": "web",
+  "segments": [["char=0-400", "Acme Robotics is hiring a Backend Engineer in Berlin (remote friendly). Pay: 70000 to 90000 EUR per year. Stack: Go and Postgres. Apply by 15 December 2026."]],
+  "require": ["Acme Robotics", "Berlin", "70000", "Go", "15 December"]}
+]

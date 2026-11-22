@@ -1,0 +1,21 @@
+{
+ "full_name": "psf/requests",
+ "description": "A simple, yet elegant, HTTP library.",
+ "language": "Python",
+ "stargazers_count": 54739,
+ "topics": [
+  "client",
+  "cookies",
+  "forhumans",
+  "http",
+  "humans",
+  "python",
+  "python-requests",
+  "requests"
+ ],
+ "homepage": "https://requests.readthedocs.io/en/latest/",
+ "html_url": "https://github.com/psf/requests",
+ "license": {
+  "spdx_id": "Apache-2.0"
+ }
+}

@@ -138,6 +138,7 @@ export const ItemDetail = z.object({
       version: optStr,
     })
     .nullish(),
+  read_as: optStr,
   source: z.object({ id: str, title: optStr, url: optStr, platform: optStr, content_type: optStr, blob_sha256: optStr }).nullish(),
   citations: z.array(z.object({ segment_id: z.number(), locator: optStr, text: str })).default([]),
   related: z.array(z.object({ id: str, title: str, type: str, score: z.number().nullish() })).default([]),

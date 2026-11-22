@@ -17,6 +17,7 @@ from pith.pipeline.extractors.base import (
     NeedsClarificationError,
     register,
 )
+from pith.pipeline import structured
 from pith.pipeline.htmltext import extract_main
 
 FETCH_TIMEOUT = 20  # seconds; module-level so tests can shorten it
@@ -202,6 +203,11 @@ def _check_status(res: FetchResult) -> None:
         raise RuntimeError(f"HTTP {res.status} fetching {res.final_url}")
 
 
+def _heading(text: str) -> str:
+    """The page's first line without its markdown marker (its main heading)."""
+    return (text.lstrip().splitlines() or [""])[0].lstrip("# ").strip()
+
+
 @register("web")
 def extract(ctx: ExtractCtx) -> Extracted:
     """Fetch the URL exactly as submitted; cite the URL that actually served the content.
@@ -229,15 +235,30 @@ def extract(ctx: ExtractCtx) -> Extracted:
     sha = ctx.blobs.put_bytes(res.body)
     html = _decode(res)
     title, text, links, meta = extract_main(html, res.final_url)
-    # wall markers only count on short pages: a long tutorial may say "enable JavaScript"
-    if len(text) < 200 or (len(text) < 1500 and _WALL.search(text)):
+    rec = structured.best_record(structured.json_ld(html) + structured.microdata(html))
+    if rec and rec.kind != "article" and rec.name.lower() not in f"{title} {_heading(text)}".lower():
+        rec = None  # site-wide markup (every page says "LocalBusiness"): only the page's own subject counts
+    walled = len(text) < 200 or (len(text) < 1500 and _WALL.search(text))
+    if walled and rec and rec.kind == "article" and len(rec.body) >= 200:
+        text, walled = rec.body, False  # a paywalled page often still ships its article body as data
+    if walled and not (rec and rec.kind != "article" and (rec.fields or rec.ingredients)):
         raise NeedsClarificationError(PASTE, pasteable=True)
+    extra, sections = {}, None
+    if rec and rec.kind != "article":
+        # the page's own data, stored as its own citable segment; units are verified against it later
+        block = structured.render(rec)
+        sections = [("structured", block), ("body", text)] if text else [("structured", block)]
+        text = f"{block}\n\n{text}" if text else block
+        extra = {"shape": rec.shape, "structured": {
+            "units": structured.units(rec), "label": rec.label,
+            "complete": rec.complete() and (rec.kind == "recipe" or len(text) < 1500)}}
     return Extracted(
-        title or res.final_url,
+        title or (rec.name if rec else "") or res.final_url,
         meta.get("author"),
         res.final_url,
         "web",
         text,
-        metadata={**meta, "links": links[:200]},
+        sections=sections,
+        metadata={**meta, "links": links[:200], **extra},
         original_sha=sha,
     )

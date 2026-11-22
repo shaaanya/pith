@@ -65,7 +65,10 @@ def handle(inbox: Inbox, body: dict, adapter: str = NAME) -> dict:
     else:
         r = inbox.submit(text=(url or text).strip(), **kw)
     status = inbox.get(r.id)["status"]
-    return {"id": r.id, "status": status, "duplicate": r.duplicate_of is not None}
+    out = {"id": r.id, "status": status, "duplicate": r.duplicate_of is not None}
+    if r.ids:  # a list of links or a zip was split: every item made
+        out["ids"] = list(r.ids)
+    return out
 
 
 def load_token(cfg) -> str:

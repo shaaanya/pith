@@ -299,3 +299,12 @@ def test_focus_pass_failure_keeps_the_note_unscoped():
              "entities": [], "gaps": []}
     cands, _ = note.build(reg(Boom([reply])), segs, intent="the music")
     assert cands[0].data["scope"] == "unscoped" and "weather and cats" in cands[0].body
+
+
+def test_non_english_source_survives_verification():
+    text = "Центральный банк повысил ключевую ставку до 21 процента. Решение принято в пятницу."
+    fake = Fake([{"context": "Ставка банка", "units": [
+        {"type": "fact", "text": "Центральный банк повысил ключевую ставку до 21 процента"},
+        {"type": "fact", "text": "Решение принято в пятницу"}], "entities": [], "gaps": []}])
+    cands, _ = note.build(reg(fake), [SegmentIn(0, text, "t=0-9")], title="Новости")
+    assert "21 процента" in cands[0].body and "в пятницу" in cands[0].body

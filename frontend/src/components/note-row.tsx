@@ -15,6 +15,13 @@ const TYPE_LABEL: Record<string, string> = {
   video: "Video",
   audio: "Audio",
   image: "Image",
+  thread: "Discussion",
+  qa: "Q&A",
+  repo: "Repository",
+  data: "Data",
+  calendar: "Calendar",
+  contact: "Contact",
+  email: "Email",
 };
 const typeLabel = (t?: string | null) => (t ? (TYPE_LABEL[t] ?? t) : null);
 

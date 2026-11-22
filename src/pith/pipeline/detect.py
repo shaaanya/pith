@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 from urllib.parse import urlparse
 
 from pith.domain.display import submitted_url
+from pith.pipeline.shapes import url_type
 
 _VIDEO_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "vimeo.com")
 _EXT = {
@@ -43,6 +44,14 @@ _EXT = {
     "sh": "code",
     "rb": "code",
     "swift": "code",
+    "csv": "data",
+    "tsv": "data",
+    "json": "data",
+    "jsonl": "data",
+    "ndjson": "data",
+    "ics": "calendar",
+    "vcf": "contact",
+    "eml": "email",
 }
 _MAGIC = [
     (b"%PDF", "pdf"),
@@ -88,6 +97,8 @@ def detect(row, blobs) -> str:
     if url:
         p = urlparse(url)
         host = (p.hostname or "").removeprefix("www.")
+        if special := url_type(p):
+            return special
         if any(host == h or host.endswith("." + h) for h in _VIDEO_HOSTS):
             return "video"
         return {"video": "video", "audio": "audio", "pdf": "pdf", "image": "image"}.get(

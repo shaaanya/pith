@@ -32,7 +32,7 @@ SAMPLE = 20
 _HEX = re.compile(r"[0-9a-f]{64}")
 TOOLS = (("yt-dlp", "yt_dlp_binary", ["--version"]), ("ffmpeg", "ffmpeg_binary", ["-version"]),
          ("tesseract", None, ["--version"]), ("whisper-cli", None, None),
-         ("pdftotext", None, ["-v"]))
+         ("pdftotext", None, ["-v"]), ("pdftoppm", None, ["-v"]), ("pdfimages", None, ["-v"]))
 DATA = {"distill": "the extracted text of every item you add", "classify": "item text",
         "embed": "item text and your search queries",
         "rerank": "your search query and candidate passages",

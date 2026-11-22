@@ -1,4 +1,4 @@
-"""docx / pptx / xlsx via stdlib zipfile + ElementTree."""
+"""docx / pptx / xlsx / epub via stdlib zipfile + ElementTree."""
 from __future__ import annotations
 
 import re
@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
+from pith.pipeline.htmltext import extract_main
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -19,14 +20,18 @@ class _Budget:  # pylint: disable=too-few-public-methods  # tiny stateful guard
     def __init__(self, zf: zipfile.ZipFile, limit: int):
         self.zf, self.left, self.limit = zf, limit, limit
 
-    def xml(self, name: str) -> ET.Element:
-        """Parse member `name`, charging its size against the budget."""
+    def read(self, name: str) -> bytes:
+        """Bytes of member `name`, charging its size against the budget."""
         with self.zf.open(name) as f:
             data = f.read(self.left + 1)
         self.left -= len(data)
         if self.left < 0:
             raise NeedsClarificationError(f"document expands beyond max_fetch_bytes ({self.limit})")
-        return ET.fromstring(data)
+        return data
+
+    def xml(self, name: str) -> ET.Element:
+        """Parse member `name`, charging its size against the budget."""
+        return ET.fromstring(self.read(name))
 
 
 def _num(name: str) -> int:
@@ -46,9 +51,37 @@ def _docx(b: _Budget) -> list[tuple[str, str]]:
     return [("document", "\n\n".join(lines))]
 
 
+RELNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+def _targets(b: _Budget, part: str, folder: str) -> dict[str, str]:
+    """{relationship id: member path} from `<folder>/_rels/<part>.rels`."""
+    rels = f"{folder}/_rels/{part}.rels"
+    if rels not in b.zf.namelist():
+        return {}
+    return {r.get("Id"): f"{folder}/{r.get('Target').lstrip('/').removeprefix(folder + '/')}"
+            for r in b.xml(rels) if r.get("Id") and r.get("Target")}
+
+
+def _col(ref: str) -> int:
+    """Zero-based column of a cell reference ("B7" -> 1, "AA3" -> 26)."""
+    n = 0
+    for ch in re.match(r"[A-Za-z]*", ref or "").group().upper():
+        n = n * 26 + ord(ch) - 64
+    return max(n - 1, 0)
+
+
 def _pptx(b: _Budget) -> list[tuple[str, str]]:
     names = sorted((n for n in b.zf.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
                    key=_num)
+    try:  # presentation order (the deck's slide list), not file-name order
+        rid = _targets(b, "presentation.xml", "ppt")
+        ordered = [rid[i.get(RELNS + "id")] for i in b.xml("ppt/presentation.xml").iter(
+            "{http://schemas.openxmlformats.org/presentationml/2006/main}sldId")]
+        if ordered and set(ordered) <= set(names):
+            names = ordered + [n for n in names if n not in ordered]
+    except (KeyError, ET.ParseError):
+        pass
     out = []
     for n in names:
         paras = ["".join(t.text or "" for t in p.iter(A + "t")).strip()
@@ -58,30 +91,64 @@ def _pptx(b: _Budget) -> list[tuple[str, str]]:
 
 
 def _xlsx(b: _Budget) -> list[tuple[str, str]]:
+    """One section per sheet: "Sheet: <name>" then tab-separated rows. Cells are placed by their column
+    reference (Excel omits empty cells, so reading in XML order would shift values under the wrong header)."""
     shared = []
     if "xl/sharedStrings.xml" in b.zf.namelist():
         shared = ["".join(t.text or "" for t in si.iter(S + "t"))
                   for si in b.xml("xl/sharedStrings.xml").iter(S + "si")]
     names = sorted((n for n in b.zf.namelist()
                     if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)), key=_num)
+    titles = {}
+    try:
+        rid = _targets(b, "workbook.xml", "xl")
+        for sh in b.xml("xl/workbook.xml").iter(S + "sheet"):
+            if sh.get(RELNS + "id") in rid:
+                titles[rid[sh.get(RELNS + "id")]] = sh.get("name") or ""
+    except (KeyError, ET.ParseError):
+        pass
     out = []
     for n in names:
         rows = []
         for row in b.xml(n).iter(S + "row"):
-            cells = []
-            for c in row.iter(S + "c"):
+            cells: dict[int, str] = {}
+            for pos, c in enumerate(row.iter(S + "c")):
                 v = c.find(S + "v")
                 if c.get("t") == "s" and v is not None:
                     # empty/negative/non-numeric index: empty cell, never shared[-1]
                     idx = int(v.text) if v.text and v.text.strip().isdecimal() else len(shared)
-                    cells.append(shared[idx] if idx < len(shared) else "")
+                    val = shared[idx] if idx < len(shared) else ""
                 elif c.get("t") == "inlineStr":
-                    cells.append("".join(t.text or "" for t in c.iter(S + "t")))
+                    val = "".join(t.text or "" for t in c.iter(S + "t"))
                 else:
-                    cells.append(v.text if v is not None and v.text else "")
-            if any(cells):
-                rows.append("\t".join(cells))
-        out.append((f"sheet={_num(n)}", "\n".join(rows)))
+                    val = v.text if v is not None and v.text else ""
+                cells[_col(c.get("r")) if c.get("r") else pos] = val
+            if any(cells.values()):
+                rows.append("\t".join(cells.get(i, "") for i in range(min(max(cells), 255) + 1)))
+        title = titles.get(n)
+        out.append((f"sheet={_num(n)}", ("Sheet: " + title + "\n" if title else "") + "\n".join(rows)))
+    return out
+
+
+def _epub(b: _Budget) -> list[tuple[str, str]]:
+    """Chapters in reading order (the OPF spine), one section each: locator chapter=N."""
+    opf = b.xml("META-INF/container.xml").find(".//{*}rootfile").get("full-path")
+    root = b.xml(opf)
+    base = opf.rpartition("/")[0]
+    hrefs = {i.get("id"): i.get("href") for i in root.iterfind(".//{*}item")}
+    out = []
+    for ref in root.iterfind(".//{*}itemref"):
+        href = hrefs.get(ref.get("idref"))
+        if not href or not href.lower().endswith((".xhtml", ".html", ".htm")):
+            continue
+        name = f"{base}/{href}" if base else href
+        try:
+            html = b.read(name.replace("%20", " ")).decode("utf-8", "replace")
+        except KeyError:
+            continue
+        text = extract_main(html, "")[1].strip()
+        if text:
+            out.append((f"chapter={len(out) + 1}", text))
     return out
 
 
@@ -108,9 +175,11 @@ def extract(ctx: ExtractCtx) -> Extracted:
             sections = _pptx(b)
         elif "xl/workbook.xml" in names:
             sections = _xlsx(b)
+        elif "META-INF/container.xml" in names:
+            sections = _epub(b)
         else:
             raise NeedsClarificationError(
-                "unsupported document format (supported: docx, pptx, xlsx)")
+                "unsupported document format (supported: docx, pptx, xlsx, epub)")
     sections = [(loc, t) for loc, t in sections if t.strip()]
     if not sections:
         raise NeedsClarificationError("empty document: nothing to extract", pasteable=True)

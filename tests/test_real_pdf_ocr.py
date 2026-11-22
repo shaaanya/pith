@@ -44,15 +44,27 @@ def test_pdftotext_path_on_real_multipage_pdf(svc, monkeypatch):
 
 
 @needs("pdftotext", "pdftoppm", "ffmpeg")
-def test_pdf_without_text_layer_asks_for_pasted_text(svc, tmp_path, monkeypatch):
-    """A scanned (image-only) PDF: documented behaviour is needs_clarification, no OCR for PDFs."""
+def test_pdf_without_text_layer_and_no_ocr_backend_says_what_is_missing(svc, tmp_path, monkeypatch):
     monkeypatch.setattr(pdf, "_pypdf_pages", lambda p: None)
     page = tmp_path / "page.pdf"
     page.write_bytes(make_pdf([PAGES[0]]))
     scan = image_pdf(pdf_page_png(page, tmp_path / "p.png"), tmp_path / "scan.pdf")
     out = runner.process(svc, _submit(svc, "scan.pdf", scan.read_bytes()))
     assert isinstance(out, NeedsClarification) and "no text layer" in out.reason
-    assert "OCR for PDFs is not supported" in out.reason
+    assert "no OCR backend" in out.reason
+
+
+@needs("pdftotext", "pdftoppm", "tesseract", "ffmpeg")
+def test_scanned_pdf_is_read_by_real_pdftoppm_and_tesseract(svc, tmp_path, monkeypatch):
+    """A rendered image-only PDF goes through the real binaries end to end."""
+    monkeypatch.setattr(pdf, "_pypdf_pages", lambda p: None)
+    _ocr(svc)
+    page = tmp_path / "page.pdf"
+    page.write_bytes(make_pdf([PAGES[0]]))
+    scan = image_pdf(pdf_page_png(page, tmp_path / "p.png"), tmp_path / "scan.pdf")
+    assert isinstance(runner.process(svc, _submit(svc, "scan.pdf", scan.read_bytes())), Processed)
+    locs = _segments(svc)
+    assert locs[0][0].startswith("page=1") and "Sourdough" in locs[0][1]
 
 
 @pytest.fixture(name="png")

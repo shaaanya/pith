@@ -11,7 +11,7 @@ key); when yt-dlp reports a `webpage_url` that is cited instead. Checked against
 (generic extractor, loopback): it echoes a direct URL back unchanged and reports the target of a
 redirect; other extractors are UNVERIFIED.
 
-Honest limits: captions are English-only (en/en.* tracks); other-language captions are ignored and
+Captions: the video's own language when it is not English (never translated by code), else English; when none exists
 the item falls back to transcription (or asks for clarification). Instagram/TikTok extraction
 usually needs cookies/login and is rate-limited; on such a failure we raise
 NeedsClarificationError carrying the page caption (og:description) if reachable. That path is
@@ -117,39 +117,55 @@ class YtDlp:
             raise MediaToolError(msg) if optional else NeedsClarificationError(msg)
         raise MediaToolError("yt-dlp produced no file")
 
+    @staticmethod
+    def caption_langs(info: dict) -> list[str]:
+        """yt-dlp `--sub-langs` values to try, best first. The video's own language comes first when it
+        is not English: YouTube offers machine-translated English auto-captions for almost every video,
+        so asking for English first would return a translation, not what was said. Never `all`: with
+        auto-captions that is ~150 tracks. Keys are like `de-DE-<hash>` (uploaded) and `de-orig` (auto)."""
+        lang = str(info.get("language") or "").split("-")[0].lower()
+        if not lang or lang == "en":
+            return ["en.*,en"]
+        subs, auto = info.get("subtitles") or {}, info.get("automatic_captions") or {}
+        own = f"{lang}.*,{lang}" if any(k.split("-")[0] == lang for k in subs) else (
+            f"{lang}-orig" if f"{lang}-orig" in auto else f"{lang}.*,{lang}")
+        return [own, "en.*,en"]
+
     def info_and_subs(self, url: str, tmpdir: Path) -> tuple[dict, Path | None]:
-        """Metadata plus the first English caption file, if any (nothing else downloaded)."""
+        """Metadata plus one caption file (the video's own language, else English); nothing else downloaded.
+        `info["_caption_lang"]` says which language the caption is in."""
         base = [self.binary, "--no-playlist", "--no-warnings", *self.auth]
         out = self._ok([*base, "--dump-json", "--", url], INFO_TIMEOUT).stdout.strip()
         if not out:
             raise MediaToolError("yt-dlp returned no metadata")
         info = json.loads(out.splitlines()[0])
-        try:
-            self._ok(
-                [
-                    *base,
-                    "--skip-download",
-                    "--write-subs",
-                    "--write-auto-subs",
-                    "--sub-langs",
-                    "en.*,en",
-                    "--sub-format",
-                    "vtt",
-                    "-o",
-                    str(Path(tmpdir) / "sub.%(ext)s"),
-                    "--",
-                    url,
-                ],
-                INFO_TIMEOUT,
-            )
-        except (
-            MediaToolError
-        ) as e:  # e.g. 429 on the subtitle fetch: caller falls back to transcription
-            info["_subs_error"] = str(e)
-        vtts = sorted(
-            Path(tmpdir).glob("sub*.vtt"), key=lambda p: (".en." not in p.name, len(p.name), p.name)
-        )
-        return info, (vtts[0] if vtts else None)
+        for langs in self.caption_langs(info):
+            try:
+                self._ok(
+                    [
+                        *base,
+                        "--skip-download",
+                        "--write-subs",
+                        "--write-auto-subs",
+                        "--sub-langs",
+                        langs,
+                        "--sub-format",
+                        "vtt",
+                        "-o",
+                        str(Path(tmpdir) / "sub.%(ext)s"),
+                        "--",
+                        url,
+                    ],
+                    INFO_TIMEOUT,
+                )
+            except MediaToolError as e:  # e.g. 429 on the subtitle fetch: fall back to transcription
+                info["_subs_error"] = str(e)
+                break
+            vtts = sorted(Path(tmpdir).glob("sub*.vtt"), key=lambda p: (len(p.name), p.name))
+            if vtts:
+                info["_caption_lang"] = langs.split(",")[0].split(".")[0].split("-")[0]
+                return info, vtts[0]
+        return info, None
 
     def download_audio(self, url: str, tmpdir: Path) -> Path:
         """Download the audio track for transcription."""

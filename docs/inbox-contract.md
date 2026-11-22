@@ -131,7 +131,7 @@ One message becomes one submission
 | `POST /v1/inbox` with a raw body and any other content type | the body is the file; filename from the `X-Filename` header, context from `X-Context` |
 | `GET /v1/inbox/<id>` | `{id, status, error, content_type}` |
 
-The response to a POST is `{"id": ..., "status": ..., "duplicate": true|false}`. `Content-Length` is
+The response to a POST is `{"id": ..., "status": ..., "duplicate": true|false}`. A text of two or more URL lines, a bookmarks export, a link file or a `.zip` is split into one item per link/file (all channels); the response then also has `"ids": [...]` (`id` is the first) and each child gets `external_id` suffixed `:<index>`. `Content-Length` is
 required and bodies over `max_fetch_bytes` get 413. Other methods get 405.
 
 Authentication is always required: `Authorization: Bearer <token>` or `X-Token: <token>`. The token is

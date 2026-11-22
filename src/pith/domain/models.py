@@ -26,6 +26,7 @@ class SubmitResult:
     id: str  # the record that holds this submission (existing one on duplicate)
     duplicate_of: str | None = None
     requeued: bool = False
+    ids: tuple[str, ...] = ()  # every record made when one submission was split (links, zip); first is `id`
 
 
 @dataclass(frozen=True)

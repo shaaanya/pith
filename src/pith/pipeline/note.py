@@ -17,10 +17,11 @@ import time
 from pith.domain.models import Candidate, SegmentIn
 from pith.providers.ports import ProviderError
 
+from . import shapes
 from .distill import _CHARS_PER_TOKEN, _OVERHEAD, _ask, _batches, _msgs
 
 VERSION = "note-v1"
-HEADINGS = {"step": "Steps", "fact": "Facts", "claim": "Claims", "definition": "Definitions",
+HEADINGS = {"field": "Details", "ingredient": "Ingredients", "step": "Steps", "fact": "Facts", "claim": "Claims", "definition": "Definitions",
             "resource": "Resources", "warning": "Caveats"}
 _SYN = {"action": "step", "instruction": "step", "procedure": "step", "number": "fact",
         "statistic": "fact", "entity": "resource", "reference": "resource", "tool": "resource",
@@ -387,17 +388,30 @@ def _need(kw):
     return 2 if len(kw) >= 3 else 1
 
 
-def compose(context, units, intent, gaps, limits, code=()):
+def compose(context, units, intent, gaps, limits, code=(), layout="units"):
     """Markdown note from verified units. Only non-empty groups get a heading; the layout follows
     what the units are (numbered steps, facts, claims...), not the source's file type."""
-    kw = intent_keywords(intent)
-    focus = [u for u in units if _is_focus(u, kw, _need(kw))]
-    rest = [u for u in units if u not in focus]
     lines = []
     if intent:
         lines.append(f"**Why saved:** {intent.strip()}")
     if context:
         lines.append(context.strip())
+    if layout in ("recipe", "record"):
+        # shape layouts: key facts as labelled lines (and ingredients) first, the rest as usual
+        for u in (u for u in units if u["type"] == "field"):
+            label, _, value = u["text"].partition(": ")
+            lines.append(f"- **{label}:** {value}" if value else f"- {u['text']}")
+        if ings := [u for u in units if u["type"] == "ingredient"]:
+            lines.append("## Ingredients")
+            lines.extend(f"- {u['text']}" for u in ings)
+        units = [u for u in units if u["type"] not in ("field", "ingredient")]
+        if layout == "recipe" and (steps := [u for u in units if u["type"] == "step"]):
+            lines.append("## Steps")
+            lines.extend(f"{i}. {u['text']}" for i, u in enumerate(steps, 1))
+            units = [u for u in units if u["type"] != "step"]
+    kw = intent_keywords(intent)
+    focus = [u for u in units if _is_focus(u, kw, _need(kw))]
+    rest = [u for u in units if u not in focus]
 
     def block(us, head=None):
         types = {u["type"] for u in us}
@@ -510,12 +524,25 @@ def _focus_pass(run, backend, segs, intent, kw):
     return [_norm_unit(u) for u in (obj or {}).get("units", [])]
 
 
-def build(registry, segments, *, title="", intent=None, limits=(), kind=""):
+def build(registry, segments, *, title="", intent=None, limits=(), kind="", shape=None, structured=None):
     """(candidates, "backend:model") for one source, or None when no model backend can run
     (the caller falls back to the legacy distiller).
 
-    `intent` is the user's own words (explicit) or None (unknown); it is never invented here."""
+    `intent` is the user's own words (explicit) or None (unknown); it is never invented here.
+    `shape` (shapes.py) adds a few prompt rules and picks the layout; None = the generic note.
+    `structured` = {"units", "complete", "label"}: units read from the page's own data. They are verified
+    against the stored text like model units; when `complete` no model is called at all
+    (otherwise they only add to what the model reads)."""
     backends = [b for b in registry.chain("distill") if getattr(b, "type", "") != "heuristic"]
+    layout = shapes.layout_of(shape)
+    pre = (structured or {}).get("units") or []
+    read_as = (structured or {}).get("label")
+    if pre and structured.get("complete"):
+        kept, dropped = verify([dict(u) for u in pre], segments)
+        if kept:
+            return _candidates(title, compose("", kept, intent, [], list(limits), (), layout), kept,
+                               intent, [], list(limits), dropped, [], {"calls": 0, "structured": True},
+                               "structured:json-ld", [], "", "full", shape, read_as)
     if not backends:
         return None
     body = "\n".join(s.text for s in segments if s.locator != "description")
@@ -527,14 +554,15 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind=""):
                            {"calls": 0, "verbatim": True}, "verbatim")
     segs, repairs = repair_terms(segments, title)
     kw = intent_keywords(intent)
-    system = PROMPT.format(intent=_INTENT.format(intent) if intent else "")
+    system = PROMPT.format(intent=shapes.prompt_rules(shape) + (_INTENT.format(intent) if intent else ""))
     for backend in backends:
         run, lim = _Run(), list(limits)
         try:
             objs = _extract_all(run, backend, system, segs)
             if objs is None:
                 continue
-            raw = [_norm_unit(u) for o in objs for u in o.get("units", [])]
+            raw = [*({**u, **_norm_unit(u)} for u in pre),
+                   *(_norm_unit(u) for o in objs for u in o.get("units", []))]
             kept, dropped = verify([u for u in raw if u["text"]], segs)
             if kw:
                 try:
@@ -571,10 +599,10 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind=""):
             s.text for s in segments)
         stats = {"calls": run.calls, "prompt_chars": run.chars, "raw_units": len(raw),
                  "seconds": round(time.monotonic() - run.t0, 1)}
-        return _candidates(title, compose(ctx, kept, intent, gaps, lim, code_blocks(segments)),
+        return _candidates(title, compose(ctx, kept, intent, gaps, lim, code_blocks(segments), layout),
                            kept, intent, gaps, lim,
                            dropped, repairs, stats, f"{run.res.backend}:{run.res.model}",
-                           mentions(seen, names), ctx, scope)
+                           mentions(seen, names), ctx, scope, shape, read_as)
     return None
 
 
@@ -595,8 +623,9 @@ def _headline(units, cap=80):
 
 
 def _candidates(title, md, units, intent, gaps, limits, dropped, repairs, stats, by,
-                names=(), context="", scope="full"):
+                names=(), context="", scope="full", shape=None, read_as=None):
     data = {"version": VERSION, "context": context, "scope": scope,
+            "shape": shape, "read_as": read_as,
             "intent": {"state": "explicit" if intent else "unknown", "text": intent or None},
             "units": [{k: u.get(k) for k in ("type", "text", "support", "segment_idx", "focus")}
                       for u in units],

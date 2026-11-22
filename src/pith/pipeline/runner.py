@@ -12,7 +12,7 @@ from pith.ids import utcnow
 from pith.jobs import require_lease
 from pith.pipeline.chunk import chunk_text, chunk_timed
 from pith.pipeline.detect import detect
-from pith.pipeline import dedupe, entities, group, note, place, provenance
+from pith.pipeline import dedupe, entities, group, note, place, provenance, shapes
 from pith.providers import egress
 from pith.pipeline.distill import distill
 from pith.pipeline.schemas import profile_for
@@ -83,6 +83,8 @@ def _limits(ex, ct):
         out.append("Video frames could not be analysed")
     elif ct == "video" and not any("[visual]" in t.text for t in ex.timed or []):
         out.append("Only speech and the caption were read; on-screen content was not analysed")
+    if ex.metadata.get("ocr"):
+        out.append(ex.metadata.get("ocr_note") or "Text was read by OCR and may contain mistakes")
     return out
 
 
@@ -296,6 +298,8 @@ def _extract(s, row, ct):
     except NeedsClarificationError as e:
         ex = _from_clarification(s.conn, row, e)
         ct = ex.content_type  # the stored source is the user's note, not the unreadable original
+    if ct in shapes.API_TYPES:
+        ct = ex.content_type  # an API extractor that fell back to the plain page is a web page
     return ex, ct
 
 
@@ -319,7 +323,9 @@ def _process(services, inbox_id: str):
         t0 = time.monotonic()
         title = note.real_title(ex.title)
         made = note.build(s.registry, segs, title=title, intent=intent_of(row),
-                          limits=_limits(ex, ct), kind=ct)
+                          limits=_limits(ex, ct), kind=ct,
+                          shape=ex.metadata.get("shape") or shapes.TYPE_SHAPE.get(ct),
+                          structured=ex.metadata.get("structured"))
         cands, by = made or distill(s.registry, segs, profile=profile_of(ct, row["user_context"]),
                                     title=title, user_context=intent_of(row))
         _stage(s.conn, inbox_id, "distill", t0, f"{len(cands)} items", model=by)

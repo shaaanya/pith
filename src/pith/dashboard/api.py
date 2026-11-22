@@ -19,7 +19,7 @@ from pith.retrieval import search as search_mod
 from pith import resurface as resurface_mod
 from pith.pipeline import place as place_mod, runner as runner_mod
 from pith.store import entries as entry_store, knowledge, shelves as shelf_store, state as state_store
-from pith.pipeline import group
+from pith.pipeline import group, shapes
 from pith.store import desk as desk_store
 
 MAX_TEXT = 200_000  # clarification / body edits
@@ -262,6 +262,7 @@ def item_detail(s, item_id: str) -> dict:
         "created_at": it["created_at"],
         "updated_at": it["updated_at"],
         "evidence": data.get("evidence"),
+        "read_as": shapes.read_as(src["content_type"], data.get("read_as")) if src and src["content_type"] else None,
         "source": {
             "id": src["id"],
             "title": src["title"],

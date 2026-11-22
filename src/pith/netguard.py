@@ -12,7 +12,7 @@ import ipaddress
 import socket
 from urllib.parse import urlparse
 
-UNTRUSTED_ADAPTERS = ("telegram_export",)  # content written by other people, not the user
+UNTRUSTED_ADAPTERS = ("telegram_export", "imap")  # content written by other people, not the user
 
 
 class BlockedURL(ValueError):

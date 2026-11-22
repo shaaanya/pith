@@ -5,7 +5,8 @@
                                     -> writes <TPL minus .%(ext)s>.en.vtt (mode "captions")
   -x ... -o TPL -- URL              -> writes a silent wav (audio download)
   -f ... -o TPL -- URL (no -x)      -> copies $FAKE_YTDLP_VIDEO (video download)
-Env: FAKE_YTDLP_LOG=file (one JSON line of argv per call),
+Env: FAKE_YTDLP_INFO=info json path, FAKE_YTDLP_SUBS=comma list of caption languages that exist,
+     FAKE_YTDLP_LOG=file (one JSON line of argv per call),
      FAKE_YTDLP_MODE=captions|nocaptions|subfail|emptyjson|login|fail|hang."""
 import json
 import os
@@ -39,10 +40,12 @@ assert "--" in argv and argv.index("--") == len(argv) - 2, "URL must follow a lo
 tpl = argv[argv.index("-o") + 1] if "-o" in argv else None
 base = tpl[: -len(".%(ext)s")] if tpl else None
 if "--dump-json" in argv:
-    print((FIX / "info.json").read_text())
+    print(Path(os.environ.get("FAKE_YTDLP_INFO") or FIX / "info.json").read_text())
 elif "--write-subs" in argv:
-    if mode == "captions":
-        shutil.copy(FIX / "sample.en.vtt", f"{base}.en.vtt")
+    wanted = argv[argv.index("--sub-langs") + 1].split(",")[0].replace(".*", "").replace("-orig", "")
+    only = os.environ.get("FAKE_YTDLP_SUBS")  # languages that exist; default: whatever was asked for
+    if mode == "captions" and (only is None or wanted in only.split(",")):
+        shutil.copy(FIX / "sample.en.vtt", f"{base}.{wanted}.vtt")
 elif "-x" in argv:
     with wave.Wave_write(f"{base}.wav") as w:
         w.setnchannels(1)
