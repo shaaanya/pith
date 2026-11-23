@@ -42,6 +42,15 @@ def test_openai_json_mode_uses_response_format_else_prompt(stub):
     assert "response_format" not in b and "JSON schema" in b["messages"][-1]["content"]
 
 
+def test_openai_temperature_is_sent_only_when_configured_and_zero_counts(stub):
+    """No temperature key means the server's default sampling; 0 is a real setting, not 'unset'."""
+    OpenAICompatBackend("oa", stub.base_url, "m").generate(MSG)
+    assert "temperature" not in _body(stub)
+    spec = {"base_url": stub.base_url, "model": "m", "temperature": 0}
+    OpenAICompatBackend.from_spec("oa", spec).generate(MSG)
+    assert _body(stub)["temperature"] == 0.0
+
+
 def test_openai_api_key_from_env(stub, monkeypatch):
     """The key is read from the named env var and sent as a bearer token."""
     b = OpenAICompatBackend("oa", stub.base_url, "m", api_key_env="IP_TEST_KEY")

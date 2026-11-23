@@ -47,6 +47,7 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         self.timeout, self.transcribe_model = timeout, transcribe_model or model
         self.vision_model = self.rerank_model = model
         self.think = self.num_ctx = None  # Ollama-native chat options, see generate()
+        self.temperature = None  # None: the server's default sampling; from_spec defaults to 0
         base = capabilities or Capabilities()
         self.capabilities = Capabilities(**{**base.__dict__, "text": True,
                                             "embeddings": base.embeddings or bool(embed_model)})
@@ -68,6 +69,9 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         b.vision_model = spec.get("vision_model") or b.model
         b.rerank_model = spec.get("rerank_model") or b.model
         b.think, b.num_ctx = spec.get("think"), spec.get("num_ctx")
+        # Extraction wants repeatable output: at 0 the 14-case note eval had no blocking cases in 3 runs
+        # (default sampling: 0-3 per run). Set `temperature` in the backend table to override.
+        b.temperature = float(spec.get("temperature", 0.0))
         return b
 
     def _headers(self):
@@ -105,6 +109,8 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         if self.think is not None or self.num_ctx:
             return self._generate_ollama(messages, json_schema, max_tokens)
         body = {"model": self.model, "messages": list(messages)}
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
         if max_tokens:
             body["max_tokens"] = max_tokens
         if json_schema is not None:
@@ -128,6 +134,8 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         if json_schema is not None:
             msgs.append({"role": "user", "content": schema_instruction(json_schema)})
         opts = {k: v for k, v in (("num_ctx", self.num_ctx), ("num_predict", max_tokens)) if v}
+        if self.temperature is not None:  # 0 is a real setting, so it cannot go through the filter above
+            opts["temperature"] = self.temperature
         body = {"model": self.model, "messages": msgs, "stream": False, "options": opts}
         if self.think is not None:
             body["think"] = bool(self.think)
