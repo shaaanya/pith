@@ -12,7 +12,7 @@ from pith.ids import utcnow
 from pith.jobs import require_lease
 from pith.pipeline.chunk import chunk_text, chunk_timed
 from pith.pipeline.detect import detect
-from pith.pipeline import dedupe, entities, group, note, place, provenance, shapes
+from pith.pipeline import dedupe, entities, group, note, place, provenance, shapes, triage
 from pith.providers import egress
 from pith.pipeline.distill import distill
 from pith.pipeline.schemas import profile_for
@@ -322,10 +322,18 @@ def _process(services, inbox_id: str):
         _stage(s.conn, inbox_id, "chunk", t0, f"{len(segs)} segments")
         t0 = time.monotonic()
         title = note.real_title(ex.title)
+        shape = ex.metadata.get("shape") or shapes.TYPE_SHAPE.get(ct)
+        structured = ex.metadata.get("structured")
+        if (s.cfg.triage and not shape and not (structured or {}).get("complete")
+                and triage.wanted(ct, segs)):
+            t0 = time.monotonic()
+            typed = triage.classify(s.registry, segs, title=title, kind=ct)
+            if typed:
+                shape = triage.shape_for(typed[0])
+                _stage(s.conn, inbox_id, "triage", t0, f"{typed[0]} ({typed[1]})", model=typed[2])
+            t0 = time.monotonic()
         made = note.build(s.registry, segs, title=title, intent=intent_of(row),
-                          limits=_limits(ex, ct), kind=ct,
-                          shape=ex.metadata.get("shape") or shapes.TYPE_SHAPE.get(ct),
-                          structured=ex.metadata.get("structured"))
+                          limits=_limits(ex, ct), kind=ct, shape=shape, structured=structured)
         cands, by = made or distill(s.registry, segs, profile=profile_of(ct, row["user_context"]),
                                     title=title, user_context=intent_of(row))
         _stage(s.conn, inbox_id, "distill", t0, f"{len(cands)} items", model=by)

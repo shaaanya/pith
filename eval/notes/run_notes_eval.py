@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT.parents[1] / "src"))
 # pylint: disable=wrong-import-position
 from pith.domain.models import SegmentIn  # noqa: E402
 from pith.pipeline import note as note_mod  # noqa: E402
+from pith.pipeline import triage as triage_mod  # noqa: E402
 from pith.pipeline import distill as distill_mod  # noqa: E402
 from pith.pipeline.distill import distill  # noqa: E402
 from pith.pipeline.runner import profile_of  # noqa: E402
@@ -67,15 +68,17 @@ class Counting:  # pylint: disable=too-few-public-methods  # counts calls and se
             self.secs += time.monotonic() - t0
 
 
-def make_registry(model, think, ctx):
+def make_registry(model, think, ctx, temperature=None):
     """One Ollama backend (+ heuristic, always last) -> (Registry, counting proxy)."""
     spec = {"type": "openai_compat", "base_url": ollama_base() + "/v1", "model": model,
             "timeout": 600, "context_window": ctx}
     if not think:
         spec |= {"think": False, "num_ctx": ctx}
+    if temperature is not None:
+        spec["temperature"] = temperature
     proxy = Counting(_build("ollama", spec))
     h = _build("h", {"type": "heuristic"})
-    return Registry({"ollama": proxy, "h": h}, {}, {"distill": ["ollama"]}, False), proxy
+    return Registry({"ollama": proxy, "h": h}, {}, {"distill": ["ollama"], "classify": ["ollama"]}, False), proxy
 
 
 def segments_of(case):
@@ -94,17 +97,24 @@ def run_legacy(reg, case, segs):
             "by": by, "gaps": []}
 
 
+USE_TRIAGE = False  # --triage: type each source first and build with the matching shape
+
+
 def run_note(reg, case, segs):
     """New pipeline: the note body, plus the mention index for index_only checks."""
+    label = None
+    if USE_TRIAGE and triage_mod.wanted(case["kind"], segs):
+        typed = triage_mod.classify(reg, segs, title=case["title"] or "", kind=case["kind"])
+        label = typed[0] if typed else None
     res = note_mod.build(reg, segs, title=case["title"] or "", intent=case.get("intent"),
-                         kind=case["kind"])
+                         kind=case["kind"], shape=triage_mod.shape_for(label))
     if res is None:
         return {"note": "", "index": "", "by": "none", "gaps": [], "error": "no result"}
     cands, by = res
     note = next(c for c in cands if c.kind == "note")
     index = " ".join(c.body for c in cands if c.kind in ("note", "mentions"))
     return {"note": note.body, "index": index, "by": by, "gaps": note.data["gaps"],
-            "data": note.data}
+            "data": note.data, "triage": label}
 
 
 def _nums(s):
@@ -153,7 +163,11 @@ def main():
                     help="legacy only: the system prompt as committed at HEAD (before the WIP edit)")
     ap.add_argument("--cases", default="")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--triage", action="store_true", help="note only: type each source, build with its shape")
+    ap.add_argument("--temperature", type=float, default=None, help="sampling temperature (default: the server's)")
     a = ap.parse_args()
+    global USE_TRIAGE  # pylint: disable=global-statement  # set once from the command line
+    USE_TRIAGE = a.triage
     cases = json.loads((ROOT / "cases.json").read_text())["cases"]
     if a.cases:
         cases = [c for c in cases if c["id"] in a.cases.split(",")]
@@ -162,7 +176,7 @@ def main():
             f"You distill a source titled {title!r} into knowledge items (profile: {profile}). "
             f"User context: {user_context or 'none'}. Only state what the text says; quotes "
             "must be copied verbatim from the text. Reply with ONLY JSON matching the given schema.")
-    reg, proxy = make_registry(a.model, a.think, a.ctx)
+    reg, proxy = make_registry(a.model, a.think, a.ctx, a.temperature)
     run = run_legacy if a.pipeline == "legacy" else run_note
     rows = []
     for case in cases:
@@ -177,7 +191,7 @@ def main():
         rows.append(row)
         print(f"{case['id']:34} recall={row['recall']:.2f} block={row['blocking']!s:5} "
               f"commentary={row['commentary']} words={row['words']:4} calls={row['calls']} "
-              f"{row['seconds']}s", flush=True)
+              f"{row['seconds']}s triage={out.get('triage')}", flush=True)
     variant = (f"{a.pipeline}{'-headprompt' if a.head_prompt else ''}-"
                f"{'think' if a.think else 'nothink'}{('-' + a.tag) if a.tag else ''}")
     outdir = ROOT / "results"

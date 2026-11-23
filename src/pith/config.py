@@ -86,6 +86,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     backends: dict[str, dict] = field(default_factory=dict)
     tasks: dict[str, list[str]] = field(default_factory=dict)
     allow_remote: bool = False
+    triage: bool = False  # [pipeline] triage: one short model call picks the content type, and so the note's shape
     max_attempts: int = 5
     lease_seconds: int = 300
     max_fetch_bytes: int = 50_000_000
@@ -175,6 +176,9 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
     allow_remote = _table(data, "privacy").get("allow_remote", False)
     if not isinstance(allow_remote, bool):  # bool("false") is True: fail closed instead
         raise ConfigError(f"privacy.allow_remote must be true or false, got {allow_remote!r}")
+    triage = _table(data, "pipeline").get("triage", False)
+    if not isinstance(triage, bool):
+        raise ConfigError(f"pipeline.triage must be true or false, got {triage!r}")
     bind = _str(data, "http", "bind", "127.0.0.1")
     return Config(
         home=home,
@@ -186,6 +190,7 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
         backends={k: dict(v) for k, v in _table(data, "backends").items()},
         tasks=tasks,
         allow_remote=allow_remote,
+        triage=triage,
         max_attempts=_int(data, "limits", "max_attempts", 5, 1),
         lease_seconds=_int(data, "limits", "lease_seconds", 300, 1),
         http_bind=bind,

@@ -51,6 +51,36 @@ SHAPES: dict[str, Shape] = {
         "and sample size are fact units; stated limitations are warning units.\n")),
 }
 
+# Shapes picked by triage (pipeline/triage.py) for sources no extractor or URL already typed. Rules stay short:
+# a small model drops long rule lists. `research`, `discussion` and `record` reuse the shapes above.
+SHAPES.update({
+    "procedure": Shape("How-to", (
+        "This is a how-to. Put the actions in order as step units, each with its exact command, setting "
+        "or quantity. Keep every command, flag, file and setting name exactly as written. Put cautions as "
+        "warning units and tools or materials needed as resource units.\n")),
+    "reference": Shape("Reference", (
+        "This is reference material. Put definitions in definition units and specific values, limits, "
+        "defaults and names in fact units. Copy code and commands exactly.\n")),
+    "report": Shape("Report", (
+        "This reports something that happened or was announced. Put who, what, when, where and how much "
+        "in fact units that name the actor and keep every number. Put what named people said in claim "
+        "units that start with who said it. Put anything unconfirmed, alleged or disputed in a warning "
+        "unit and say who alleges or disputes it.\n")),
+    "argument": Shape("Opinion", (
+        "This is an opinion, review or analysis. Put the author's main position first as a claim unit, "
+        "then each reason as a claim unit. Keep verdicts and recommendations. Put caveats as warning "
+        "units.\n")),
+    "collection": Shape("List", (
+        "This is a list of named things. Put each item in its own resource unit: its exact name, then a "
+        "few words on what it is. Keep the source order and add no items the text does not name.\n")),
+    "code": Shape("Code", (
+        "This is code or a command. The code itself is kept exactly as written elsewhere; write one fact "
+        "unit saying what it does and one for each setting or flag that matters.\n")),
+})
+TRIAGE_SHAPE = {"procedure": "procedure", "reference": "reference", "report": "report",
+                "argument": "argument", "collection": "collection", "code": "code",
+                "research": "paper", "discussion": "thread", "record": "record"}  # unknown: generic
+
 TYPE_SHAPE = {"thread": "thread", "qa": "qa", "repo": "record", "calendar": "record",
               "contact": "record"}
 
