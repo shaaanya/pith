@@ -595,8 +595,7 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
         gaps = [g.strip() for o in objs for g in o.get("gaps", []) if isinstance(g, str)
                 and g.strip()] if promised else []
         names = [n for o in objs for n in o.get("entities", [])]
-        seen = "\n".join(u["text"] for u in kept) if scope == "scoped" else "\n".join(
-            s.text for s in segments)
+        seen = "\n".join(s.text for s in segments)  # a scoped note still keeps every name findable
         stats = {"calls": run.calls, "prompt_chars": run.chars, "raw_units": len(raw),
                  "seconds": round(time.monotonic() - run.t0, 1)}
         return _candidates(title, compose(ctx, kept, intent, gaps, lim, code_blocks(segments), layout),

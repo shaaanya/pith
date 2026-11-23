@@ -62,12 +62,13 @@ def test_note_pipeline_end_to_end(svc):
     assert data["dropped"] == {"unsupported_number": 1}
     assert "triple revenue" not in note["body"] and "12 March" in note["body"]
     assert note["body"].startswith("**Why saved:** saved for the pgbouncer tool")
-    # the reason scopes the note: what it does not point at (patroni) is out of the note, though the
-    # source text stays searchable
+    # the reason scopes the note: what it does not point at (patroni) is out of the note and its units,
+    # but stays findable through the mentions index
     assert data["scope"] == "scoped"
-    assert not any(h.kind in ("unit", "note", "mentions") for h in search(svc, "patroni"))
+    assert not any(h.kind in ("unit", "note") for h in search(svc, "patroni"))
+    assert any(h.kind == "mentions" for h in search(svc, "patroni"))
     names = {r[0] for r in svc.conn.execute("SELECT name FROM entities")}
-    assert "pgbouncer" in names and "patroni" not in names and "invented inc" not in names
+    assert {"pgbouncer", "patroni"} <= names and "invented inc" not in names
     # units point at the supporting segment; the digest lists notes, not index rows
     unit = svc.conn.execute("SELECT segment_refs FROM knowledge_items WHERE kind='unit'").fetchone()
     assert json.loads(unit["segment_refs"])

@@ -264,10 +264,10 @@ def test_build_with_intent_keeps_only_matching_units():
     assert [c.title for c in cands if c.kind == "unit"] == ["pgbouncer pools connections"]
 
 
-def test_build_scoped_mentions_only_from_kept_units():
+def test_build_scoped_mentions_cover_the_whole_source():
     cands, _ = note.build(reg(Fake([SCOPE_REPLY, SCOPE_FOCUS])), SCOPE_SEGS, intent="the connection pooling tool")
     body = next(c.body for c in cands if c.kind == "mentions")
-    assert "pgbouncer" in body and "Zed Quill" not in body
+    assert "pgbouncer" in body and "Zed Quill" in body
 
 
 def test_scoping_trusts_the_model_not_word_overlap_for_category_reasons():
