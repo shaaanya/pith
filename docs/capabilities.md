@@ -22,10 +22,10 @@ Channels only receive: they never reply to what you send.
 | Web pages, articles, Reddit threads | Fetched and reduced to the main text (no JavaScript rendering) |
 | PDF | Text per page (scanned PDFs need clarification: no PDF OCR yet) |
 | Word, PowerPoint, Excel | Text extraction |
-| Images, screenshots | OCR (tesseract), or a vision model if you configure one |
-| YouTube and other video | Existing English captions first; transcription (whisper.cpp) only if there are none |
+| Images, screenshots | OCR (tesseract; wrapped lines joined, stray marks dropped), or a vision model if you configure one |
+| YouTube and other video | Existing captions first; transcription (whisper.cpp) only if there are none. Use a multilingual model with `language = "auto"` for non-English audio |
 | Audio and voice notes | Transcription (whisper.cpp) |
-| Instagram, TikTok | Usually login-walled. Optional: reuse a throwaway account's browser cookies ([configuration.md](configuration.md#instagram-and-tiktok-login-walled-links)) |
+| Instagram, TikTok | Often works without a login. A login wall or rate limit is retried, then the public caption is saved as a note marked partial. Optional: reuse a throwaway account's browser cookies ([configuration.md](configuration.md#instagram-and-tiktok-login-walled-links)) |
 | Plain text, code, notes | Stored as written |
 
 When Pith cannot read something it says so in plain words and asks you for help (paste the transcript,
