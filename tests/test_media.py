@@ -427,3 +427,20 @@ def test_partial_extraction_is_stated_in_the_note_limits():
     ex = Extracted(None, None, REEL, "video", "cool reel caption",
                    metadata={"partial": "caption only: the video could not be fetched"})
     assert runner._limits(ex, "video") == ["caption only: the video could not be fetched"]
+
+
+def test_music_only_reel_keeps_its_caption(env, monkeypatch):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "nocaptions")
+    out = media.extract(url_ctx(env, transcribe=Transcriber(items=[TimedText(0.0, 1.0, "  ")])))  # no speech found
+    assert out.text == "A talk about search." and out.content_type == "video"
+    assert "no speech" in out.metadata["partial"]
+
+
+def test_no_speech_and_no_caption_still_asks(env, monkeypatch, tmp_path):
+    import json
+    info = tmp_path / "info.json"
+    info.write_text(json.dumps({"id": "v", "title": "", "uploader": "u", "description": "", "vcodec": "avc1"}))
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "nocaptions")
+    monkeypatch.setenv("FAKE_YTDLP_INFO", str(info))
+    with pytest.raises(NeedsClarificationError):
+        media.extract(url_ctx(env, transcribe=Transcriber(items=[TimedText(0.0, 1.0, "  ")])))

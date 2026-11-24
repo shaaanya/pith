@@ -435,5 +435,9 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
         raise RuntimeError(f"yt-dlp: {e}") from e
     ctype = "audio" if info.get("vcodec") == "none" else "video"
     cited = info.get("webpage_url") or url  # what yt-dlp says served it, else as submitted
+    caption = (info.get("description") or "").strip()
+    if caption and not any(t.text.strip() for t in timed):  # music-only reel: the caption is all there is
+        return Extracted(info.get("title"), info.get("uploader"), cited, ctype, caption,
+                         metadata={"partial": "caption only: no speech in the audio"})
     return _result(info.get("title"), info.get("uploader"), cited, ctype, timed, frames_error=ferr,
                    description=info.get("description"))
