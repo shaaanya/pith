@@ -76,3 +76,17 @@ def test_whisper_cpp_non_utf8_output_is_provider_error_not_unicode_error(tmp_pat
     w.write_bytes(b"RIFF....WAVE")
     with pytest.raises(ProviderError, match="exit 2"):
         WhisperCppBackend("w", str(exe), "m").transcribe(w)
+
+
+def test_auto_language_passes_dash_l_auto(wav, monkeypatch):
+    """`language = "auto"` lets a multilingual model detect the spoken language."""
+    seen = {}
+
+    def fake_run_cli(_name, argv, _timeout):
+        seen["argv"] = argv
+        raise ProviderError("stop here")
+
+    monkeypatch.setattr("pith.providers.whisper_cpp.run_cli", fake_run_cli)
+    with pytest.raises(ProviderError, match="stop here"):
+        WhisperCppBackend("w", FAKE, "ggml-small.bin", language="auto").transcribe(wav)
+    assert seen["argv"][seen["argv"].index("-l") + 1] == "auto"

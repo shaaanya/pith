@@ -248,3 +248,12 @@ def test_every_port_method_is_wrapped():
     names = {n for _, c in inspect.getmembers(ports, inspect.isclass) if getattr(c, "_is_protocol", False) and c is not ports.Backend
              for n, f in vars(c).items() if callable(f) and not n.startswith("_")}
     assert names and names <= set(egress.METHODS)
+
+
+def test_doctor_warns_on_english_only_whisper_model(tmp_path):
+    model = tmp_path / "ggml-base.en.bin"
+    model.write_bytes(b"x")
+    cfg = cfg_for(tmp_path, backends={"w": {"type": "whisper_cpp", "binary": "/no/such/whisper",
+                                            "model_path": str(model), "language": "en"}})
+    d = by(doctor.run(cfg), "backend:w").detail
+    assert "English-only" in d and "ggml-small.bin" in d
