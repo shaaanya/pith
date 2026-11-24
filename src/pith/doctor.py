@@ -232,9 +232,12 @@ def _probe_binary(name, head, b, base) -> Check:
     miss = [] if shutil.which(exe) else [f"binary {exe!r} not found"]
     if b.type == "whisper_cpp" and not Path(b.model_path).expanduser().exists():
         miss.append(f"model file {b.model_path!r} not found")
-    if b.type == "whisper_cpp" and str(b.model_path).endswith(".en.bin"):
-        miss.append("English-only model: other languages come out as garbage; use a multilingual "
-                    "model such as ggml-small.bin with language = \"auto\"")
+    if b.type == "whisper_cpp":
+        if re.search(r"\.en[.\-]", Path(str(b.model_path)).name):
+            miss.append("English-only model: other languages come out as garbage; use a multilingual "
+                        "model such as ggml-small.bin with language = \"auto\"")
+        elif not b.language:
+            miss.append("language is unset and whisper then assumes English; set language = \"auto\"")
     return Check(name, "WARN" if miss else "OK", f"{head}; " + ("; ".join(miss) or "binary found"),
                  base)
 

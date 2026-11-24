@@ -257,3 +257,16 @@ def test_doctor_warns_on_english_only_whisper_model(tmp_path):
                                             "model_path": str(model), "language": "en"}})
     d = by(doctor.run(cfg), "backend:w").detail
     assert "English-only" in d and "ggml-small.bin" in d
+
+
+def test_doctor_catches_quantized_english_only_and_unset_language(tmp_path):
+    q = tmp_path / "ggml-base.en-q5_1.bin"
+    s = tmp_path / "ggml-small.bin"
+    q.write_bytes(b"x")
+    s.write_bytes(b"x")
+    cfg = cfg_for(tmp_path, backends={
+        "q": {"type": "whisper_cpp", "binary": "/no/such/whisper", "model_path": str(q), "language": "en"},
+        "s": {"type": "whisper_cpp", "binary": "/no/such/whisper", "model_path": str(s)}})
+    checks = doctor.run(cfg)
+    assert "English-only" in by(checks, "backend:q").detail
+    assert 'language = "auto"' in by(checks, "backend:s").detail

@@ -444,3 +444,39 @@ def test_no_speech_and_no_caption_still_asks(env, monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_YTDLP_INFO", str(info))
     with pytest.raises(NeedsClarificationError):
         media.extract(url_ctx(env, transcribe=Transcriber(items=[TimedText(0.0, 1.0, "  ")])))
+
+
+def test_final_attempt_never_replaces_an_already_saved_reel_with_its_caption(env, monkeypatch):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "login")
+    _page(monkeypatch)
+    ctx = _at(env, media.RATE_LIMIT_RETRIES + 1)
+    ctx.row["source_id"] = "already-saved"
+    with pytest.raises(NeedsClarificationError):
+        media.extract(ctx)
+
+
+def test_login_wall_on_a_non_social_host_is_a_clarification_not_a_junk_note(env, monkeypatch):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "login")
+    monkeypatch.setattr(web, "fetch", lambda u, **k: web.FetchResult(
+        200, "text/html", b'<meta name="description" content="Enjoy the videos and music you love">', u))
+    ctx = url_ctx(env)  # youtube
+    ctx.row["attempts"] = 1
+    with pytest.raises(NeedsClarificationError):
+        media.extract(ctx)  # not RuntimeError: nothing to retry, and no boilerplate note
+
+
+@pytest.mark.parametrize("text", ["[BLANK_AUDIO]", "♪ ♪", "[Music]", "(upbeat music)"])
+def test_non_speech_whisper_output_counts_as_no_speech(env, monkeypatch, text):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "nocaptions")
+    out = media.extract(url_ctx(env, transcribe=Transcriber(items=[TimedText(0.0, 5.0, text)])))
+    assert out.text == "A talk about search." and "no speech" in out.metadata["partial"]
+
+
+def test_pasted_transcript_beats_a_retry_on_a_rate_limited_reel(svc, env, monkeypatch):
+    from pith.pipeline import runner
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "login")
+    svc.cfg.yt_dlp_binary = FAKE
+    iid = svc.inbox.submit(adapter="t", text=REEL).id
+    runner._stage(svc.conn, iid, "clarified", 0, "my pasted transcript about pooling")
+    ex, _ = runner._extract(svc, svc.inbox.get(iid), "video")
+    assert ex.text == "my pasted transcript about pooling"

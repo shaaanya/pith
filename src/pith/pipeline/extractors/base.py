@@ -24,6 +24,11 @@ class NeedsClarificationError(Exception):
         self.pasteable = pasteable
 
 
+class RateLimited(RuntimeError):
+    """A login wall or rate limit that may pass: the job is retried later, unless the user already
+    pasted the content (the runner then uses the paste)."""
+
+
 @dataclass
 class Extracted:  # pylint: disable=too-many-instance-attributes  # flat record
     """Result of extraction: text plus provenance fields."""

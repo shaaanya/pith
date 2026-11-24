@@ -40,6 +40,7 @@ from pith.pipeline.extractors.base import (
     Extracted,
     ExtractCtx,
     NeedsClarificationError,
+    RateLimited,
     register,
 )
 from pith.pipeline.extractors.vtt import parse_vtt
@@ -62,6 +63,8 @@ _LOGIN = re.compile(
 # the public caption is kept as a thin note. A reel that is gone or private is not retried.
 RATE_LIMIT_RETRIES = 2
 _GONE = re.compile(r"not available|unavailable|private|deleted|removed|404|does not exist", re.I)
+# whisper marks music as [Music], [BLANK_AUDIO], (upbeat music) or note symbols
+_NON_SPEECH = re.compile(r"\[[^\]]*\]|\([^)]*\)|[♪♫\s]")
 _OG = re.compile(
     r'<meta[^>]+(?:property|name)=["\'](?:og:)?description["\'][^>]+content=["\']([^"\']*)', re.I
 )
@@ -236,6 +239,13 @@ def _public_caption(url: str, info: dict | None, untrusted: bool = False) -> str
     )
 
 
+def _saved(row) -> bool:
+    try:
+        return bool(row["source_id"])
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
 def _unreachable(ctx, url: str, err: str, info: dict | None, cookies: str | None) -> Extracted:
     """Login wall or rate limit: retry later, then keep the public caption, else ask for a paste."""
     try:
@@ -244,10 +254,12 @@ def _unreachable(ctx, url: str, err: str, info: dict | None, cookies: str | None
         attempts = RATE_LIMIT_RETRIES + 1  # unknown: treat as the last attempt
     host = (urlparse(url).hostname or url).removeprefix("www.")
     if attempts <= RATE_LIMIT_RETRIES and not _GONE.search(err.replace(url, "")):
-        raise RuntimeError(f"login wall or rate limit from {host}; will retry")
+        raise RateLimited(f"login wall or rate limit from {host}; will retry")
     untrusted = netguard.untrusted(ctx.row)
     caption = _public_caption(url, info, untrusted)
-    if caption and not cookies:  # with cookies the useful news is "your session expired"
+    # not with cookies (the useful news is "your session expired"), and never over a reel that is
+    # already saved: reprocessing must not replace its transcript with the caption
+    if caption and not cookies and not _saved(ctx.row):
         return Extracted(
             (info or {}).get("title"), (info or {}).get("uploader"), url, "video", caption,
             metadata={"partial": "caption only: the video could not be fetched"},
@@ -430,13 +442,16 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
             ) as e:  # download failure/timeout: frames are optional
                 ferr = f"{type(e).__name__}: {e}"
     except MediaToolError as e:
-        if social or _LOGIN.search(str(e).replace(url, "")):  # yt-dlp may echo the URL
+        if social:  # reels: retry, then keep the public caption
             return _unreachable(ctx, url, str(e), info, cookies)
+        if _LOGIN.search(str(e).replace(url, "")):  # yt-dlp may echo the URL
+            raise _login_clarification(url, str(e), info, netguard.untrusted(ctx.row),
+                                       cookies) from e
         raise RuntimeError(f"yt-dlp: {e}") from e
     ctype = "audio" if info.get("vcodec") == "none" else "video"
     cited = info.get("webpage_url") or url  # what yt-dlp says served it, else as submitted
     caption = (info.get("description") or "").strip()
-    if caption and not any(t.text.strip() for t in timed):  # music-only reel: the caption is all there is
+    if caption and not any(_NON_SPEECH.sub("", t.text) for t in timed):  # music-only reel: the caption is all there is
         return Extracted(info.get("title"), info.get("uploader"), cited, ctype, caption,
                          metadata={"partial": "caption only: no speech in the audio"})
     return _result(info.get("title"), info.get("uploader"), cited, ctype, timed, frames_error=ferr,

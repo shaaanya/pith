@@ -21,6 +21,7 @@ from pith.pipeline.extractors.base import (
     Extracted,
     ExtractCtx,
     NeedsClarificationError,
+    RateLimited,
 )
 from pith.retrieval import index
 from pith.store import entries as entry_store, knowledge, shelves
@@ -28,6 +29,11 @@ from pith.store.db import transaction
 from pith.worker import Failed, NeedsClarification, Processed
 
 importlib.import_module("pith.pipeline.extractors")  # registers the extractors
+
+def _clarified(conn, row) -> bool:
+    return bool(conn.execute("SELECT 1 FROM processing_events WHERE inbox_id=? AND stage='clarified'"
+                             " AND TRIM(detail) != '' LIMIT 1", (row["id"],)).fetchone())
+
 
 def _from_clarification(conn, row, err):
     """The user answered a needs_clarification.
@@ -300,6 +306,11 @@ def _extract(s, row, ct):
     except NeedsClarificationError as e:
         ex = _from_clarification(s.conn, row, e)
         ct = ex.content_type  # the stored source is the user's note, not the unreadable original
+    except RateLimited as e:  # the user already pasted the content: use it instead of waiting
+        if not _clarified(s.conn, row):
+            raise
+        ex = _from_clarification(s.conn, row, NeedsClarificationError(str(e), pasteable=True))
+        ct = ex.content_type
     if ct in shapes.API_TYPES:
         ct = ex.content_type  # an API extractor that fell back to the plain page is a web page
     return ex, ct
