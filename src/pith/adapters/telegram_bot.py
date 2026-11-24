@@ -1,9 +1,10 @@
-"""Receive-only Telegram bot channel: the user shares links, notes and files to a bot they own.
+"""Telegram bot channel: the user shares links, notes and files to a bot they own.
 
 Outbound only: long-polls `getUpdates` (no webhook, no open port). It sends exactly three short
 messages, all in the pairing handshake and only to an unpaired chat while a pairing code is active
 (`pith setup` started one): "Input the one-time code:", a "doesn't match" hint, and the
-confirmation. It never replies to content. Only allowlisted chats are accepted; every other
+confirmation. It never replies to content in words; it only reacts to your message once the item
+is done: OK (processed) or WARN (failed / needs your input). Only allowlisted chats are accepted; every other
 message is ignored silently. One update is confirmed (stored `offset` advanced) only after it was fully handled, and
 `external_id = "<chat_id>:<message_id>"` makes a redelivery a no-op, so a crash never loses or
 duplicates an item.
@@ -38,6 +39,8 @@ _MEDIA = ("document", "photo", "voice", "audio", "video", "video_note")
 _DEFAULT_NAME = {"document": "document", "photo": "photo.jpg", "voice": "voice.ogg",
                  "audio": "audio.mp3", "video": "video.mp4", "video_note": "video.mp4"}
 _DEFAULT_MIME = {"photo": "image/jpeg", "voice": "audio/ogg", "video_note": "video/mp4"}
+OK, WARN = "\U0001F44D", "\U0001F622"  # Bot API has no warning sign; reactions are a fixed list
+_WAITING = ("new", "pending", "processing")
 MSG_ASK = "Input the one-time code:"
 MSG_WRONG = "That code doesn't match. Try again:"
 MSG_DONE = "You're all set! Now just send me something and I'll get the Pith of it \U0001F642"
@@ -200,14 +203,54 @@ class TelegramChannel:
         """One getUpdates round; returns the number of items submitted."""
         if not self._ready:
             self._setup()
-        body = {"timeout": self.poll_timeout, "allowed_updates": ["message"]}
+        queue = self._react()  # settle finished items first; short polls while any is in flight
+        body = {"timeout": min(self.poll_timeout, 2) if queue else self.poll_timeout,
+                "allowed_updates": ["message"]}
         if (off := self.state.get("offset")) is not None:
             body["offset"] = int(off)
         n = 0
         for u in self._post("getUpdates", body):
             n += self._handle(u.get("message"))
+            self._track(u.get("message"))
             self.state.set("offset", str(u["update_id"] + 1))
         return n
+
+    def _track(self, msg) -> None:
+        """Remember a saved message so it gets its reaction when the worker is done with it."""
+        chat, mid = ((msg or {}).get("chat") or {}).get("id"), (msg or {}).get("message_id")
+        key = f"{chat}:{mid}"
+        queue = json.loads(self.state.get("react_queue") or "[]")
+        if chat in self._allowed() and mid is not None and self._statuses(key) and key not in queue:
+            self.state.set("react_queue", json.dumps([*queue, key]))
+
+    def _statuses(self, key: str) -> set[str]:
+        """Statuses of every item saved from message `key` (a split message has several)."""
+        return {r[0] for r in self.svc.conn.execute(
+            "SELECT i.status FROM external_ids e JOIN inbox_items i ON i.id=e.inbox_id"
+            " WHERE e.adapter=? AND (e.external_id=? OR e.external_id LIKE ?)",
+            (NAME, key, key + ":%"))}
+
+    def _react(self) -> list[str]:
+        """React 👍/😢 to queued messages whose items are all settled; returns what is still
+        waiting. A message Telegram refuses (deleted, reactions off) is dropped, not retried."""
+        queue = json.loads(self.state.get("react_queue") or "[]")
+        waiting = []
+        for key in queue:
+            st = self._statuses(key)
+            if st & set(_WAITING):
+                waiting.append(key)
+            elif st:
+                chat, mid = key.split(":")
+                emoji = OK if st == {"processed"} else WARN
+                try:
+                    self._post("setMessageReaction", {
+                        "chat_id": int(chat), "message_id": int(mid),
+                        "reaction": [{"type": "emoji", "emoji": emoji}]})
+                except Refused as e:
+                    log.warning("telegram: could not react to %s: %s", key, e)
+        if waiting != queue:
+            self.state.set("react_queue", json.dumps(waiting))
+        return waiting
 
     def _handle(self, msg) -> int:
         if not isinstance(msg, dict):

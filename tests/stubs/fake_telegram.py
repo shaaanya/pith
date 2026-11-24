@@ -41,6 +41,11 @@ class FakeTelegram:
         """(chat_id, text) of every sendMessage request so far."""
         return [(b["chat_id"], b["text"]) for path, b in self.requests if path.endswith("/sendMessage")]
 
+    def reactions(self) -> list[tuple[int, int, str]]:
+        """(chat_id, message_id, emoji) of every setMessageReaction request so far."""
+        return [(b["chat_id"], b["message_id"], b["reaction"][0]["emoji"])
+                for path, b in self.requests if path.endswith("/setMessageReaction")]
+
     def getupdates_bodies(self) -> list[dict]:
         """Bodies of every getUpdates request so far."""
         return [b for path, b in self.requests if path.endswith("/getUpdates")]
@@ -79,6 +84,8 @@ class FakeTelegram:
                     if fake.fail_sends:
                         return self._send(500, {"ok": False, "description": "boom"})
                     return self._send(200, {"ok": True, "result": {"message_id": 1}})
+                if method == "setMessageReaction":
+                    return self._send(200, {"ok": True, "result": True})
                 if method == "getMe":
                     return self._send(200, {"ok": True, "result": {"id": 1, "is_bot": True,
                                                                     "username": "pith_test_bot"}})

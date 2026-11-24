@@ -75,7 +75,7 @@ until you set `[privacy] allow_remote = true`.
 2. `pith setup`: paste the token (hidden), it is checked and saved (`<home>/telegram_token`, never in
    `config.toml`), and a one-time pairing code is printed.
 3. `pith` (or restart it), open your bot, press Start, send the code. From then on, share any link, note,
-   file, photo or voice message to the bot. It never replies to content; the item appears in the
+   file, photo or voice message to the bot. It never replies in words; it reacts 👍 to your message when the item is processed and 😢 when it failed or needs input. The item appears in the
    dashboard's Inbox and becomes a note.
 
 Other ways to capture (drop folder, HTTP endpoint for an iOS Shortcut, CLI): [capabilities.md](capabilities.md).
