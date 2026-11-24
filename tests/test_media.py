@@ -122,14 +122,13 @@ def test_media_tempdir_removed_on_error(env, monkeypatch, exc):
 
 
 @pytest.mark.parametrize("url", ["https://www.instagram.com/reel/abc/", "https://www.tiktok.com/@u/video/1"])
-def test_login_failure_needs_clarification_with_caption(env, monkeypatch, url):
+def test_login_failure_keeps_the_caption_as_a_partial_note(env, monkeypatch, url):
     monkeypatch.setenv("FAKE_YTDLP_MODE", "login")
     monkeypatch.setattr(web, "fetch", lambda u, **k: web.FetchResult(
         200, "text/html", b'<html><head><meta property="og:description" content="cool reel caption #fun">'
                           b'</head></html>', u))
-    with pytest.raises(NeedsClarificationError) as e:
-        media.extract(url_ctx(env, url=url))
-    assert "cool reel caption" in e.value.reason and "login" in e.value.reason.lower()
+    out = media.extract(url_ctx(env, url=url))  # no attempts on the row: treated as the last attempt
+    assert "cool reel caption" in out.text and "caption only" in out.metadata["partial"]
     assert not any(Path(d).exists() for d in env.dirs)
 
 
@@ -374,3 +373,57 @@ def test_falls_back_to_english_when_the_original_language_has_no_captions(env, m
     ex = media.extract(url_ctx(env))
     asked = [c[c.index("--sub-langs") + 1] for c in env.calls() if "--sub-langs" in c]
     assert asked == ["ru.*,ru", "en.*,en"] and ex.timed
+
+
+REEL = "https://www.instagram.com/reel/abc/"
+OG_PAGE = (b'<html><head><meta property="og:description" content="cool reel caption #fun">'
+           b'</head></html>')
+
+
+def _page(monkeypatch, body=OG_PAGE):
+    monkeypatch.setattr(web, "fetch", lambda u, **k: web.FetchResult(200, "text/html", body, u))
+
+
+def _at(env, attempts):
+    ctx = url_ctx(env, url=REEL)
+    ctx.row["attempts"] = attempts
+    return ctx
+
+
+def test_rate_limited_early_attempt_raises_retryable(env, monkeypatch):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "login")
+    _page(monkeypatch)
+    with pytest.raises(RuntimeError, match="will retry") as e:
+        media.extract(_at(env, 1))
+    assert not isinstance(e.value, NeedsClarificationError)
+
+
+def test_rate_limited_last_attempt_with_caption_returns_caption_only_note(env, monkeypatch):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "login")
+    _page(monkeypatch)
+    out = media.extract(_at(env, media.RATE_LIMIT_RETRIES + 1))
+    assert out.content_type == "video" and "cool reel caption" in out.text
+    assert "video could not be fetched" in out.metadata["partial"]
+
+
+def test_rate_limited_last_attempt_without_caption_asks_for_paste(env, monkeypatch):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "login")
+    monkeypatch.setattr(web, "fetch", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    with pytest.raises(NeedsClarificationError) as e:
+        media.extract(_at(env, media.RATE_LIMIT_RETRIES + 1))
+    assert e.value.pasteable
+
+
+def test_not_available_skips_retries(env, monkeypatch):
+    monkeypatch.setenv("FAKE_YTDLP_MODE", "gone")
+    _page(monkeypatch)
+    out = media.extract(_at(env, 1))  # first attempt, but the reel is gone: no point retrying
+    assert "cool reel caption" in out.text and "video could not be fetched" in out.metadata["partial"]
+
+
+def test_partial_extraction_is_stated_in_the_note_limits():
+    from pith.pipeline import runner
+    from pith.pipeline.extractors.base import Extracted
+    ex = Extracted(None, None, REEL, "video", "cool reel caption",
+                   metadata={"partial": "caption only: the video could not be fetched"})
+    assert runner._limits(ex, "video") == ["caption only: the video could not be fetched"]

@@ -58,6 +58,10 @@ _LOGIN = re.compile(
     r"login|log in|sign in|cookies|rate.?limit|private|not available|empty media|requires? auth",
     re.I,
 )
+# A login wall or rate limit is retried by the job queue this many times (attempts are 1-based) before
+# the public caption is kept as a thin note. A reel that is gone or private is not retried.
+RATE_LIMIT_RETRIES = 2
+_GONE = re.compile(r"not available|unavailable|private|deleted|removed|404|does not exist", re.I)
 _OG = re.compile(
     r'<meta[^>]+(?:property|name)=["\'](?:og:)?description["\'][^>]+content=["\']([^"\']*)', re.I
 )
@@ -224,14 +228,37 @@ def _caption_from_page(url: str, untrusted: bool = False) -> str | None:
         return None
 
 
-def _login_clarification(
-    url: str, err: str, info: dict | None, untrusted: bool = False, cookies: str | None = None
-) -> NeedsClarificationError:
-    caption = (
+def _public_caption(url: str, info: dict | None, untrusted: bool = False) -> str | None:
+    return (
         (info or {}).get("description")
         or (info or {}).get("title")
         or (_caption_from_page(url, True) if untrusted else _caption_from_page(url))
     )
+
+
+def _unreachable(ctx, url: str, err: str, info: dict | None, cookies: str | None) -> Extracted:
+    """Login wall or rate limit: retry later, then keep the public caption, else ask for a paste."""
+    try:
+        attempts = int(ctx.row["attempts"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        attempts = RATE_LIMIT_RETRIES + 1  # unknown: treat as the last attempt
+    host = (urlparse(url).hostname or url).removeprefix("www.")
+    if attempts <= RATE_LIMIT_RETRIES and not _GONE.search(err.replace(url, "")):
+        raise RuntimeError(f"login wall or rate limit from {host}; will retry")
+    untrusted = netguard.untrusted(ctx.row)
+    caption = _public_caption(url, info, untrusted)
+    if caption and not cookies:  # with cookies the useful news is "your session expired"
+        return Extracted(
+            (info or {}).get("title"), (info or {}).get("uploader"), url, "video", caption,
+            metadata={"partial": "caption only: the video could not be fetched"},
+        )
+    raise _login_clarification(url, err, info, untrusted, cookies)
+
+
+def _login_clarification(
+    url: str, err: str, info: dict | None, untrusted: bool = False, cookies: str | None = None
+) -> NeedsClarificationError:
+    caption = _public_caption(url, info, untrusted)
     where = url.split("/")[2] if "//" in url else url
     msg = f"login or rate limit from {where}; paste the transcript or text"
     if cookies:
@@ -404,8 +431,7 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
                 ferr = f"{type(e).__name__}: {e}"
     except MediaToolError as e:
         if social or _LOGIN.search(str(e).replace(url, "")):  # yt-dlp may echo the URL
-            raise _login_clarification(url, str(e), info, netguard.untrusted(ctx.row),
-                                       cookies) from e
+            return _unreachable(ctx, url, str(e), info, cookies)
         raise RuntimeError(f"yt-dlp: {e}") from e
     ctype = "audio" if info.get("vcodec") == "none" else "video"
     cited = info.get("webpage_url") or url  # what yt-dlp says served it, else as submitted

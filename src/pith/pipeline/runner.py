@@ -79,7 +79,9 @@ def intent_of(row):
 def _limits(ex, ct):
     """What this extraction could not read, stated in the note instead of hidden."""
     out = []
-    if ex.metadata.get("frames_error"):
+    if ex.metadata.get("partial"):
+        out.append(ex.metadata["partial"])
+    elif ex.metadata.get("frames_error"):
         out.append("Video frames could not be analysed")
     elif ct == "video" and not any("[visual]" in t.text for t in ex.timed or []):
         out.append("Only speech and the caption were read; on-screen content was not analysed")

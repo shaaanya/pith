@@ -28,6 +28,9 @@ if mode == "login":
     print("ERROR: [Instagram] abc: login required; rate-limit reached. Use --cookies",
           file=sys.stderr)
     sys.exit(1)
+if mode == "gone":
+    print("ERROR: [Instagram] abc: This content is not available", file=sys.stderr)
+    sys.exit(1)
 if mode == "fail":
     print("ERROR: Unable to download webpage: HTTP Error 404: Not Found", file=sys.stderr)
     sys.exit(1)
