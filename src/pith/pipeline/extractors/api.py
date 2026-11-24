@@ -158,7 +158,8 @@ def _x(ctx, url, p):
     who = got[0].get("author_name") or "?"
     if len(text) < 10:
         return None
-    return _done(f"Post by {who}", who, url, "thread", [("post", f"{who}: {text}")], got[1], ctx, site="x")
+    return _done(f"Post by {who}", who, url, "thread", [("post", f"{who}: {text}")], got[1], ctx, site="x",
+                 partial="X replies need a login: only this post was read, paste the thread to include the rest")
 
 
 @register("thread")

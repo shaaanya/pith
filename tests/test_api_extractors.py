@@ -101,3 +101,12 @@ def test_rate_limit_falls_back_to_the_plain_page_not_a_retryable_error(svc, monk
     assert isinstance(runner.process(svc, iid), Processed)
     assert svc.conn.execute("SELECT content_type FROM sources").fetchone()[0] == "web"
     assert "HTTP for humans" in segs(svc)
+
+
+def test_x_post_says_replies_need_a_paste(svc, monkeypatch):
+    from pith.pipeline.extractors.base import ExtractCtx
+    monkeypatch.setattr(web, "fetch", Net({api.X_OEMBED: load("x_oembed.json")}))
+    row = svc.inbox.get(svc.inbox.submit(adapter="t", text="https://x.com/jack/status/20").id)
+    ex = api.extract_thread(ExtractCtx(row, svc.blobs, svc.registry, svc.cfg))
+    assert "just setting up my twttr" in ex.text
+    assert "paste the thread" in ex.metadata["partial"]
