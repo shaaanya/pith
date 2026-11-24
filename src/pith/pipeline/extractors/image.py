@@ -1,6 +1,7 @@
 """Extractor for images: OCR, else a vision backend."""
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
+from pith.pipeline.ocr_clean import clean_ocr
 
 NO_OCR = "no OCR backend; install tesseract"
 _PROMPT = "Transcribe all text visible in this image, then briefly describe it."
@@ -21,6 +22,8 @@ def extract(ctx: ExtractCtx) -> Extracted:
     else:
         raise NeedsClarificationError(NO_OCR)
     text = (text or "").replace("\x00", "").strip()
+    if how == "ocr":
+        text = clean_ocr(text)
     if not text:
         raise NeedsClarificationError("no text found in image", pasteable=True)
     return Extracted(ctx.row["original_filename"] or "Image", None, ctx.row["canonical_url"],
