@@ -34,6 +34,7 @@ transaction before `submit()` returns. No extraction code runs in the submit pat
 | `processing` | A worker holds the job's lease. |
 | `processed` | Extraction and distillation finished; items are stored. |
 | `failed` | The job used all `max_attempts`, or its lease expired after the last attempt. The original blob/URL is kept and the error is stored. |
+| `routed` | Handed to a connector ([connectors.md](connectors.md)): Pith never reads or saves it. The `deliveries` row holds the real status (`pending`, `running`, `done`, `failed`). `retry` re-fires the delivery. |
 | `needs_clarification` | The system cannot proceed without you (paywall or login wall, empty text, image with no text, URL that serves a PDF or other non-page type, over the size cap, no OCR or no PDF reader installed). The reason is stored in `error`. |
 
 Transitions: `pending -> processing -> processed | failed | needs_clarification`. A failed attempt that has

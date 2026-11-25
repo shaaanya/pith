@@ -110,9 +110,10 @@ def _reprocess(a):
 def _note(a):
     """Add your own words to a saved item (why you kept it, what to keep) and re-run it."""
     s = _services(a)
-    s.inbox.add_note(a.id, " ".join(a.text))
-    s.inbox.retry(a.id)
-    print(f"requeued {a.id}; run `pith worker` to process it")
+    if s.inbox.note_and_requeue(a.id, " ".join(a.text)):
+        print(f"requeued {a.id}; run `pith worker` to process it")
+    else:
+        print(f"saved your words on {a.id}; a routed item is not re-run (use `pith retry` to run it again)")
 
 
 @_in_use
@@ -140,10 +141,15 @@ def _place(a):
 
 
 def _inbox(a):
-    for r in _services(a).inbox.list(a.status):
-        what = inbox_label(r, 50)
-        err = f"  !{r['error']}" if r["error"] else ""
-        print(f"{r['id']}  {r['status']:<19} {r['content_type'] or '-':<8} {what}{err}")
+    from pith.store import deliveries
+    s = _services(a)
+    for r in s.inbox.list(a.status):
+        what, status, err = inbox_label(r, 50), r["status"], r["error"]
+        if status == "routed":  # Pith never read it: the delivery is the story
+            d = (deliveries.for_item(s.conn, r["id"]) or [None])[-1]
+            status = f"routed:{d['connector']}:{d['status']}" if d else status
+            err = d["detail"] if d and d["status"] == "failed" else None
+        print(f"{r['id']}  {status:<19} {r['content_type'] or '-':<8} {what}{f'  !{err}' if err else ''}")
 
 
 @_in_use
@@ -163,16 +169,30 @@ def _worker(a):
     s = _services(a)
     w = Worker(s.conn, s.inbox, s.queue, lambda i: runner.process(s, i),
                worker_id=locks.new_worker_id())
+    lanes = [w]
+    if s.cfg.connectors:  # the connector lane: same queue, its own jobs
+        from pith.connectors.deliver import DeliveryWorker
+        lanes.append(DeliveryWorker(s.conn, s.inbox, s.queue, s.inbox.router,
+                                    worker_id=locks.new_worker_id()))
     if a.once:
         n = 0
-        while w.run_once():
-            n += 1
+        for lane in lanes:
+            while lane.run_once():
+                n += 1
         print(f"processed {n} job(s)")
     else:
+        import threading
+        from pith.services import build
+        stop = threading.Event()
+        if len(lanes) > 1:  # own connection: a sqlite connection is not shared across threads
+            t = build(s.cfg)
+            threading.Thread(target=DeliveryWorker(t.conn, t.inbox, t.queue, t.inbox.router,
+                                                   worker_id=locks.new_worker_id()).run_forever,
+                             args=(2.0, stop), daemon=True).start()
         try:
             w.run_forever()
         except KeyboardInterrupt:
-            pass
+            stop.set()
 
 
 @_in_use

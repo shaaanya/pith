@@ -38,7 +38,13 @@ Processor = Callable[[str], Outcome]
 
 
 class Worker:
-    """Runs one job at a time from the queue, keeping its lease alive meanwhile."""
+    """Runs one job at a time from the queue, keeping its lease alive meanwhile.
+
+    A worker serves one lane: the job kinds in `kinds`. `connectors.deliver.DeliveryWorker` serves
+    the `connector` lane, so a slow plugin never queues behind notes (or the reverse)."""
+
+    kinds: tuple[str, ...] = ("process",)
+
     # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # wiring record
     def __init__(self, conn: sqlite3.Connection, inbox: Inbox, queue: JobQueue,
                  processor: Processor, worker_id: str | None = None):
@@ -59,13 +65,10 @@ class Worker:
 
     def run_once(self) -> bool:
         """Claim and process one job. -> False when the queue is empty."""
-        job = self.queue.claim(self.worker_id)
+        job = self.queue.claim(self.worker_id, self.kinds)
         if job is None:
             return False
-        self.inbox.set_status(job.inbox_id, Status.PROCESSING)
-        self.conn.execute("UPDATE inbox_items SET attempts=? WHERE id=?",
-                          (job.attempts, job.inbox_id))
-        log_event(self.conn, job.inbox_id, job.id, "claimed", "info", self.worker_id)
+        self._begin(job)
         # Lease is kept alive by a daemon thread heartbeating every lease_seconds/3 while the
         # processor runs.
         done = threading.Event()
@@ -73,7 +76,7 @@ class Worker:
         hb.start()
         token = current.set((job.id, self.worker_id, job.attempts))
         try:
-            out = self.processor(job.inbox_id)
+            out = self._run(job)
         except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
             # any processor bug becomes a retryable failure
             out = Failed(f"{type(e).__name__}: {e}")
@@ -83,6 +86,17 @@ class Worker:
             hb.join()
         self._finish(job, out)
         return True
+
+    def _begin(self, job) -> None:
+        """A job was claimed: mark the item as being processed."""
+        self.inbox.set_status(job.inbox_id, Status.PROCESSING)
+        self.conn.execute("UPDATE inbox_items SET attempts=? WHERE id=?",
+                          (job.attempts, job.inbox_id))
+        log_event(self.conn, job.inbox_id, job.id, "claimed", "info", self.worker_id)
+
+    def _run(self, job):
+        """The work of one claimed job; the process lane hands the inbox id to the processor."""
+        return self.processor(job.inbox_id)
 
     def _finish(self, job, out: Outcome) -> None:
         """Job state, inbox status and event commit together or not at all."""

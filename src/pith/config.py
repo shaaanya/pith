@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pith.connectors.ports import EVENTS, KNOWN_ADAPTERS, MATCH_KEYS
+
 
 class ConfigError(ValueError):
     """A configuration value is unusable."""
@@ -73,6 +75,57 @@ def _channels(data: dict) -> dict[str, dict]:
     return out
 
 
+def _connectors(data: dict) -> list[dict]:
+    """[[connector]] tables, validated and defaulted (strict, like every other table)."""
+    raw = data.get("connector", [])
+    if not isinstance(raw, list):
+        raise ConfigError(f"[[connector]] must be an array of tables, got {raw!r}")
+    out, seen = [], set()
+    for i, v in enumerate(raw):
+        if not isinstance(v, dict):
+            raise ConfigError(f"connector #{i + 1} must be a table, got {v!r}")
+        name = v.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ConfigError(f"connector #{i + 1}: name must be a non-empty string")
+        if name in seen:
+            raise ConfigError(f"connector {name}: duplicate name")
+        seen.add(name)
+        c = dict(v)
+        what = f"connector {name}"
+        if c.setdefault("on", "submitted") not in EVENTS:
+            raise ConfigError(f"{what}: on must be one of {sorted(EVENTS)}, got {c['on']!r}")
+        if c.setdefault("consume", True) is not True:
+            raise ConfigError(f"{what}: consume must be true (observers are not built yet)")
+        c["type"] = c.get("type", "command")
+        if not isinstance(c["type"], str):
+            raise ConfigError(f"{what}: type must be a string")
+        for key, default in (("attempts", 1), ("timeout", 900)):
+            n = c.setdefault(key, default)
+            if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+                raise ConfigError(f"{what}: {key} must be an integer >= 1, got {n!r}")
+        match = c.setdefault("match", {})
+        if not isinstance(match, dict) or not match:
+            raise ConfigError(f"{what}: match must be a non-empty table")
+        if set(match) - MATCH_KEYS:
+            raise ConfigError(f"{what}: unknown match key {sorted(set(match) - MATCH_KEYS)}")
+        if "prefix" in match and not (isinstance(match["prefix"], str) and match["prefix"].strip()):
+            raise ConfigError(f"{what}: match.prefix must be a non-empty string")
+        if "adapters" in c:
+            adapters = _strs(c["adapters"], f"{what}: adapters")
+            if set(adapters) - KNOWN_ADAPTERS:
+                raise ConfigError(f"{what}: unknown adapter {sorted(set(adapters) - KNOWN_ADAPTERS)}; "
+                                  f"known: {sorted(KNOWN_ADAPTERS)}")
+            c["adapters"] = adapters
+        if c["type"] == "command":
+            if not c.get("command"):
+                raise ConfigError(f"{what}: command must be a non-empty list of strings")
+            c["command"] = _strs(c["command"], f"{what}: command")
+            if isinstance(v["command"], str):
+                raise ConfigError(f"{what}: command must be a list (argv), never a shell string")
+        out.append(c)
+    return out
+
+
 @dataclass
 class Config:  # pylint: disable=too-many-instance-attributes  # flat settings record
     """All settings, resolved from file and environment."""
@@ -100,6 +153,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     http_token: str | None = None  # explicit token required for a non-loopback bind
     digest_interval_days: int = 7
     digest_max_items: int = 20
+    connectors: list[dict] = field(default_factory=list)  # [[connector]] tables, validated
     source: Path | None = None  # the config file this was loaded from (None: defaults only)
 
 
@@ -206,5 +260,6 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
             _table(data, "media").get("cookie_domains", ["instagram.com", "tiktok.com"]),
             "media.cookie_domains")],
         cookie_gap_seconds=_int(data, "media", "cookie_gap_seconds", 20),
+        connectors=_connectors(data),
         source=Path(path).expanduser() if path else None,
     )

@@ -144,5 +144,5 @@ Tests: `uv run pytest -q` for Python, `pnpm test` and `pnpm e2e` in `frontend/`.
 ## Docs
 
 [getting started](docs/getting-started.md) · [what it can do](docs/capabilities.md) ·
-[inbox contract](docs/inbox-contract.md) ·
+[inbox contract](docs/inbox-contract.md) · [connectors](docs/connectors.md) ·
 [configuration](docs/configuration.md) · [backends](docs/backends.md)

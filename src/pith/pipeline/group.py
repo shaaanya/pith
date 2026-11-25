@@ -231,7 +231,8 @@ def maybe_organize(s) -> None:
     """Automatic trigger, called after a note finishes processing. Runs once the queue is idle and
     AUTO_BATCH more loose notes exist than the last run left. Never raises."""
     try:
-        busy = s.conn.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('pending','running')").fetchone()[0]
+        busy = s.conn.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('pending','running')"
+                              " AND kind='process'").fetchone()[0]  # a slow connector is not note work
         last = s.conn.execute("SELECT auto_loose FROM desk_state WHERE singleton=1").fetchone()[0]
         loose = loose_count(s.conn)
         if loose < last:  # the user filed notes themselves: the baseline follows the loose count down

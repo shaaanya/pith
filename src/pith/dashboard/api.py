@@ -33,7 +33,7 @@ _INLINE = {
     ".gif": "image/gif",
     ".webp": "image/webp",
 }  # SVG/HTML are never rendered inline
-_STATUSES = ("new", "pending", "processing", "processed", "failed", "needs_clarification")
+_STATUSES = ("new", "pending", "processing", "processed", "failed", "needs_clarification", "routed")
 
 
 def safe_url(u) -> str | None:
@@ -133,11 +133,12 @@ def _preview(s, source_id, n=240) -> str | None:
 
 
 def inbox_list(s, status: str | None, limit: int = 200) -> list[dict]:
-    """Inbox rows, optionally filtered by status."""
+    """Inbox rows, optionally filtered by status. Rows handed to a connector are listed only when
+    asked for by status: the dashboard has no surface for them yet (`pith inbox` shows them)."""
     if status and status not in _STATUSES:
         raise ValueError("unknown status")
     return [{**_inbox_row(r), "preview": _preview(s, r["source_id"])}
-            for r in s.inbox.list(status or None, limit)]
+            for r in s.inbox.list(status or None, limit) if status or r["status"] != "routed"]
 
 
 def inbox_submit(s, body) -> dict:
@@ -429,8 +430,7 @@ def item_note(s, item_id: str, body) -> dict:
         raise ValueError("expected {text}")
     text = _str(body, "text")
     iid = _inbox_id_of(s, item_id)
-    s.inbox.add_note(iid, text)
-    s.inbox.retry(iid)
+    s.inbox.note_and_requeue(iid, text)
     return {"ok": True, "inbox_id": iid}
 
 

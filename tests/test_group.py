@@ -306,3 +306,18 @@ def test_http_organize_and_undo_and_patch_echo(svc, embed):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_a_pending_connector_job_does_not_block_the_auto_trigger(svc, embed):
+    """`busy` counts note jobs only: a slow plugin must not stop automatic grouping."""
+    from pith.store import deliveries
+    for i in range(5):
+        add(svc, f"far {i}", i, i)
+    me = svc.inbox.submit(adapter="cli", text="the note being processed").id
+    svc.conn.execute("UPDATE jobs SET state='running' WHERE inbox_id=?", (me,))
+    other = svc.inbox.submit(adapter="cli", text="another note").id
+    svc.conn.execute("DELETE FROM jobs WHERE inbox_id=?", (other,))
+    did = deliveries.create(svc.conn, inbox_id=other, connector="c", event="submitted", dedupe_key="k")
+    svc.queue.enqueue_delivery(other, did, 1)
+    grouping.maybe_organize(svc)
+    assert svc.conn.execute("SELECT auto_loose FROM desk_state WHERE singleton=1").fetchone()[0] == 5

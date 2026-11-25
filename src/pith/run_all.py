@@ -73,6 +73,15 @@ def _worker(cfg, stop, conns, live) -> None:
            worker_id="run").run_forever(0.5, stop)
 
 
+def _delivery_worker(cfg, stop, conns) -> None:
+    """Thread body: the connector lane, with its own connection, so a slow plugin never delays notes."""
+    from pith.connectors.deliver import DeliveryWorker  # pylint: disable=import-outside-toplevel
+    s = build(cfg)
+    conns.append(s.conn)
+    DeliveryWorker(s.conn, s.inbox, s.queue, s.inbox.router,
+                   worker_id="run-connectors").run_forever(0.5, stop)
+
+
 def _channel(cfg, stop, conns, name) -> None:
     """Thread body: run channel `name` with its own connection until `stop`."""
     s = build(cfg)
@@ -109,6 +118,8 @@ def run(cfg, port: int = 8777, *,  # pylint: disable=too-many-arguments  # publi
         if server:  # a settings save swaps the model registry of the worker too, no restart
             server.listeners.append(lambda reg: [setattr(x, "registry", reg) for x in list(live)])
         starts = [threads.add("worker", lambda conns: _worker(cfg, stop, conns, live))]
+        if cfg.connectors:
+            starts.append(threads.add("connectors", lambda conns: _delivery_worker(cfg, stop, conns)))
         if watch:
             for name in enabled_channels(cfg):
                 starts.append(threads.add(

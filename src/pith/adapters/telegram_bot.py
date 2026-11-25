@@ -224,9 +224,14 @@ class TelegramChannel:
             self.state.set("react_queue", json.dumps([*queue, key]))
 
     def _statuses(self, key: str) -> set[str]:
-        """Statuses of every item saved from message `key` (a split message has several)."""
+        """Statuses of every item saved from message `key` (a split message has several). An item
+        handed to a connector is as settled as its latest delivery: done is processed."""
         return {r[0] for r in self.svc.conn.execute(
-            "SELECT i.status FROM external_ids e JOIN inbox_items i ON i.id=e.inbox_id"
+            "SELECT CASE WHEN i.status='routed' THEN COALESCE((SELECT CASE d.status"
+            " WHEN 'done' THEN 'processed' WHEN 'failed' THEN 'failed' ELSE 'processing' END"
+            " FROM deliveries d WHERE d.inbox_id=i.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1),"
+            " 'processing') ELSE i.status END"
+            " FROM external_ids e JOIN inbox_items i ON i.id=e.inbox_id"
             " WHERE e.adapter=? AND (e.external_id=? OR e.external_id LIKE ?)",
             (NAME, key, key + ":%"))}
 
@@ -290,8 +295,7 @@ class TelegramChannel:
             return False
         for ext in (f"{chat}:{mid}", f"{chat}:{mid}:0"):
             if iid := self.inbox.find_by_external(NAME, ext):
-                self.inbox.add_note(iid, text)
-                self.inbox.retry(iid)
+                self.inbox.note_and_requeue(iid, text)
                 return True
         return False
 

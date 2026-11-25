@@ -11,6 +11,7 @@ class Status(StrEnum):
     PROCESSED = "processed"
     FAILED = "failed"
     NEEDS_CLARIFICATION = "needs_clarification"
+    ROUTED = "routed"  # handed to a connector: Pith does no more with it; deliveries hold the status
 
 
 class Provenance(StrEnum):

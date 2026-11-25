@@ -114,3 +114,14 @@ classify = ["local", "heuristic"]
 # [digest]
 # interval_days = 7     # at most one digest per interval
 # max_items = 20        # cap on items listed per section
+
+# Connectors: hand matching submissions to a program of your own (docs/connectors.md). Pith does not read
+# or save them; it runs your command, records whether it worked, and shows it in `pith inbox`.
+# `job: <link>` sent from any allowed adapter runs the command once, with the link in place of {text}.
+# [[connector]]
+# name = "job-search"
+# match = { prefix = "job:" }
+# command = ["/path/to/your/script", "{text}"]   # an argv list, never a shell string
+# timeout = 900          # seconds
+# attempts = 1           # 1 = no automatic retry; `pith retry <id>` re-runs it
+# adapters = ["telegram", "cli", "dashboard", "http"]   # default; imap, telegram_export and fs are opt-in

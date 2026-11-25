@@ -1,16 +1,21 @@
 """Inbox: submit, de-duplicate, requeue and annotate inbox items."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
 from pathlib import Path
 
 from pith.config import Config
+from pith.connectors.ports import Event
+from pith.connectors.router import Route, Router
 from pith.domain.models import Status, SubmitResult
 from pith.domain.urls import canonicalize_url, detect_platform
 from pith.ids import new_id, utcnow
 from pith.inbox import links
+from pith.jobs import JobQueue
+from pith.store import deliveries
 from pith.store.blobs import BlobStore
 from pith.store.db import transaction
 
@@ -20,8 +25,10 @@ _DEAD = (Status.FAILED, Status.NEEDS_CLARIFICATION)
 
 class Inbox:
     """Everything submitted to pith, with its status, context and job."""
-    def __init__(self, conn: sqlite3.Connection, blobs: BlobStore, cfg: Config):
+    def __init__(self, conn: sqlite3.Connection, blobs: BlobStore, cfg: Config,
+                 router: Router | None = None):
         self.conn, self.blobs, self.cfg = conn, blobs, cfg
+        self.router = router or Router.from_config(cfg)
 
     def _tx(self):
         return transaction(self.conn)
@@ -51,6 +58,10 @@ class Inbox:
         cannot chain zip -> eml -> zip -> 200 links)."""
         if (text is None) == (file is None):
             raise ValueError("exactly one of text or file is required")
+        if not as_note and not _child and (route := self._route(adapter, text, file, platform, user_context)):
+            return self._submit_routed(route, adapter=adapter, text=text, file=file, mime=mime,
+                                       filename=filename, user_context=user_context,
+                                       platform=platform, external_id=external_id)
         if not as_note and not _child and (kids := links.split(text, file, filename)):
             return self._submit_split(kids, adapter, filename, user_context, platform, external_id)
         kind, sha, url = self._classify(text, file, as_note)
@@ -73,6 +84,62 @@ class Inbox:
         if file is not None and not as_note and not _child:
             self._attachments(file, filename, iid, adapter, platform, external_id)
         return SubmitResult(iid)
+
+    def _route(self, adapter, text, file, platform, context) -> Route | None:
+        """The connector that claims this submission, if any. Pure string work: no I/O."""
+        if file is not None:
+            kind, url = "file", None
+        elif _BARE_URL.fullmatch(text.strip()):
+            kind, url = "url", text.strip()
+        else:
+            kind, url = "text", None
+        event = Event("submitted", adapter, kind, text, url, platform or detect_platform(url),
+                      context=context)
+        return self.router.route(event)
+
+    # pylint: disable-next=too-many-arguments,too-many-locals  # mirrors submit()
+    def _submit_routed(self, route: Route, *, adapter, text, file, mime, filename, user_context,
+                       platform, external_id) -> SubmitResult:
+        """Hand a submission to a connector: a `routed` row (the record), a delivery and its job.
+        Nothing is fetched or saved as a note. canonical_url stays NULL so a routed link can never
+        block, or be folded into, the same link saved normally."""
+        payload = route.payload if file is None else None
+        kind, sha, url = self._classify(payload, file)  # blob first, as in submit()
+        key = url or sha or hashlib.sha256(payload.encode()).hexdigest()
+        name, now = route.connector.name, utcnow()
+        with self._tx():
+            seen = self._seen_external(adapter, external_id)
+            if seen:
+                return SubmitResult(seen, seen, False)
+            old = deliveries.find(self.conn, name, key)
+            if old:
+                refire = old["status"] == "failed"
+                if refire:
+                    self._refire(old, route.connector.attempts)
+                self._record_external(adapter, external_id, old["inbox_id"])
+                return SubmitResult(old["inbox_id"], old["inbox_id"], refire)
+            iid = new_id()
+            self.conn.execute(
+                "INSERT INTO inbox_items(id, adapter, platform, submitted_at, kind_hint,"
+                " payload_text, blob_sha256, original_filename, mime, canonical_url,"
+                " user_context, status, updated_at, external_id)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (iid, adapter, platform or detect_platform(url), now, kind, payload, sha,
+                 filename, mime, None, user_context or None, Status.ROUTED, now, external_id))
+            did = deliveries.create(self.conn, inbox_id=iid, connector=name, event="submitted",
+                                    dedupe_key=key)
+            JobQueue(self.conn, self.cfg).enqueue_delivery(iid, did, route.connector.attempts)
+            self._record_external(adapter, external_id, iid)
+        return SubmitResult(iid)
+
+    def _refire(self, delivery: sqlite3.Row, attempts: int) -> None:
+        """Put a delivery back in the queue unless a job for it is already waiting or running."""
+        deliveries.set_status(self.conn, delivery["id"], "pending", attempts=0)
+        live = self.conn.execute("SELECT 1 FROM jobs WHERE delivery_id=? AND state IN"
+                                 " ('pending','running')", (delivery["id"],)).fetchone()
+        if not live:
+            JobQueue(self.conn, self.cfg).enqueue_delivery(delivery["inbox_id"], delivery["id"],
+                                                           attempts)
 
     def _attachments(self, file, filename, parent, adapter, platform, external_id) -> None:
         """A new .eml: each real attachment becomes its own item (read by its own extractor)."""
@@ -147,8 +214,8 @@ class Inbox:
             q, key = "blob_sha256=?", sha
         else:
             return None
-        return self.conn.execute(
-            f"SELECT * FROM inbox_items WHERE {q} AND duplicate_of IS NULL "
+        return self.conn.execute(  # routed rows are connector records: never an original to fold into
+            f"SELECT * FROM inbox_items WHERE {q} AND duplicate_of IS NULL AND status != 'routed' "
             "ORDER BY submitted_at LIMIT 1", (key,)
         ).fetchone()
 
@@ -216,8 +283,26 @@ class Inbox:
     def retry(self, item_id: str) -> None:
         """Requeue an item (resets attempts and error)."""
         with self._tx():
-            self.get(item_id)  # KeyError on unknown id
+            if self.get(item_id)["status"] == Status.ROUTED:  # re-fire the hand-off, not the pipeline
+                for d in deliveries.for_item(self.conn, item_id)[-1:]:
+                    self._refire(d, self._attempts_of(d["connector"]))
+                return
             self._requeue(item_id, utcnow())
+
+    def note_and_requeue(self, item_id: str, text: str) -> bool:
+        """Add the user's own words, then re-run the note. A routed item has no note to rebuild and
+        its hand-off is not idempotent, so there the words are kept and nothing runs: False."""
+        self.add_note(item_id, text)
+        if self.get(item_id)["status"] == Status.ROUTED:
+            return False
+        self.retry(item_id)
+        return True
+
+    def _attempts_of(self, connector: str) -> int:
+        try:
+            return self.router.get(connector).attempts
+        except KeyError:
+            raise ValueError(f"connector {connector!r} is no longer in the config") from None
 
     def set_status(self, item_id: str, status: str, error: str | None = None) -> None:
         """Set an item's status (and error text)."""
@@ -240,7 +325,8 @@ class Inbox:
     def clarify(self, item_id: str, text: str) -> None:
         """Add the user's clarification and requeue the item."""
         with self._tx():
-            self.get(item_id)  # KeyError on unknown id
+            if self.get(item_id)["status"] == Status.ROUTED:  # KeyError on unknown id
+                raise ValueError("routed items cannot be clarified: Pith never read them")
             now = utcnow()
             self._append_context(item_id, text, now)
             # explicit record: the runner uses ONLY the latest clarification as content (never
