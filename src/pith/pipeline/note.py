@@ -564,6 +564,8 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
             raw = [*({**u, **_norm_unit(u)} for u in pre),
                    *(_norm_unit(u) for o in objs for u in o.get("units", []))]
             kept, dropped = verify([u for u in raw if u["text"]], segs)
+            if kind == "image":
+                kept += missing_links(kept, segs)
             if kw:
                 try:
                     extra, _ = verify(_focus_pass(run, backend, segs, intent, kw), segs)
@@ -609,9 +611,30 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
 _PLACEHOLDER = re.compile(r"^(video|photo|reel|post|clip)s? by\b", re.I)
 
 
+# a filename nobody chose ("photo.jpg", "IMG_1234.PNG", "Screenshot 2026-01-02 at 9.41.png")
+_GENERIC_FILE = re.compile(r"^(photo|image|img|pic|picture|screenshot|screen shot|dsc|pxl|file|document)"
+                           r"[\w\s().-]*\.(jpe?g|png|webp|heic|gif)$", re.I)
+_URL = re.compile(r"https?://[^\s<>\"']+")
+
+
 def real_title(title):
-    """The title, or "" when it is only a platform placeholder."""
-    return "" if _PLACEHOLDER.match((title or "").strip()) else (title or "")
+    """The title, or "" when it is only a platform placeholder or a generic file name."""
+    t = (title or "").strip()
+    return "" if _PLACEHOLDER.match(t) or _GENERIC_FILE.match(t) else (title or "")
+
+
+def missing_links(units, segments):
+    """Resource units for every link in the source that no kept unit mentions (a screenshot of a
+    link list: the model may keep one and skip the rest; links are exact, so code adds them)."""
+    have = "\n".join(u["text"] for u in units).casefold()
+    out, seen = [], set()
+    for s in segments:
+        for m in _URL.finditer(s.text):
+            url = m.group().rstrip(".,;:)]}")
+            if url.casefold() not in seen and url.casefold() not in have:
+                seen.add(url.casefold())
+                out.append({"type": "resource", "text": url, "support": 1.0, "segment_idx": s.idx})
+    return out
 
 
 def _headline(units, cap=80):
@@ -630,7 +653,7 @@ def _candidates(title, md, units, intent, gaps, limits, dropped, repairs, stats,
                       for u in units],
             "gaps": gaps, "limits": limits, "dropped": dropped,
             "repairs": [{"heard": a, "term": b} for a, b in repairs], "stats": stats}
-    title = real_title(title) or _headline(units)
+    title = real_title(title) or context.strip() or _headline(units)
     out = [Candidate(kind="note", title=title, body=md, data=data, entities=list(names))]
     if names:
         out.append(Candidate(kind="mentions", title=f"Mentioned in {title or 'this source'}",

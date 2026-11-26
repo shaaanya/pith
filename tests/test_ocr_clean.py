@@ -67,3 +67,38 @@ def test_emoji_only_line_is_kept_but_pipes_are_dropped():
 
 def test_short_hyphenated_line_is_not_glued():
     assert clean_ocr("well-\nknown") == "well-\nknown"
+
+
+def test_wrapped_link_is_glued_back():
+    raw = "https://github.com/recastnavigation/\nrecastnavigation\nhttps://github.com/a/b"
+    assert clean_ocr(raw) == "https://github.com/recastnavigation/recastnavigation\nhttps://github.com/a/b"
+
+
+def test_generic_filename_is_not_a_title():
+    from pith.pipeline.note import real_title
+    for n in ("photo.jpg", "IMG_1234.PNG", "Screenshot 2026-01-02 at 9.41.png", "image (3).jpeg"):
+        assert real_title(n) == ""
+    assert real_title("forge-links.png") == "forge-links.png"
+
+
+def test_missing_links_adds_every_link_no_unit_has():
+    from pith.domain.models import SegmentIn
+    from pith.pipeline.note import missing_links
+    segs = [SegmentIn(0, "https://github.com/a/The-Forge 1)\nhttps://github.com/b/c.\nhttps://github.com/d/e", "char=0-9")]
+    got = missing_links([{"text": "https://github.com/a/The-Forge"}], segs)
+    assert [u["text"] for u in got] == ["https://github.com/b/c", "https://github.com/d/e"]
+
+
+def test_image_extractor_adds_vision_brief_beside_ocr(tmp_path):
+    from types import SimpleNamespace
+    from pith.pipeline.extractors import image
+    from pith.pipeline.extractors.base import ExtractCtx
+    img = tmp_path / "p.jpg"
+    img.write_bytes(b"x")
+    row = {"blob_sha256": "abc", "original_filename": "photo.jpg", "canonical_url": None}
+    ocr = SimpleNamespace(read=lambda p: "hello world")
+    vis = SimpleNamespace(describe=lambda ps, pr: "A chat comment listing links.")
+    reg = SimpleNamespace(first=lambda cap: {"ocr": ocr, "describe": vis}.get(cap))
+    out = image.extract(ExtractCtx(row, SimpleNamespace(path=lambda s: img), reg, None))
+    assert out.title is None and out.text == "hello world"
+    assert out.sections == [("ocr", "hello world"), ("vision", "A chat comment listing links.")]

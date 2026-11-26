@@ -1,10 +1,14 @@
 """Extractor for images: OCR, else a vision backend."""
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
+from pith.pipeline.note import real_title
 from pith.pipeline.ocr_clean import clean_ocr
+from pith.providers.ports import ProviderError
 
 NO_OCR = "no OCR backend; install tesseract"
 _PROMPT = "Transcribe all text visible in this image, then briefly describe it."
+_BRIEF = ("In 2-3 plain sentences say what this image shows and what it is about. Do not transcribe "
+          "text; name the subject, app or site if you can tell.")
 
 
 @register("image")
@@ -26,5 +30,14 @@ def extract(ctx: ExtractCtx) -> Extracted:
         text = clean_ocr(text)
     if not text:
         raise NeedsClarificationError("no text found in image", pasteable=True)
-    return Extracted(ctx.row["original_filename"] or "Image", None, ctx.row["canonical_url"],
-                     "image", text, metadata={"via": how}, original_sha=sha)
+    name = real_title(ctx.row["original_filename"]) or None  # "photo.jpg" says nothing; the note names itself
+    sections, vision = None, ctx.registry.first("describe") if how == "ocr" else None
+    if vision is not None:  # a brief of what the picture is, next to the exact text
+        try:
+            brief = (vision.describe([path], _BRIEF) or "").replace("\x00", "").strip()
+        except ProviderError:  # the brief is a bonus; the text is already in hand
+            brief = ""
+        if brief:
+            sections = [("ocr", text), ("vision", brief)]
+    return Extracted(name, None, ctx.row["canonical_url"], "image", text, sections=sections,
+                     metadata={"via": how}, original_sha=sha)
