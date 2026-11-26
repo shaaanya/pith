@@ -544,8 +544,8 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
                                intent, [], list(limits), dropped, [], {"calls": 0, "structured": True},
                                "structured:json-ld", [], "", "full", shape, read_as)
     if not backends:
-        return None
-    body = "\n".join(s.text for s in segments if s.locator != "description")
+        return _links_only(title, segments, intent, limits) if kind == "image" else None
+    body ="\n".join(s.text for s in segments if s.locator != "description")
     if kind == "note" and len(segments) == 1 and len(body) < 400 and "\n\n" not in body:
         # already a short note: keep it as it is, no model call and nothing leaves the machine
         unit = {"type": "fact", "text": body.strip(), "support": 1.0,
@@ -604,7 +604,17 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
                            kept, intent, gaps, lim,
                            dropped, repairs, stats, f"{run.res.backend}:{run.res.model}",
                            mentions(seen, names), ctx, scope, shape, read_as)
-    return None
+    return _links_only(title, segments, intent, limits) if kind == "image" else None
+
+
+def _links_only(title, segments, intent, limits):
+    """A screenshot of links needs no model to keep them: one resource unit per link, or None when
+    the text has none (the caller falls back to the legacy distiller)."""
+    units = missing_links([], segments)
+    if not units:
+        return None
+    return _candidates(title, compose("", units, intent, [], list(limits)), units, intent, [],
+                       list(limits), {}, [], {"calls": 0, "links_only": True}, "links:regex")
 
 
 # platform placeholder titles ("Video by ml.swe"): carry no information, author lives in sources.author

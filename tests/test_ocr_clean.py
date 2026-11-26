@@ -74,6 +74,28 @@ def test_wrapped_link_is_glued_back():
     assert clean_ocr(raw) == "https://github.com/recastnavigation/recastnavigation\nhttps://github.com/a/b"
 
 
+def test_link_wrapped_mid_word_is_glued_without_a_space():
+    raw = "https://github.com/ConfettiFX/The-F\norge\nhttps://github.com/zeux/meshoptimi\nzer\nReply"
+    assert clean_ocr(raw) == ("https://github.com/ConfettiFX/The-Forge\n"
+                              "https://github.com/zeux/meshoptimizer\nReply")
+
+
+def test_link_continued_on_a_line_that_starts_with_a_dash():
+    assert clean_ocr("https://github.com/RodZill4/material\n-maker") == "https://github.com/RodZill4/material-maker"
+
+
+def test_image_without_a_model_still_keeps_every_link():
+    from types import SimpleNamespace
+    from pith.domain.models import SegmentIn
+    from pith.pipeline import note
+    reg = SimpleNamespace(chain=lambda task: [])
+    segs = [SegmentIn(0, "https://github.com/a/b\nhttps://github.com/c/d", "char=0-9")]
+    cands, by = note.build(reg, segs, title="", kind="image")
+    assert by == "links:regex"
+    assert [c.body for c in cands if c.kind == "unit"] == ["https://github.com/a/b", "https://github.com/c/d"]
+    assert note.build(reg, [SegmentIn(0, "no links here", "char=0-9")], title="", kind="image") is None
+
+
 def test_generic_filename_is_not_a_title():
     from pith.pipeline.note import real_title
     for n in ("photo.jpg", "IMG_1234.PNG", "Screenshot 2026-01-02 at 9.41.png", "image (3).jpeg"):
