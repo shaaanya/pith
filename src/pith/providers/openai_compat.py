@@ -11,8 +11,8 @@ json_mode declared -> response_format json_schema; otherwise the schema is put i
 vision -> describe() sends the images as base64 `image_url` parts of a chat message;
 rerank -> rerank() POSTs {model, query, documents} to /rerank (Jina/Cohere-style, served by
 llama.cpp and vLLM) and reads results[].relevance_score.
-/audio/transcriptions, vision describe and /rerank are UNVERIFIED against a real server (only the
-in-process stubs).
+/audio/transcriptions and /rerank are UNVERIFIED against a real server (only the in-process stubs).
+Vision describe is verified against Ollama (gemma4:e4b, spec capabilities = ["vision"]).
 """
 import base64
 import json

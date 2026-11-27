@@ -565,7 +565,7 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
                    *(_norm_unit(u) for o in objs for u in o.get("units", []))]
             kept, dropped = verify([u for u in raw if u["text"]], segs)
             if kind == "image":
-                kept += missing_links(kept, segs)
+                kept += missing_links(kept, segs, lim)
             if kw:
                 try:
                     extra, _ = verify(_focus_pass(run, backend, segs, intent, kw), segs)
@@ -610,11 +610,12 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
 def _links_only(title, segments, intent, limits):
     """A screenshot of links needs no model to keep them: one resource unit per link, or None when
     the text has none (the caller falls back to the legacy distiller)."""
-    units = missing_links([], segments)
+    lim = list(limits)
+    units = missing_links([], segments, lim)
     if not units:
         return None
-    return _candidates(title, compose("", units, intent, [], list(limits)), units, intent, [],
-                       list(limits), {}, [], {"calls": 0, "links_only": True}, "links:regex")
+    return _candidates(title, compose("", units, intent, [], lim), units, intent, [], lim, {}, [],
+                       {"calls": 0, "links_only": True}, "links:regex")
 
 
 # platform placeholder titles ("Video by ml.swe"): carry no information, author lives in sources.author
@@ -633,18 +634,44 @@ def real_title(title):
     return "" if _PLACEHOLDER.match(t) or _GENERIC_FILE.match(t) else (title or "")
 
 
-def missing_links(units, segments):
-    """Resource units for every link in the source that no kept unit mentions (a screenshot of a
-    link list: the model may keep one and skip the rest; links are exact, so code adds them)."""
-    have = "\n".join(u["text"] for u in units).casefold()
+def _links(segments):
+    """(url, segment idx) in order, trailing punctuation trimmed, case-insensitive duplicates dropped."""
     out, seen = [], set()
     for s in segments:
         for m in _URL.finditer(s.text):
             url = m.group().rstrip(".,;:)]}")
-            if url.casefold() not in seen and url.casefold() not in have:
+            if url.casefold() not in seen:
                 seen.add(url.casefold())
-                out.append({"type": "resource", "text": url, "support": 1.0, "segment_idx": s.idx})
+                out.append((url, s.idx))
     return out
+
+
+def missing_links(units, segments, limits=None):
+    """Resource units for every link in the source that no kept unit mentions (a screenshot of a
+    link list: the model may keep one and skip the rest; links are exact, so code adds them).
+
+    A vision reading of the same picture (segments located "vision") cross-checks the OCR one: a
+    vision link a few characters off an OCR link is a misread by one of them, so the OCR link stays
+    and the disagreement is appended to `limits`; a vision link nothing in the OCR resembles is
+    kept, flagged as seen by vision only."""
+    have = "\n".join(u["text"] for u in units).casefold()
+    ocr = _links([s for s in segments if s.locator != "vision"])
+    known = {u.casefold() for u, _ in ocr}
+    found = list(ocr)
+    for url, idx in _links([s for s in segments if s.locator == "vision"]):
+        if url.casefold() in known:
+            continue
+        near = next((o for o, _ in ocr
+                     if difflib.SequenceMatcher(None, o.casefold(), url.casefold()).ratio() >= 0.85), None)
+        if near:
+            if limits is not None:
+                limits.append(f"Vision read a link differently: {url} (kept {near} from the text read)")
+            continue
+        if limits is not None:
+            limits.append(f"Only vision saw this link, check it: {url}")
+        found.append((url, idx))
+    return [{"type": "resource", "text": u, "support": 1.0, "segment_idx": i}
+            for u, i in found if u.casefold() not in have]
 
 
 def _headline(units, cap=80):

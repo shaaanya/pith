@@ -84,6 +84,20 @@ def test_link_continued_on_a_line_that_starts_with_a_dash():
     assert clean_ocr("https://github.com/RodZill4/material\n-maker") == "https://github.com/RodZill4/material-maker"
 
 
+def test_vision_cross_checks_ocr_links():
+    from pith.domain.models import SegmentIn
+    from pith.pipeline.note import missing_links
+    segs = [SegmentIn(0, "https://github.com/jrouwe/JoltPhysic\nhttps://github.com/a/same", "ocr"),
+            SegmentIn(1, "A list of repos.\nhttps://github.com/jrouwe/JoltPhysics\n"
+                         "https://github.com/a/same\nhttps://example.org/only-vision", "vision")]
+    lim = []
+    got = [u["text"] for u in missing_links([], segs, lim)]
+    # OCR spelling wins over a near-miss vision spelling; the vision-only link is added; both flagged
+    assert got == ["https://github.com/jrouwe/JoltPhysic", "https://github.com/a/same",
+                   "https://example.org/only-vision"]
+    assert len(lim) == 2 and "JoltPhysics" in lim[0] and "only-vision" in lim[1]
+
+
 def test_image_without_a_model_still_keeps_every_link():
     from types import SimpleNamespace
     from pith.domain.models import SegmentIn

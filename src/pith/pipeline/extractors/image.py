@@ -7,8 +7,9 @@ from pith.providers.ports import ProviderError
 
 NO_OCR = "no OCR backend; install tesseract"
 _PROMPT = "Transcribe all text visible in this image, then briefly describe it."
-_BRIEF = ("In 2-3 plain sentences say what this image shows and what it is about. Do not transcribe "
-          "text; name the subject, app or site if you can tell.")
+_BRIEF = ("In 2-3 plain sentences say what this image shows and what it is about; name the subject, "
+          "app or site if you can tell. Then, if the image shows any web links, write each one "
+          "exactly as printed, one per line. Do not transcribe any other text.")
 
 
 @register("image")
