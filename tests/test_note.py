@@ -308,3 +308,29 @@ def test_non_english_source_survives_verification():
         {"type": "fact", "text": "Решение принято в пятницу"}], "entities": [], "gaps": []}])
     cands, _ = note.build(reg(fake), [SegmentIn(0, text, "t=0-9")], title="Новости")
     assert "21 процента" in cands[0].body and "в пятницу" in cands[0].body
+
+
+def test_script_of_names_a_dominant_non_latin_script_only():
+    assert note.script_of("Центральный банк повысил ставку") == "CYRILLIC"
+    assert note.script_of("Simply Hired, Monster.com, Toptal") == ""
+    assert note.script_of("Use Postgres, потом Redis") == ""  # mostly Latin: no hint
+    assert note.script_of("12345 !!!") == ""
+
+
+def test_non_latin_source_tells_the_model_to_keep_its_language_and_english_does_not():
+    empty = {"context": "c", "units": [], "entities": [], "gaps": []}
+    ru = Fake([empty])
+    note.build(reg(ru), [SegmentIn(0, "Список площадок для поиска вакансий за рубежом", "t=0-9")])
+    assert "CYRILLIC" in ru.calls[0][0]["content"]
+    en = Fake([empty])
+    note.build(reg(en), [SegmentIn(0, "A list of sites for finding remote jobs abroad", "t=0-9")])
+    assert "SOURCE IS WRITTEN IN" not in en.calls[0][0]["content"]
+
+
+def test_verify_keeps_list_lines_that_differ_only_by_a_short_name():
+    src = "Otta - listed resource\nToptal - listed resource\nOtta - listed resource"
+    units = [{"type": "resource", "text": t} for t in
+             ("Otta is a listed resource.", "Toptal is a listed resource.", "Otta is a listed resource.")]
+    kept, dropped = note.verify(units, [SegmentIn(0, src, "t=0-9")])
+    assert [u["text"] for u in kept] == ["Otta is a listed resource.", "Toptal is a listed resource."]
+    assert dropped == {"duplicate": 1}

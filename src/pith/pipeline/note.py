@@ -13,6 +13,7 @@ one `note`, one `mentions` (searchable index of every named thing), and one `uni
 import difflib
 import re
 import time
+import unicodedata
 
 from pith.domain.models import Candidate, SegmentIn
 from pith.providers.ports import ProviderError
@@ -248,7 +249,27 @@ _PROMO = re.compile(r"\b(link in (my )?bio|dm (me|you)|like button|smash|subscri
 
 
 def _words(s):
+    # ponytail: ASCII only, so non-Latin text is verified on its Latin tokens and numbers alone.
+    # Upgrade: Unicode words plus per-language stopwords (_STOP is English) and a Russian eval case.
     return re.findall(r"[a-z0-9]+", s.casefold())
+
+
+def script_of(text):
+    """Name of the dominant non-Latin script in `text` ("CYRILLIC", "ARABIC"...), or "" when the
+    text is mostly Latin. The model gets told to keep that language; see build()."""
+    counts = {}
+    for ch in text:
+        if ch.isalpha():
+            name = unicodedata.name(ch, "LATIN").split()[0]
+            counts[name] = counts.get(name, 0) + 1
+    total = sum(counts.values())
+    top, n = max(counts.items(), key=lambda kv: kv[1], default=("LATIN", 0))
+    return top if top != "LATIN" and n > 0.3 * total else ""
+
+
+_LANG = ("THE SOURCE IS WRITTEN IN {} SCRIPT. Write every unit, the context and the title in the "
+         "source's own language. Never translate to English. Keep Latin names, domains and "
+         "numbers exactly as they are.\n")
 
 
 def _stems(s):
@@ -317,11 +338,12 @@ def verify(units, segments):
             drop("promo")
         elif (sup := support(text, source)) < 0.5:
             drop("unsupported_text")
-        elif any(difflib.SequenceMatcher(None, text.casefold(), p).ratio() >= 0.9 for p in seen):
+        elif any(st == _stems(text) and difflib.SequenceMatcher(None, text.casefold(), p).ratio() >= 0.9
+                 for p, st in seen):  # same words too: "Otta is listed" is not "Toptal is listed"
             drop("duplicate")
         else:
-            seen.append(text.casefold())
             ust = _stems(text)
+            seen.append((text.casefold(), ust))
             idx = max(stems, key=lambda p: len(ust & p[1]), default=(None,))[0]
             kept.append({**u, "text": text, "support": round(sup, 2), "segment_idx": idx})
     return _supersede(kept, dropped), dropped
@@ -555,6 +577,8 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
     segs, repairs = repair_terms(segments, title)
     kw = intent_keywords(intent)
     system = PROMPT.format(intent=shapes.prompt_rules(shape) + (_INTENT.format(intent) if intent else ""))
+    if script := script_of(body):
+        system = _LANG.format(script) + system
     for backend in backends:
         run, lim = _Run(), list(limits)
         try:
