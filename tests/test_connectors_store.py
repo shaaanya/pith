@@ -39,8 +39,11 @@ def test_migration_010_keeps_existing_rows(tmp_path):
     conn.execute("INSERT INTO processing_events(inbox_id, at, stage) VALUES ('I2', ?, 'claimed')", (NOW,))
     conn.execute("INSERT INTO external_ids(adapter, external_id, inbox_id) VALUES ('cli','e3','I3')")
     before = [dict(r) for r in conn.execute("SELECT * FROM inbox_items ORDER BY id")]
-    assert migrate(conn) == 10
+    assert migrate(conn) == 11
     after = [dict(r) for r in conn.execute("SELECT * FROM inbox_items ORDER BY id")]
+    # columns added later, by migration 011: present and at their defaults, otherwise rows unchanged
+    assert all(r.pop("model_state") is None and r.pop("model_note") is None
+               and r.pop("model_tries") == 0 for r in after)
     assert after == before
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert conn.execute("SELECT inbox_id FROM jobs").fetchone()[0] == "I1"

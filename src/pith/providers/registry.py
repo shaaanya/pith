@@ -12,10 +12,12 @@ Accepted spec keys per type are documented in each backend module's docstring.
 """
 import importlib
 import threading
+import time
 from dataclasses import asdict
 
 from ..config import Config, ConfigError
 from . import egress
+from .health import Health, probe
 from .ports import Backend, RemoteBlocked
 
 TYPES = {
@@ -78,6 +80,7 @@ class Registry:
         self.allow_remote = allow_remote
         self.derived: dict[str, Backend] = {}  # "name:model" overrides
         self._skips: dict[tuple[str, str], dict] = {}
+        self._health: tuple[float, Health, list[str]] | None = None  # model_health() cache
         self._lock = threading.RLock()
 
     @property
@@ -149,6 +152,32 @@ class Registry:
         """The first usable backend for the task, or None."""
         c = self.chain(task)
         return c[0] if c else None
+
+    def model_health(self, *, fresh: bool = False, ttl: float = 20.0) -> Health | None:
+        """Can the notes model answer right now? None when no model is configured for notes.
+
+        Probes the usable generators in chain order (remote ones only when the policy lets them into
+        the chain) and returns the first healthy one, else every failure joined. The answer is cached
+        for `ttl` seconds, so asking often is free; `fresh=True` probes again."""
+        models = self.generators("distill")
+        if not models:
+            return None
+        names = [b.name for b in models]
+        with self._lock:
+            hit = self._health
+            if hit and not fresh and time.monotonic() - hit[0] < ttl and hit[2] == names:
+                return hit[1]
+        down = []
+        for b in models:
+            h = probe(b)
+            if h.ok:
+                break
+            down.append(h.detail)
+        else:
+            h = Health(False, "; ".join(down))
+        with self._lock:
+            self._health = (time.monotonic(), h, names)
+        return h
 
     def describe(self) -> list[dict]:
         """Per backend: type, locality, capabilities, routed tasks and why it is blocked."""

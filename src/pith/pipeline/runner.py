@@ -251,8 +251,29 @@ def _pieces(ex):
     return [(desc, "description"), *out] if desc else out
 
 
-def _save(s, row, ex, ct, distilled):
-    """One transaction: upsert the source (reprocess refreshes its url), segments and items."""
+_FALLBACKS = {"heuristic", "links"}  # `by` prefixes of notes made without a model
+
+
+def _model_flag(registry, by, tries):
+    """(state, note, tries) for inbox_items.model_state: was the notes model really used?
+
+    A model is configured but the note came from a fallback (sentence picker, links only): 'pending'
+    when the model cannot be reached (heal re-runs it once it is back), 'failed' when it was up but
+    gave nothing usable (heal retries a few times). Otherwise (None, None, 0): nothing to flag,
+    including when no model is configured at all, where the fallback is the answer."""
+    if by.split(":")[0] not in _FALLBACKS:
+        return None, None, 0
+    health = registry.model_health(fresh=True)
+    if health is None:
+        return None, None, 0
+    if not health.ok:
+        return "pending", f"model unreachable: {health.detail}", tries
+    return "failed", "the model was reachable but gave no usable note", tries + 1
+
+
+def _save(s, row, ex, ct, distilled, flag=(None, None, 0)):
+    """One transaction: upsert the source (reprocess refreshes its url), segments and items.
+    `flag` = _model_flag(): written in the same transaction as the note."""
     inbox_id, text_sha = row["id"], _text_sha(ex)
     segs, cands, by = distilled
     with transaction(s.conn):
@@ -277,8 +298,8 @@ def _save(s, row, ex, ct, distilled):
         seg_ids = knowledge.save_segments(s.conn, sid, segs)
         item_ids = knowledge.save_items(s.conn, sid, cands, by, seg_ids)
         provenance.recheck_edited(s.conn, sid)
-        s.conn.execute("UPDATE inbox_items SET source_id=?, content_type=? WHERE id=?",
-                       (sid, ct, inbox_id))
+        s.conn.execute("UPDATE inbox_items SET source_id=?, content_type=?, model_state=?,"
+                       " model_note=?, model_tries=? WHERE id=?", (sid, ct, *flag, inbox_id))
     return sid, item_ids
 
 
@@ -350,8 +371,11 @@ def _process(services, inbox_id: str):
         cands, by = made or distill(s.registry, segs, profile=profile_of(ct, row["user_context"]),
                                     title=title, user_context=intent_of(row))
         _stage(s.conn, inbox_id, "distill", t0, f"{len(cands)} items", model=by)
+        flag = _model_flag(s.registry, by, row["model_tries"])
+        if flag[0]:
+            _stage(s.conn, inbox_id, "model", t0, f"{flag[0]}: {flag[1]}", level="warning")
         t0 = time.monotonic()
-        sid, item_ids = _save(s, row, ex, ct, (segs, cands, by))
+        sid, item_ids = _save(s, row, ex, ct, (segs, cands, by), flag)
         _stage(s.conn, inbox_id, "save", t0, sid)
         place_items(s, inbox_id, item_ids)
         sync_entries(s, inbox_id, item_ids)

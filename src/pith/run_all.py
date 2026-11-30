@@ -16,11 +16,13 @@ from pith.adapters import build_channel, enabled_channels
 from pith.adapters.base import ChannelState, run_channel
 from pith.dashboard.server import make_server
 from pith.pipeline import runner
+from pith.pipeline.heal import heal
 from pith.services import build
 from pith.run_control import POLL_SECONDS, RunError, RunLock as _Lock
 from pith.worker import Worker
 
 JOIN_SECONDS = 30
+HEAL_SECONDS = 30  # how often items saved without the model are checked for a re-run
 
 
 class _Threads:
@@ -73,6 +75,16 @@ def _worker(cfg, stop, conns, live) -> None:
            worker_id="run").run_forever(0.5, stop)
 
 
+def _model_watch(cfg, stop, conns, live) -> None:
+    """Thread body: every HEAL_SECONDS re-run items that were saved while the model was away, once
+    it can answer. Its Services is in `live`, so a settings save swaps its registry too."""
+    s = build(cfg)
+    live.append(s)
+    conns.append(s.conn)
+    while not stop.wait(HEAL_SECONDS):
+        heal(s)
+
+
 def _delivery_worker(cfg, stop, conns) -> None:
     """Thread body: the connector lane, with its own connection, so a slow plugin never delays notes."""
     from pith.connectors.deliver import DeliveryWorker  # pylint: disable=import-outside-toplevel
@@ -117,7 +129,8 @@ def run(cfg, port: int = 8777, *,  # pylint: disable=too-many-arguments  # publi
         live: list = []
         if server:  # a settings save swaps the model registry of the worker too, no restart
             server.listeners.append(lambda reg: [setattr(x, "registry", reg) for x in list(live)])
-        starts = [threads.add("worker", lambda conns: _worker(cfg, stop, conns, live))]
+        starts = [threads.add("worker", lambda conns: _worker(cfg, stop, conns, live)),
+                  threads.add("model-watch", lambda conns: _model_watch(cfg, stop, conns, live))]
         if cfg.connectors:
             starts.append(threads.add("connectors", lambda conns: _delivery_worker(cfg, stop, conns)))
         if watch:

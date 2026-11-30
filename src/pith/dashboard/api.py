@@ -17,7 +17,7 @@ from pith.inbox.ingest import handle
 from pith.retrieval import ask as ask_mod
 from pith.retrieval import search as search_mod
 from pith import resurface as resurface_mod
-from pith.pipeline import place as place_mod, runner as runner_mod
+from pith.pipeline import heal as heal_mod, place as place_mod, runner as runner_mod
 from pith.store import entries as entry_store, knowledge, shelves as shelf_store, state as state_store
 from pith.pipeline import group, shapes
 from pith.store import desk as desk_store
@@ -78,6 +78,7 @@ def state(s) -> dict:
             "SELECT count(*) FROM knowledge_items WHERE deleted_at IS NULL"
         ).fetchone()[0],
         "backends": s.registry.describe(),
+        "model": _model_status(s),
         "allow_remote": s.cfg.allow_remote,
         "capture": {"watch": [str(d) for d in s.cfg.watch_dirs],
                     "http": f"{s.cfg.http_bind}:{s.cfg.http_port}"},
@@ -117,6 +118,8 @@ def _inbox_row(r) -> dict:
         "attempts": r["attempts"],
         "source_id": r["source_id"],
         "user_context": r["user_context"],
+        "model_state": r["model_state"],  # None | pending | failed: was the notes model really used
+        "model_note": r["model_note"],
     }
 
 
@@ -203,6 +206,22 @@ def _live_item(s, item_id):
     return it
 
 
+def _model_of(c, source_id) -> dict | None:
+    """Why this item's note was made without the model, or None when the model did its part.
+    {"state": "pending" (model unreachable, will re-run) | "failed" (model up, nothing usable),
+    "note": the reason}. The UI offers a retry; `heal` retries pending ones by itself."""
+    r = c.execute("SELECT model_state, model_note FROM inbox_items WHERE source_id=? AND"
+                  " model_state IS NOT NULL LIMIT 1", (source_id,)).fetchone() if source_id else None
+    return {"state": r["model_state"], "note": r["model_note"]} if r else None
+
+
+def _model_status(s) -> dict:
+    """The notes model right now (cached a few seconds) and how many items wait for it."""
+    h = s.registry.model_health()
+    return {"configured": h is not None, "ok": None if h is None else h.ok,
+            "detail": None if h is None else h.detail, "waiting": heal_mod.flagged(s.conn)}
+
+
 def _placement(by, why) -> dict:
     """Placement as the UI words it: you | model | reason | site | default | none."""
     ui = {"user": "you", "model": "model", "default": "default"}.get(by, "none")
@@ -279,6 +298,7 @@ def item_detail(s, item_id: str) -> dict:
         "citations": cites,
         "related": rel,
         "inbox": inbox,
+        "model": _model_of(c, it["source_id"]),
         "topics": [
             r[0]
             for r in c.execute(

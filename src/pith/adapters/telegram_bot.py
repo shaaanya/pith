@@ -230,7 +230,8 @@ class TelegramChannel:
             "SELECT CASE WHEN i.status='routed' THEN COALESCE((SELECT CASE d.status"
             " WHEN 'done' THEN 'processed' WHEN 'failed' THEN 'failed' ELSE 'processing' END"
             " FROM deliveries d WHERE d.inbox_id=i.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1),"
-            " 'processing') ELSE i.status END"
+            " 'processing') WHEN i.status='processed' AND i.model_state IS NOT NULL THEN 'degraded'"
+            " ELSE i.status END"
             " FROM external_ids e JOIN inbox_items i ON i.id=e.inbox_id"
             " WHERE e.adapter=? AND (e.external_id=? OR e.external_id LIKE ?)",
             (NAME, key, key + ":%"))}
@@ -245,17 +246,39 @@ class TelegramChannel:
             if st & set(_WAITING):
                 waiting.append(key)
             elif st:
-                chat, mid = key.split(":")
                 emoji = OK if st == {"processed"} else WARN
-                try:
-                    self._post("setMessageReaction", {
-                        "chat_id": int(chat), "message_id": int(mid),
-                        "reaction": [{"type": "emoji", "emoji": emoji}]})
-                except Refused as e:
-                    log.warning("telegram: could not react to %s: %s", key, e)
+                self._set_reaction(key, emoji)
+                if "degraded" in st:  # saved, but the model step did not run: flip to OK once it has
+                    degraded = json.loads(self.state.get("react_degraded") or "[]")
+                    self.state.set("react_degraded", json.dumps([*degraded, key][-200:]))
         if waiting != queue:
             self.state.set("react_queue", json.dumps(waiting))
+        self._settle_degraded()
         return waiting
+
+    def _set_reaction(self, key: str, emoji: str) -> None:
+        chat, mid = key.split(":")
+        try:
+            self._post("setMessageReaction", {
+                "chat_id": int(chat), "message_id": int(mid),
+                "reaction": [{"type": "emoji", "emoji": emoji}]})
+        except Refused as e:
+            log.warning("telegram: could not react to %s: %s", key, e)
+
+    def _settle_degraded(self) -> None:
+        """Messages reacted to with WARN because the model step did not run: once every item of the
+        message is processed for real (the model was back and re-ran it), react OK instead. Cheap
+        enough to run on each poll; a message that failed or vanished is dropped."""
+        keys = json.loads(self.state.get("react_degraded") or "[]")
+        keep = []
+        for key in keys:
+            st = self._statuses(key)
+            if st == {"processed"}:
+                self._set_reaction(key, OK)
+            elif st and st <= {"degraded", *_WAITING}:
+                keep.append(key)
+        if keep != keys:
+            self.state.set("react_degraded", json.dumps(keep))
 
     def _handle(self, msg) -> int:
         if not isinstance(msg, dict):

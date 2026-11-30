@@ -96,9 +96,10 @@ def _reprocess(a):
     Non-destructive: items you edited are kept, replaced ones are snapshotted in
     knowledge_versions, and the original sources and blobs are never touched."""
     s = _services(a)
+    only = " AND model_state IS NOT NULL" if a.degraded else ""  # --degraded: saved without the model
     ids = a.ids or [r["id"] for r in s.conn.execute(
         "SELECT id FROM inbox_items WHERE status='processed' AND source_id IS NOT NULL"
-        " AND duplicate_of IS NULL ORDER BY submitted_at")]
+        f" AND duplicate_of IS NULL{only} ORDER BY submitted_at")]
     for i in ids:
         if a.why:
             s.inbox.add_context(i, a.why)
@@ -149,6 +150,8 @@ def _inbox(a):
             d = (deliveries.for_item(s.conn, r["id"]) or [None])[-1]
             status = f"routed:{d['connector']}:{d['status']}" if d else status
             err = d["detail"] if d and d["status"] == "failed" else None
+        if status == "processed" and r["model_state"]:  # saved, but the notes model did not do its part
+            status, err = f"processed:{r['model_state']}", r["model_note"]
         print(f"{r['id']}  {status:<19} {r['content_type'] or '-':<8} {what}{f'  !{err}' if err else ''}")
 
 
@@ -547,7 +550,9 @@ COMMANDS = {
     "inbox": (_inbox, [_arg("--status")]),
     "retry": (_retry, [_arg("id")]),
     "reprocess": (_reprocess, [_arg("ids", nargs="*", help="inbox ids (default: every processed item)"),
-                               _arg("--why", help="a reason/focus to add before re-running")]),
+                               _arg("--why", help="a reason/focus to add before re-running"),
+                               _arg("--degraded", action="store_true",
+                                    help="only items saved without the notes model (see `pith inbox`)")]),
     "note": (_note, [_arg("id"), _arg("text", nargs="+")]),
     "place": (_place, [_arg("ids", nargs="*", help="inbox ids (default: unplaced and rule-placed)")]),
     "clarify": (_clarify, [_arg("id"), _arg("text", nargs="+")]),

@@ -43,3 +43,22 @@ def test_refused_reaction_does_not_wedge_the_queue(svc):
         fake.fail_next(400)
         ch.poll()
         assert ch.state.get("react_queue") == "[]"
+
+
+def test_item_saved_without_the_model_gets_warn_and_flips_to_ok_once_healed(svc):
+    with FakeTelegram() as fake:
+        mid = fake.message(CHAT, "keep this")
+        ch = channel(svc, fake)
+        ch.poll()
+        iid = svc.inbox.find_by_external("telegram", f"{CHAT}:{mid}")
+        svc.conn.execute("UPDATE inbox_items SET model_state='pending' WHERE id=?", (iid,))
+        svc.inbox.set_status(iid, Status.PROCESSED)
+        ch.poll()
+        assert fake.reactions() == [(CHAT, mid, WARN)]  # processed, but not by the model: not a thumbs up
+        ch.poll()
+        assert fake.reactions() == [(CHAT, mid, WARN)]  # still waiting for the model: nothing new
+        svc.conn.execute("UPDATE inbox_items SET model_state=NULL WHERE id=?", (iid,))  # heal re-ran it
+        ch.poll()
+        assert fake.reactions() == [(CHAT, mid, WARN), (CHAT, mid, OK)]
+        ch.poll()
+        assert len(fake.reactions()) == 2 and ch.state.get("react_degraded") == "[]"
