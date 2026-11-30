@@ -8,6 +8,8 @@ item the healthy model still cannot do is retried up to MAX_TRIES times, then it
 the user to retry by hand."""
 import logging
 
+from pith.jobs import log_event
+
 log = logging.getLogger(__name__)
 MAX_TRIES = 3  # model runs on an item whose model was up but gave nothing usable
 BATCH = 3      # items requeued per call, so a model that just came back is not swamped
@@ -31,7 +33,8 @@ def heal(s, batch: int = BATCH) -> int:
             (MAX_TRIES, batch)).fetchall()
         if not rows:
             return 0
-        health = s.registry.model_health()
+        health = s.registry.model_health(fresh=True)  # not the cached answer: a model that just came
+        # back must not wait out the ttl (this probes at most once per tick, and only with work queued)
         if health is None:  # no model is configured any more: there is nothing to wait for
             s.conn.execute("UPDATE inbox_items SET model_state=NULL, model_note=NULL, model_tries=0"
                            " WHERE model_state IS NOT NULL")
@@ -40,6 +43,7 @@ def heal(s, batch: int = BATCH) -> int:
             return 0
         for r in rows:
             s.inbox.retry(r["id"])
+            log_event(s.conn, r["id"], None, "heal", "info", "the model is back; running it on this item")
         log.info("model is back: requeued %d item(s) that were saved without it", len(rows))
         return len(rows)
     except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001 - see docstring
