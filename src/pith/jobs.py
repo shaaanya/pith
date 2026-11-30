@@ -120,8 +120,10 @@ class JobQueue:
         )
         return cur.rowcount == 1
 
-    def fail(self, job_id: str, error: str, worker_id: str | None = None) -> str:
-        """'retry' | 'dead' | 'stale' (job not running under this worker; nothing changed)."""
+    def fail(self, job_id: str, error: str, worker_id: str | None = None,
+             delay: float | None = None) -> str:
+        """'retry' | 'dead' | 'stale' (job not running under this worker; nothing changed).
+        `delay` overrides the exponential backoff (seconds before the retry)."""
         with transaction(self.conn):
             row = self.conn.execute(
                 "SELECT attempts, max_attempts FROM jobs WHERE id=? AND state='running'"
@@ -137,7 +139,8 @@ class JobQueue:
                     " WHERE id=?", (error, job_id),
                 )
                 return "dead"
-            delay = min(_BACKOFF_BASE * 2 ** (attempts - 1), _BACKOFF_CAP)
+            if delay is None:
+                delay = min(_BACKOFF_BASE * 2 ** (attempts - 1), _BACKOFF_CAP)
             self.conn.execute(
                 "UPDATE jobs SET state='pending', last_error=?, lease_expires_at=NULL,"
                 " run_after=? WHERE id=?",

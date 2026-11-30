@@ -29,8 +29,9 @@ class NeedsClarification:
 
 @dataclass
 class Failed:
-    """Processing failed; the job may be retried."""
+    """Processing failed; the job may be retried, after `delay` seconds when given."""
     error: str
+    delay: float | None = None
 
 
 Outcome = Processed | NeedsClarification | Failed
@@ -113,7 +114,7 @@ class Worker:
                     self.inbox.set_status(iid, Status.NEEDS_CLARIFICATION, out.reason)
                     log_event(self.conn, iid, job.id, "needs_clarification", "info", out.reason)
             else:
-                verdict = self.queue.fail(job.id, out.error, wid)
+                verdict = self.queue.fail(job.id, out.error, wid, out.delay)
                 if verdict == "stale":
                     self._stale(job)
                     return

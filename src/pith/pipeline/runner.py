@@ -316,6 +316,24 @@ def _extract(s, row, ct):
     return ex, ct
 
 
+_MODEL_WAITS = (120, 300, 900, 2700)  # seconds before attempt 2, 3, 4, 5; the last attempt keeps the fallback
+_FALLBACKS = {"heuristic", "links"}  # `by` prefixes of notes made without a model
+
+
+def _model_wait(registry, by, attempts):
+    """Seconds to wait before trying again, or None to keep this note.
+
+    A model is configured but the note came from a fallback (sentence picker, links only): the model
+    was down or did not answer, and saving that as "processed" hides the real note for good
+    (live: Ollama stopped, a reel's whole transcript became six copied sentences).
+    After the last wait the fallback is kept so an item is never stuck."""
+    if by.split(":")[0] not in _FALLBACKS or not 1 <= (attempts or 1) <= len(_MODEL_WAITS):
+        return None
+    if not any(getattr(b, "type", "") != "heuristic" for b in registry.chain("distill")):
+        return None  # no model configured: the fallback is the answer
+    return _MODEL_WAITS[(attempts or 1) - 1]
+
+
 def _process(services, inbox_id: str):
     s = services
     t0 = time.monotonic()
@@ -349,6 +367,10 @@ def _process(services, inbox_id: str):
                           limits=_limits(ex, ct), kind=ct, shape=shape, structured=structured)
         cands, by = made or distill(s.registry, segs, profile=profile_of(ct, row["user_context"]),
                                     title=title, user_context=intent_of(row))
+        if (wait := _model_wait(s.registry, by, row["attempts"])) is not None:
+            _stage(s.conn, inbox_id, "distill", t0, f"model did not answer; retry in {wait // 60} min",
+                   level="warning")
+            return Failed("the model did not answer, so the note waits for it", delay=wait)
         _stage(s.conn, inbox_id, "distill", t0, f"{len(cands)} items", model=by)
         t0 = time.monotonic()
         sid, item_ids = _save(s, row, ex, ct, (segs, cands, by))
