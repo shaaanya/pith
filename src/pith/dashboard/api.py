@@ -443,6 +443,7 @@ def _hit(h) -> dict:
         "provenance": h.provenance,
         "kind": h.kind,
         "score": h.score,
+        "matched_by": list(h.matched_by),
     }
 
 

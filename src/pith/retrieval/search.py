@@ -45,6 +45,8 @@ class SearchHit:  # pylint: disable=too-many-instance-attributes  # flat record
     source_id: str | None = None
     text: str = ""  # fuller text (item body / segment text, capped) for answer excerpts
     platform: str | None = None
+    # how it was found: "keyword" (the query's words occur in it) and/or "meaning" (vector)
+    matched_by: tuple[str, ...] = ()
 
 
 STOPWORDS = frozenset("""a about above after again all also am an and any are as at be because been
@@ -266,11 +268,14 @@ def _fused(services, match, filters, vec, per_source):
     by_key = {}
     for h in [*vec[1], *vec[0], *fs, *fi]:  # FTS hits last: their highlighted snippets win
         by_key[_key(h)] = h
-    fused = rrf([[_key(h) for h in lst] for lst in (fi, fs, *vec)], k=RRF_K)
+    found = {"keyword": {_key(h) for h in [*fi, *fs]},
+             "meaning": {_key(h) for h in [*vec[0], *vec[1]]}}
     ranked = []
-    for key, score in fused:
-        by_key[key].score = score
-        ranked.append(by_key[key])
+    for key, score in rrf([[_key(h) for h in lst] for lst in (fi, fs, *vec)], k=RRF_K):
+        h = by_key[key]
+        h.score = score
+        h.matched_by = tuple(how for how, keys in found.items() if key in keys)
+        ranked.append(h)
     return _cap_per_source(ranked, per_source)
 
 
@@ -285,6 +290,8 @@ def search_ex(services, query: str, *, limit: int = 10,  # pylint: disable=too-m
     if vec is None:
         if match is not None:
             res.hits = _cap_per_source(_fts_only(services, match, filters, limit * 2), per_source)
+            for h in res.hits:
+                h.matched_by = ("keyword",)
             res.hits = _rerank(services, query, res.hits, res)[:limit]
         return res
     res.mode = "hybrid"

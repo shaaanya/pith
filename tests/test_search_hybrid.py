@@ -187,3 +187,18 @@ def test_segments_of_fully_deleted_source_not_returned(svc):
         delete_item(svc.conn, r[0])
     assert search(svc, "zebrafish") == []
     assert search(svc, "zebrafish", mode="fts") == []
+
+
+def test_hits_say_whether_they_contain_the_words_or_only_relate_by_meaning(svc, use_embedder):
+    use_embedder(svc, ConceptEmbedder())
+    load(svc, NASH, BREAD)
+    paraphrase = [h for h in search(svc, "game theory and pricing") if "nash" in h.text.lower()]
+    assert paraphrase and all(h.matched_by == ("meaning",) for h in paraphrase)
+    both = [h for h in search(svc, "oligopoly equilibrium") if "nash" in h.text.lower()]
+    assert both and "keyword" in both[0].matched_by
+
+
+def test_fts_mode_hits_are_keyword_matches(svc):
+    load(svc, NASH)
+    hits = search(svc, "oligopoly")
+    assert hits and all(h.matched_by == ("keyword",) for h in hits)
