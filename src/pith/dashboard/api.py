@@ -662,23 +662,30 @@ def topics(s) -> list[dict]:
     ]
 
 
-def duplicates(s) -> list[dict]:
-    """Near-duplicate item pairs."""
-    out = []
-    for r in s.conn.execute(
-        "SELECT r.score, a.id aid, a.title atitle, b.id bid, b.title btitle FROM relations r"
+def duplicates(s, limit: int = 200) -> list[dict]:
+    """Near-duplicate notes: item-level duplicate relations folded onto the notes that hold
+    them, one row per pair of different notes (best score, how many passages matched)."""
+    rows = s.conn.execute(
+        "SELECT r.score, a.source_id sa, b.source_id sb FROM relations r"
         " JOIN knowledge_items a ON a.id=r.item_a AND a.deleted_at IS NULL"
         " JOIN knowledge_items b ON b.id=r.item_b AND b.deleted_at IS NULL"
-        " WHERE r.type='duplicate' ORDER BY r.score DESC LIMIT 200"
-    ):
-        out.append(
-            {
-                "score": r["score"],
-                "a": {"id": r["aid"], "title": r["atitle"]},
-                "b": {"id": r["bid"], "title": r["btitle"]},
-            }
-        )
-    return out
+        " WHERE r.type='duplicate'").fetchall()
+    notes = _note_ids(s, [x for r in rows for x in (r["sa"], r["sb"])])
+    pairs: dict[tuple[str, str], dict] = {}
+    for r in rows:
+        a, b = notes.get(r["sa"]), notes.get(r["sb"])
+        if not a or not b or a == b:
+            continue
+        p = pairs.setdefault(tuple(sorted((a, b))), {"score": r["score"], "matches": 0})
+        p["score"] = max(p["score"], r["score"])
+        p["matches"] += 1
+    best = sorted(pairs.items(), key=lambda kv: (-kv[1]["score"], kv[0]))[:limit]
+    ids = sorted({i for key, _ in best for i in key})
+    titles = {r["id"]: r["title"] for r in s.conn.execute(
+        f"SELECT id, title FROM knowledge_items WHERE id IN ({','.join('?' * len(ids))})", ids)} \
+        if ids else {}
+    return [{**p, "a": {"id": a, "title": titles.get(a) or "Untitled"},
+             "b": {"id": b, "title": titles.get(b) or "Untitled"}} for (a, b), p in best]
 
 
 def digest(s, days: int = 7) -> dict:
