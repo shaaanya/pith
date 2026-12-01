@@ -1,16 +1,16 @@
-import { AlertTriangle, ArrowLeft, Copy, ExternalLink, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Confirm } from "@/components/overlay";
-import { DeskDialog } from "@/components/desk-dialog";
+import { Crumbs, type Crumb } from "@/components/page";
 import { useToast } from "@/components/toast";
-import { DoneToggle, MoveMenu, ShelfIcon } from "@/components/shelf-bits";
+import { DoneToggle, MoveMenu } from "@/components/shelf-bits";
 import { Button, Checkbox, Chip, EmptyState, ErrorState, Input, Label, Skeleton, Textarea } from "@/components/ui";
 import { ApiError, blobUrl } from "@/lib/api";
-import { cleanTitle, fullDate, hostOf, when } from "@/lib/format";
+import { cleanTitle, fullDate, hostOf, sourceOf, when } from "@/lib/format";
 import { useHotkeys } from "@/lib/hotkeys";
 import { asMarkdown, Markdown } from "@/lib/markdown";
 import { useShelfData } from "@/lib/shelf-data";
@@ -46,63 +46,58 @@ const Edit = z.object({
   body: z.string().trim().min(1, "A note needs some content."),
 });
 
+const HOME_LIBRARY: Crumb[] = [
+  { label: "Home", to: "/" },
+  { label: "Library", to: "/library" },
+];
+
+/** A note, from mock B: a quiet trail of where you came from, the title, what it is, then the text. */
 export function Reader() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  return <ReaderContent key={id} id={id} onBack={() => (history.length > 1 ? nav(-1) : nav("/library"))} />;
+  const state = useLocation().state as { trail?: unknown } | null;
+  const given = Array.isArray(state?.trail)
+    ? (state.trail as Crumb[]).filter((c) => typeof c?.label === "string" && typeof c?.to === "string")
+    : [];
+  return (
+    <ReaderContent
+      key={id}
+      id={id}
+      trail={given.length ? given : HOME_LIBRARY}
+      onBack={() => (history.length > 1 ? nav(-1) : nav("/library"))}
+    />
+  );
 }
 
-export function ReaderContent({
-  id,
-  onBack,
-  onNavigateRelated,
-  embedded = false,
-}: {
-  id: string;
-  onBack?: () => void;
-  onNavigateRelated?: (id: string) => void;
-  embedded?: boolean;
-}) {
+function ReaderContent({ id, trail, onBack }: { id: string; trail: Crumb[]; onBack: () => void }) {
   const q = useItem(id);
   const nav = useNavigate();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [message, setMessage] = useState("");
-  const [deleteError, setDeleteError] = useState("");
-  const notify = (text: string, bad = false) => {
-    if (embedded) setMessage(text);
-    else toast(text, { bad });
-  };
-  useEffect(() => {
-    if (!embedded) return;
-    const error = (event: Event) => setMessage(String((event as CustomEvent<unknown>).detail ?? "That did not save."));
-    window.addEventListener("pith:error", error);
-    return () => window.removeEventListener("pith:error", error);
-  }, [embedded]);
   const del = useDeleteItem();
   const re = useReprocess();
 
   useEffect(() => {
     if (id) mind.opened(id);
   }, [id]);
-  const back = onBack ?? (() => nav("/library"));
   const d = q.data;
   const copy = async () => {
     if (!d) return;
     try {
       await navigator.clipboard.writeText(asMarkdown(cleanTitle(d.title), d.body));
-      notify("Copied as Markdown.");
+      toast("Copied as Markdown.");
     } catch {
-      notify("Copying is blocked by the browser.", true);
+      toast("Copying is blocked by the browser.", { bad: true });
     }
   };
   useHotkeys(
     {
       e: () => d && setEditing(true),
       c: () => void copy(),
-      Escape: () =>
-        embedded ? undefined : editing ? setEditing(false) : document.querySelector('[role="dialog"], dialog[open]') ? undefined : back(),
+      // A dialog that took this Escape (Radix marks it handled) must not also send you back.
+      Escape: (e) =>
+        editing ? setEditing(false) : e.defaultPrevented || document.querySelector('[role="dialog"], dialog[open]') ? undefined : onBack(),
     },
     !!d,
   );
@@ -124,111 +119,51 @@ export function ReaderContent({
   const item = q.data;
 
   return (
-    <article className={cn("enter", embedded && "v5-reader-content")}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" onClick={back} className="-ml-2">
-          <ArrowLeft className="size-4" aria-hidden /> Back
-        </Button>
-        {!editing && (
-          <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label="Note actions">
-            <Button size="sm" onClick={() => void copy()}>
-              <Copy className="size-3.5" aria-hidden /> Copy
-            </Button>
-            <Button size="sm" onClick={() => setEditing(true)}>
-              <Pencil className="size-3.5" aria-hidden /> Edit
-            </Button>
-            <Button
-              size="sm"
-              loading={re.isPending}
+    <article className="read enter">
+      <Crumbs trail={trail} small />
+      {editing ? <Editor key={item.id} item={item} done={() => setEditing(false)} /> : <NoteBody key={item.id} item={item} />}
+      {!editing && (
+        <>
+          <Aside item={item} trail={[...trail, { label: cleanTitle(item.title), to: `/note/${item.id}` }]} />
+          <div className="qa" role="toolbar" aria-label="Note actions">
+            <button type="button" onClick={() => void copy()}>
+              Copy as Markdown
+            </button>
+            <button type="button" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+            <button
+              type="button"
+              disabled={re.isPending}
               onClick={() =>
                 re.mutate(item.id, {
-                  onSuccess: () => notify("Reading it again. Your edits are kept."),
-                  onError: (e) => notify(e instanceof ApiError ? e.message : "Could not queue that.", true),
+                  onSuccess: () => toast("Reading it again. Your edits are kept."),
+                  onError: (e) => toast(e instanceof ApiError ? e.message : "Could not queue that.", { bad: true }),
                 })
               }
             >
-              <RotateCcw className="size-3.5" aria-hidden /> Read again
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => {
-                setDeleteError("");
-                setConfirm(true);
-              }}
-            >
-              <Trash2 className="size-3.5" aria-hidden /> Delete
-            </Button>
+              Read again
+            </button>
+            <button type="button" onClick={() => setConfirm(true)}>
+              Delete
+            </button>
           </div>
-        )}
-      </div>
-
-      {embedded && (
-        <p role="status" className="mb-4 text-[13px] text-soft">
-          {message}
-        </p>
+        </>
       )}
-      <div className={cn("grid grid-cols-1 gap-x-12 gap-y-8", !embedded && "xl:grid-cols-[minmax(0,1fr)_20rem]")}>
-        <div className="min-w-0">
-          {editing ? (
-            <Editor key={item.id} item={item} done={() => setEditing(false)} onMessage={embedded ? notify : undefined} />
-          ) : (
-            <NoteBody key={item.id} item={item} embedded={embedded} />
-          )}
-        </div>
-        {!editing && <Rail item={item} embedded={embedded} onNavigateRelated={onNavigateRelated} />}
-      </div>
-
-      {embedded ? (
-        confirm && (
-          <DeskDialog title="Delete this note?" onClose={() => setConfirm(false)}>
-            <div className="v5-dialog-body">
-              <p>It disappears from the library and search. The original file is kept.</p>
-              {deleteError && (
-                <p role="alert" className="mt-3 text-bad">
-                  {deleteError}
-                </p>
-              )}
-              <div className="mt-5 flex justify-end gap-2">
-                <Button data-initial-focus onClick={() => setConfirm(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  loading={del.isPending}
-                  onClick={() =>
-                    del.mutate(item.id, {
-                      onSuccess: () => {
-                        setConfirm(false);
-                        toast("Note deleted.");
-                        back();
-                      },
-                      onError: () => setDeleteError("Could not delete. Try again."),
-                    })
-                  }
-                >
-                  Delete
-                </Button>
-              </div>
-            </div>
-          </DeskDialog>
-        )
-      ) : (
-        <Confirm
-          open={confirm}
-          onOpenChange={setConfirm}
-          title="Delete this note?"
-          body="It disappears from the library and search. The original file is kept."
-          confirmLabel="Delete"
-          busy={del.isPending}
-          onConfirm={() =>
-            del.mutate(item.id, {
-              onSuccess: () => (toast("Note deleted."), nav("/library", { replace: true })),
-              onError: () => toast("Could not delete.", { bad: true }),
-            })
-          }
-        />
-      )}
+      <Confirm
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Delete this note?"
+        body="It disappears from the library and search. The original file is kept."
+        confirmLabel="Delete"
+        busy={del.isPending}
+        onConfirm={() =>
+          del.mutate(item.id, {
+            onSuccess: () => (toast("Note deleted."), nav("/library", { replace: true })),
+            onError: () => toast("Could not delete.", { bad: true }),
+          })
+        }
+      />
     </article>
   );
 }
@@ -246,10 +181,10 @@ function ReaderSkeleton() {
   );
 }
 
-function Editor({ item, done, onMessage }: { item: ItemDetail; done: () => void; onMessage?: (message: string, bad?: boolean) => void }) {
+function Editor({ item, done }: { item: ItemDetail; done: () => void }) {
   const upd = useUpdateItem(item.id);
   const toast = useToast();
-  const notify = onMessage ?? ((message: string, bad = false) => toast(message, { bad }));
+  const notify = (message: string, bad = false) => toast(message, { bad });
   const form = useForm<z.infer<typeof Edit>>({ resolver: zodResolver(Edit), defaultValues: { title: item.title, body: item.body } });
   const save = form.handleSubmit((v) =>
     upd.mutate(v, {
@@ -302,7 +237,7 @@ const UNIT_TITLE: Record<string, string> = {
   other: "More",
 };
 
-function NoteBody({ item, embedded = false }: { item: ItemDetail; embedded?: boolean }) {
+function NoteBody({ item }: { item: ItemDetail }) {
   const noteIntent = item.note?.intent;
   const inboxId = noteIntent?.text ? null : (item.inbox[0]?.inbox_id ?? null);
   const saved = useInboxDetail(inboxId);
@@ -318,48 +253,29 @@ function NoteBody({ item, embedded = false }: { item: ItemDetail; embedded?: boo
     hostOf(sourceUrl),
     item.read_as ?? item.source?.content_type,
   ].filter(Boolean);
+  const own = item.source?.content_type === "note" && !sourceUrl;
+  const bits = [
+    ...meta,
+    `Saved ${when(item.created_at)}`,
+    item.user_edited ? "Edited by you" : "",
+    item.provenance === "inferred" ? (own ? "Your own words" : "Written by Pith") : "",
+    low ? "Low confidence" : "",
+    item.flagged ? "Flagged" : "",
+  ].filter(Boolean);
 
   return (
     <div>
-      <h1 className="font-serif text-[30px] leading-[1.2] font-semibold tracking-[-0.01em] text-balance">
-        {cleanTitle(item.title, item.source?.title ?? hostOf(sourceUrl))}
-      </h1>
-      <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-mut">
-        {meta.length > 0 && <span>{meta.join(" · ")}</span>}
-        <span title={fullDate(item.created_at)}>Saved {when(item.created_at)}</span>
-        {item.user_edited && <Chip tone="accent">Edited by you</Chip>}
-        {item.provenance === "inferred" && <Chip tone="neutral">Written by Pith</Chip>}
-        {low && <Chip tone="warn">Low confidence</Chip>}
-        {item.flagged && <Chip tone="warn">Flagged</Chip>}
-      </p>
+      <h1>{cleanTitle(item.title, item.source?.title ?? hostOf(sourceUrl))}</h1>
+      <div className="m" title={fullDate(item.created_at)}>
+        {bits.join(" · ")}
+      </div>
 
-      <ShelfBar detail={item} embedded={embedded} />
-
-      {intent?.text && (
-        <aside className="mt-5 max-w-[68ch] rounded-lg border border-acc/30 bg-acc-tint/60 px-4 py-3" aria-label="Why you saved this">
-          <p className="text-[12px] font-semibold tracking-[0.06em] text-acc uppercase">
-            {intent.state === "explicit" ? "Why you saved this" : "Why this was probably saved"}
-          </p>
-          <p className="mt-0.5 font-serif text-[16.5px]">{intent.text}</p>
-          {intent.state && intent.state !== "explicit" && (
-            <p className="mt-1 text-[12.5px] text-mut">Pith inferred this. You did not write a reason.</p>
-          )}
-        </aside>
-      )}
+      <Facts detail={item} intent={intent} />
 
       {units.length > 0 && !item.user_edited && (
-        <div role="group" aria-label="Note view" className="mt-6 inline-flex rounded-md border border-line p-0.5">
+        <div role="group" aria-label="Note view" className="seg" style={{ marginTop: 24, marginBottom: 0 }}>
           {(["structured", "markdown"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-              className={cn(
-                "h-7 rounded px-2.5 text-[13px] font-medium",
-                mode === m ? "bg-raise text-ink shadow-[0_0_0_1px_var(--line)]" : "text-mut hover:text-ink",
-              )}
-            >
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
               {m === "structured" ? "With sources" : "Markdown"}
             </button>
           ))}
@@ -513,8 +429,8 @@ function Units({ units, platform, url, entries }: { units: NoteUnit[]; platform?
   );
 }
 
-/** Where this note lives and its to-do state. Placement is automatic; this is where it is corrected. */
-function ShelfBar({ detail, embedded = false }: { detail: ItemDetail; embedded?: boolean }) {
+/** Why you saved it and where it lives, as a plain list. Placement is automatic; this is where it is corrected. */
+function Facts({ detail, intent }: { detail: ItemDetail; intent: { state?: string | null; text?: string | null } | null }) {
   const data = useShelfData();
   // the note index is capped, so an older note comes from its own detail
   const p: Placed = data.byId.get(detail.id) ?? {
@@ -528,52 +444,39 @@ function ShelfBar({ detail, embedded = false }: { detail: ItemDetail; embedded?:
   };
   const shelf = shelfById(data.shelves, p.placement.shelf);
   return (
-    <div
-      className="mt-4 flex max-w-[68ch] flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-hair bg-panel/50 px-3 py-1.5 text-[13px]"
-      role="group"
-      aria-label="Shelf"
-    >
-      <span className="inline-flex items-center gap-1.5 font-medium">
-        <ShelfIcon id={p.placement.shelf} className="size-4 text-acc" />
-        {shelf?.name ?? "Other"} shelf
-      </span>
-      <span className="text-mut">{p.placement.why}</span>
-      <span className="ml-auto flex items-center gap-1">
-        {shelf?.todo && <DoneToggle placed={p} doneLabel={shelf.doneLabel} />}
-        {embedded ? (
-          <label className="inline-flex items-center gap-2">
-            Move
-            <select
-              aria-label="Move to another shelf"
-              className="min-h-11 max-w-40 rounded border border-line bg-paper px-2"
-              value={detail.shelf}
-              onChange={(event) => mind.move(detail.id, event.target.value || undefined)}
-            >
-              {data.shelves.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-              <option value="">Let Pith decide again</option>
-            </select>
-          </label>
-        ) : (
-          <MoveMenu placed={p} label="Move" />
-        )}
-      </span>
-    </div>
+    <dl className="props">
+      {intent?.text && (
+        <div>
+          <dt>{intent.state === "explicit" ? "Why you saved it" : "Probably saved for"}</dt>
+          <dd>
+            {intent.text}
+            {intent.state && intent.state !== "explicit" && (
+              <span className="block text-[13px] text-mut">Pith guessed this. You did not write a reason.</span>
+            )}
+          </dd>
+        </div>
+      )}
+      <div>
+        <dt>Shelf</dt>
+        <dd>
+          <span className="flex flex-wrap items-center gap-x-3">
+            <span>
+              {shelf?.name ?? "Other"}
+              {p.placement.why ? <span className="text-mut"> · {p.placement.why}</span> : null}
+            </span>
+            <span className="ml-auto flex items-center gap-1">
+              {shelf?.todo && <DoneToggle placed={p} doneLabel={shelf.doneLabel} />}
+              <MoveMenu placed={p} label="Move" />
+            </span>
+          </span>
+        </dd>
+      </div>
+    </dl>
   );
 }
 
-function Rail({
-  item,
-  embedded = false,
-  onNavigateRelated,
-}: {
-  item: ItemDetail;
-  embedded?: boolean;
-  onNavigateRelated?: (id: string) => void;
-}) {
+/** The source, how it was read, what it connects to. Little is open by default; the rest is one tap away. */
+function Aside({ item, trail }: { item: ItemDetail; trail: Crumb[] }) {
   const src = item.source;
   const href = safeHref(src?.url);
   const isImage = src?.content_type === "image";
@@ -583,97 +486,84 @@ function Rail({
   const mentionsId = mentionsInbox.data?.items.find((i) => i.kind === "mentions")?.id ?? "";
   const mentions = useItem(mentionsId);
   const note = item.note;
+  const own = src?.content_type === "note" && !src?.url;
+  const sourceName =
+    src?.platform && src.platform !== "unknown" ? sourceOf({ platform: src.platform, kind: "" }) : (hostOf(src?.url) ?? "a note");
 
   return (
-    <aside
-      className={cn("space-y-6 text-[13.5px]", embedded ? "border-t border-line pt-6" : "xl:border-l xl:border-hair xl:pl-6")}
-      aria-label="About this note"
-    >
-      <Block title="Source">
-        <p className="font-medium break-words">{cleanTitle(src?.title ?? item.title)}</p>
+    <aside aria-label="About this note">
+      <div className="srcbox">
+        <div>
+          <b>{own ? "Written by you" : `Saved from ${sourceName}`}</b>
+          {[hostOf(src?.url), when(item.inbox[0]?.added_at ?? item.created_at)].filter(Boolean).join(" · ")}
+        </div>
         {href && (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1 inline-flex items-center gap-1 text-acc underline underline-offset-2"
-          >
-            Open original <ExternalLink className="size-3.5" aria-hidden />
+          <a className="link" href={href} target="_blank" rel="noopener noreferrer">
+            Open original
           </a>
         )}
-        {src?.blob_sha256 && (
-          <div className="mt-2">
-            {isImage && <img src={blobUrl(src.blob_sha256)} alt="" className="mb-2 max-h-48 rounded-md border border-hair" />}
-            <a href={blobUrl(src.blob_sha256)} className="text-acc underline underline-offset-2" download>
-              {isImage ? "Download image" : "Download saved file"}
-            </a>
-          </div>
-        )}
-        {item.inbox.length > 0 && (
-          <p className="mt-2 text-mut">
-            Saved {item.inbox.length > 1 ? `${item.inbox.length} times` : "once"}, first {when(item.inbox[0]?.added_at)}.
-          </p>
-        )}
-      </Block>
+      </div>
+      {src?.blob_sha256 && (
+        <div className="note">
+          {isImage && <img src={blobUrl(src.blob_sha256)} alt="" className="mb-2 max-h-48 rounded-xl" />}
+          <a href={blobUrl(src.blob_sha256)} className="link" download>
+            {isImage ? "Download image" : "Download saved file"}
+          </a>
+        </div>
+      )}
+      <p className="note">
+        {item.provenance === "stated"
+          ? "Everything above is stated in the source. Nothing was inferred."
+          : own
+            ? "These are your own words."
+            : "Pith wrote this from the source. Check anything that matters against the original."}
+        {item.inbox.length > 1 && ` Saved ${item.inbox.length} times, first ${when(item.inbox[0]?.added_at)}.`}
+      </p>
 
       {item.topics.length > 0 && (
-        <Block title="Topics">
-          <div className="flex flex-wrap gap-1.5">
-            {item.topics.map((t) => (
-              <Link
-                key={t}
-                to={`/library?topic=${encodeURIComponent(t)}`}
-                className="rounded-full border border-line px-2.5 py-0.5 text-[13px] text-soft hover:border-acc hover:text-acc"
-              >
-                {t}
-              </Link>
-            ))}
-          </div>
-        </Block>
+        <div className="tags" role="group" aria-label="Topics">
+          {item.topics.map((t) => (
+            <Link key={t} to={`/library?by=notes&topic=${encodeURIComponent(t)}`}>
+              {t}
+            </Link>
+          ))}
+        </div>
       )}
-
       {item.entities.length > 0 && (
-        <Block title="Names and tools">
-          <div className="flex flex-wrap gap-1.5">
+        <details>
+          <summary className="link">Names and tools · {item.entities.length}</summary>
+          <div className="tags plain">
             {item.entities.map((t) => (
-              <Link
-                key={t}
-                to={`/search?q=${encodeURIComponent(t)}`}
-                className="rounded-md bg-panel px-2 py-0.5 text-[13px] text-soft hover:text-acc"
-                title="Find everywhere this appears"
-              >
+              <Link key={t} to={`/search?q=${encodeURIComponent(t)}`} title="Find everywhere this appears">
                 {t}
               </Link>
             ))}
           </div>
-        </Block>
+        </details>
       )}
 
       {item.related.length > 0 && (
-        <Block title="Related">
-          <ul className="space-y-1.5">
+        <section>
+          <h2 className="lab" style={{ marginTop: 32 }}>
+            Related
+          </h2>
+          <ul className="rows" style={{ marginTop: 0 }}>
             {item.related.map((r) => (
-              <li key={r.id}>
-                {onNavigateRelated ? (
-                  <button type="button" className="min-h-11 text-left hover:text-acc" onClick={() => onNavigateRelated(r.id)}>
-                    {cleanTitle(r.title)}
-                  </button>
-                ) : (
-                  <Link to={`/note/${r.id}`} className="hover:text-acc">
-                    {cleanTitle(r.title)}
-                  </Link>
-                )}{" "}
-                {r.type === "duplicate" && <Chip tone="warn">very similar</Chip>}
+              <li key={r.id} className="row flat">
+                <Link to={`/note/${r.id}`} state={{ trail }} className="grow">
+                  <h3>{cleanTitle(r.title)}</h3>
+                  {r.type === "duplicate" && <div className="m">very similar</div>}
+                </Link>
               </li>
             ))}
           </ul>
-        </Block>
+        </section>
       )}
 
       {first && (
         <details onToggle={(e) => setOpenMentions((e.currentTarget as HTMLDetailsElement).open)}>
-          <summary className="cursor-pointer text-[12px] font-semibold tracking-[0.06em] text-mut uppercase">Also mentioned</summary>
-          <div className="mt-2 text-soft">
+          <summary className="link">Also mentioned</summary>
+          <div className="note">
             {mentionsInbox.isPending || (mentionsId && mentions.isPending) ? (
               <Skeleton className="h-10" />
             ) : mentions.data ? (
@@ -687,14 +577,12 @@ function Rail({
 
       {item.citations.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-[12px] font-semibold tracking-[0.06em] text-mut uppercase">
-            Source passages · {item.citations.length}
-          </summary>
+          <summary className="link">Source passages · {item.citations.length}</summary>
           <ul className="mt-2 space-y-2.5">
             {item.citations.map((c) => (
-              <li key={c.segment_id} className="rounded-md border border-hair bg-panel/60 p-2.5">
+              <li key={c.segment_id} className="rounded-xl bg-side p-3">
                 {c.locator && <p className="mb-1 font-mono text-[11.5px] text-mut">{niceLocator(c.locator)}</p>}
-                <p className="font-serif text-[14px] leading-relaxed">{c.text}</p>
+                <p className="font-serif text-[15px] leading-relaxed">{c.text}</p>
               </li>
             ))}
           </ul>
@@ -702,21 +590,19 @@ function Rail({
       )}
 
       <details>
-        <summary className="cursor-pointer text-[12px] font-semibold tracking-[0.06em] text-mut uppercase">How this note was made</summary>
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-mut">
-          <dt>Method</dt>
-          <dd className="text-soft">
-            {item.extracted_by === "verbatim" ? "Kept as written (short text)" : (item.extracted_by ?? "unknown")}
-          </dd>
-          <dt>Version</dt>
-          <dd className="text-soft">
+        <summary className="link">How this note was made</summary>
+        <dl className="note grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <dt className="text-mut">Method</dt>
+          <dd>{item.extracted_by === "verbatim" ? "Kept as written (short text)" : (item.extracted_by ?? "unknown")}</dd>
+          <dt className="text-mut">Version</dt>
+          <dd>
             {note?.version ?? "n/a"} · revision {item.version ?? 1}
           </dd>
-          <dt>Updated</dt>
-          <dd className="text-soft">{item.updated_at ? fullDate(item.updated_at) : "n/a"}</dd>
+          <dt className="text-mut">Updated</dt>
+          <dd>{item.updated_at ? fullDate(item.updated_at) : "n/a"}</dd>
         </dl>
         {note && (note.limits.length > 0 || note.gaps.length > 0 || note.repairs.length > 0 || Object.keys(note.dropped).length > 0) && (
-          <div className="mt-2 space-y-1.5 text-soft">
+          <div className="note space-y-1.5">
             {note.limits.map((l, i) => (
               <p key={`l${i}`}>Limit: {String(l)}</p>
             ))}
@@ -735,10 +621,3 @@ function Rail({
     </aside>
   );
 }
-
-const Block = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section>
-    <h2 className="mb-1.5 text-[12px] font-semibold tracking-[0.06em] text-mut uppercase">{title}</h2>
-    {children}
-  </section>
-);

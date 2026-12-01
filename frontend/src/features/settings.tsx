@@ -4,7 +4,8 @@ import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useToast } from "@/components/toast";
-import { Button, Chip, ErrorState, Input, Label, PageHeader, Select, Skeleton, Switch } from "@/components/ui";
+import { Crumbs } from "@/components/page";
+import { Button, Chip, ErrorState, Input, Label, Select, Skeleton, Switch } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { getTheme, setTheme, type Theme } from "@/lib/local";
 import { detectModels, useAppState, useConfig, usePrivacy, useSaveConfig } from "@/lib/queries";
@@ -72,8 +73,8 @@ export function Settings() {
     document.title = "Settings · Pith";
   }, []);
   return (
-    <div className="enter mx-auto max-w-3xl">
-      <PageHeader title="Settings" sub="How Pith reads what you save, and where your data lives." />
+    <div className="enter">
+      <Crumbs trail={[{ label: "Home", to: "/" }]} title="Settings" sub="How Pith reads what you save, and where your data lives" />
       <Appearance />
       {cfg.isPending ? (
         <div aria-busy className="mt-8 space-y-3">
@@ -94,8 +95,8 @@ export function Settings() {
 }
 
 const Section = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => (
-  <section className="mt-9 border-t border-hair pt-6">
-    <h2 className="text-[16px] font-semibold">{title}</h2>
+  <section className="mt-10 border-t border-hair pt-6">
+    <h2 className="font-serif text-[22px] leading-tight font-normal">{title}</h2>
     {hint && <p className="mt-0.5 mb-4 max-w-[60ch] text-[13.5px] text-mut">{hint}</p>}
     {children}
   </section>
@@ -104,8 +105,8 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 function Appearance() {
   const [t, setT] = useState<Theme>(getTheme);
   return (
-    <section>
-      <h2 className="text-[16px] font-semibold">Appearance</h2>
+    <section className="mt-8">
+      <h2 className="font-serif text-[22px] leading-tight font-normal">Appearance</h2>
       <div className="mt-3 max-w-xs">
         <Label htmlFor="theme">Theme</Label>
         <Select
@@ -217,7 +218,7 @@ function ModelsForm({ cfg }: { cfg: Config }) {
                     disabled={!editable || Object.keys(cfg.backends).includes(f.name)}
                     {...form.register(`backends.${i}.name`)}
                   />
-                  <Chip tone="neutral">{type}</Chip>
+                  <Chip tone="neutral">{TYPE_LABEL[type] ?? type}</Chip>
                   {String(f.raw.locality ?? "") === "remote" || type === "anthropic" ? (
                     <Chip tone="warn">sends text off this device</Chip>
                   ) : (
@@ -237,7 +238,7 @@ function ModelsForm({ cfg }: { cfg: Config }) {
                   <div className="grid gap-3 sm:grid-cols-2">
                     {keys.map((k) => (
                       <div key={k}>
-                        <Label htmlFor={`f-${f.id}-${k}`}>{k.replaceAll("_", " ")}</Label>
+                        <Label htmlFor={`f-${f.id}-${k}`}>{FIELD_LABEL[k] ?? k.replaceAll("_", " ")}</Label>
                         <Input
                           id={`f-${f.id}-${k}`}
                           list={k === "model" ? `models-${i}` : undefined}
@@ -277,13 +278,13 @@ function ModelsForm({ cfg }: { cfg: Config }) {
         </div>
       </Section>
 
-      <Section title="What each job uses" hint="Models are tried in order; the first that works wins. Leave a job empty to skip it.">
+      <Section title="What each job uses" hint="Name the models for each job, separated by commas. Pith tries them in order and uses the first that works. A job left empty is skipped.">
         <div className="space-y-3">
           {cfg.task_names.map((t) => (
             <div key={t} className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr]">
               <Label htmlFor={`t-${t}`}>{TASK_LABEL[t] ?? t}</Label>
               <div>
-                <Input id={`t-${t}`} placeholder="model names, comma separated" autoComplete="off" {...form.register(`tasks.${t}`)} />
+                <Input id={`t-${t}`} placeholder="Not used" autoComplete="off" {...form.register(`tasks.${t}`)} />
                 {errors.tasks?.[t] && <p className="mt-1 text-[13px] text-bad">{errors.tasks[t]?.message}</p>}
               </div>
             </div>
@@ -327,7 +328,7 @@ function ModelsForm({ cfg }: { cfg: Config }) {
         )}
       </Section>
 
-      <div className="sticky bottom-[4.25rem] z-10 mt-8 flex items-center gap-3 rounded-xl border border-line bg-paper/95 p-3 backdrop-blur md:bottom-4">
+      <div className="mt-10 flex flex-wrap items-center gap-3 border-t border-hair pt-6">
         <Button variant="primary" type="submit" loading={save.isPending} disabled={!form.formState.isDirty}>
           Save settings
         </Button>
@@ -339,6 +340,22 @@ function ModelsForm({ cfg }: { cfg: Config }) {
     </form>
   );
 }
+
+const TYPE_LABEL: Record<string, string> = {
+  ollama: "Ollama",
+  openai_compat: "OpenAI-style server",
+  anthropic: "Anthropic",
+  cli: "Command line",
+};
+const FIELD_LABEL: Record<string, string> = {
+  base_url: "Server address",
+  model: "Model",
+  embed_model: "Search-by-meaning model",
+  api_key_env: "Variable holding the key",
+  context_window: "Context size",
+  timeout: "Timeout (seconds)",
+  max_tokens: "Longest reply",
+};
 
 const TASK_LABEL: Record<string, string> = {
   distill: "Writing notes",

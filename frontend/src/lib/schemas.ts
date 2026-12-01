@@ -47,7 +47,8 @@ export const LibraryItem = z.object({
   title: str,
   kind: str,
   lead: optStr,
-  intent: optStr,
+  // A bare link is what was saved, not why: never show it as the person's reason.
+  intent: optStr.transform((v) => (v && /^https?:\/\/\S+$/i.test(v.trim()) ? null : v)),
   created_at: str,
   provenance: optStr,
   confidence: z.number().nullish(),
@@ -160,6 +161,8 @@ export const SearchHit = z.object({
   provenance: optStr,
   kind: str,
   score: z.number(),
+  /** How the backend found it: "keyword" (contains the words) and/or "meaning" (related by embedding). */
+  matched_by: z.array(z.enum(["keyword", "meaning"])).default([]),
 });
 export type SearchHit = z.infer<typeof SearchHit>;
 export const SearchResult = z.object({
@@ -198,8 +201,14 @@ export const Answer = z.object({
 });
 export type Answer = z.infer<typeof Answer>;
 
+/** One row per pair of different notes; `matches` counts the passages that read alike. */
 export const Duplicates = z.array(
-  z.object({ score: z.number(), a: z.object({ id: str, title: str }), b: z.object({ id: str, title: str }) }),
+  z.object({
+    score: z.number(),
+    matches: z.number().int().default(1),
+    a: z.object({ id: str, title: str }),
+    b: z.object({ id: str, title: str }),
+  }),
 );
 
 export const Digest = z.object({
@@ -284,6 +293,8 @@ export const Desk = z.object({
   revision: z.number().int(),
   groups: z.array(DeskGroup),
   can_undo_auto: z.boolean().default(false),
+  /** Live notes that sit in no group (what Organize would look at). Read-only. */
+  loose_count: z.number().int().default(0),
 });
 export type Desk = z.infer<typeof Desk>;
 export const OrganizeResult = z.object({ desk: Desk, created: z.number(), added: z.number(), skipped: z.boolean() });

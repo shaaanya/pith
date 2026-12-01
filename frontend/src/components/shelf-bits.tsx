@@ -93,7 +93,7 @@ export function DoneToggle({ placed, doneLabel, compact }: { placed: Placed; don
   );
 }
 
-/** Compact list row used on shelves and Home: what it is, why it sits here, and one-click correction. */
+/** A shelf row, from mock B: a tick for the per-shelf verb, the title in serif, one quiet line. The whole row opens the note. */
 export function ShelfRow({
   placed,
   doneLabel,
@@ -114,75 +114,55 @@ export function ShelfRow({
   const href = openable ? safeHref(item.url) : undefined;
   const title = cleanTitle(item.title, item.lead ?? item.host);
   const done = !!state.done;
-  const stem = (item.title ?? "").replace(/[….]+$/, "").trim();
-  const lead =
-    item.lead && stem.length > 12 && item.lead.startsWith(stem) ? item.lead.slice(stem.length).replace(/^[\s….,:;-]+/, "") : item.lead;
+  const verb = doneLabel ?? "Done";
   return (
-    <li
-      data-testid="shelf-row"
-      className="group relative flex items-start gap-2.5 border-b border-hair px-3 py-3 last:border-b-0 hover:bg-panel/60 sm:px-4"
-    >
+    <li data-testid="shelf-row" className={cn("row flat group", done && "done")}>
       {todo && (
-        <div className="-mt-0.5 -ml-1">
-          <DoneToggle placed={placed} doneLabel={doneLabel} compact />
-        </div>
+        <button
+          type="button"
+          className="tick"
+          aria-pressed={done}
+          aria-label={done ? `${verb}. Mark as to do again` : `Mark as ${verb.toLowerCase()}`}
+          onClick={() => mind.setDone(item.id, !done)}
+        >
+          <Check size={14} aria-hidden />
+        </button>
       )}
-      <div className="min-w-0 flex-1">
-        <h3 className="flex items-center gap-2 leading-snug">
-          {isNew(item.created_at) && <span className="size-2 shrink-0 rounded-full bg-acc" aria-label="New since your last visit" />}
-          <Link
-            to={`/note/${item.id}`}
-            data-row-link
-            className={cn(
-              "truncate font-medium after:absolute after:inset-0 after:content-['']",
-              done ? "text-mut line-through decoration-mut/50" : "text-ink",
-            )}
-          >
-            {title}
-          </Link>
+      <Link to={`/note/${item.id}`} className="grow" data-row-link>
+        <h3>
+          {isNew(item.created_at) && <span className="mr-2 inline-block size-2 rounded-full bg-acc align-middle" role="img" aria-label="New since your last visit" />}
+          {title}
         </h3>
-        {lead && !done && !entries?.length && <p className="mt-0.5 line-clamp-2 text-[13.5px] leading-relaxed text-soft">{lead}</p>}
-        {item.intent && (
-          <p className="mt-1 line-clamp-1 text-[13px] text-soft">
-            <span className="text-mut">Why saved ·</span> {item.intent}
-          </p>
-        )}
+        <div className="m">
+          {[
+            showShelf ? placement.shelf.replace(/^u-/, "").replace(/-/g, " ") : "",
+            item.host,
+            when(item.created_at),
+            done && state.done ? `${verb.toLowerCase()} ${when(state.done)}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        {item.intent && !done && <div className="m line-clamp-1">Why saved: {item.intent}</div>}
         {!done && entries && entries.length > 0 && (
-          <ul className="relative z-10 mt-1.5 space-y-px" aria-label="Items in this note">
+          <ul className="relative z-10 mt-2 space-y-px" aria-label="Items in this note">
             {entries.slice(0, 5).map((e) => (
               <li key={e.id}>
                 <button
                   type="button"
-                  onClick={() => mind.entry(e.id, true)}
+                  onClick={(ev) => (ev.preventDefault(), mind.entry(e.id, true))}
                   aria-label={`Mark done: ${e.text}`}
-                  className="flex w-full items-start gap-2 rounded px-1 py-0.5 text-left text-[13.5px] hover:bg-panel"
+                  className="flex min-h-11 w-full items-start gap-2 rounded px-1 py-1 text-left text-[14px] text-soft hover:text-ink"
                 >
                   <Circle className="mt-0.5 size-4 shrink-0 text-mut" aria-hidden />
                   <span className="line-clamp-2">{e.text}</span>
                 </button>
               </li>
             ))}
-            {entries.length > 5 && <li className="ml-7 text-[12.5px] text-mut">{entries.length - 5} more in the note</li>}
+            {entries.length > 5 && <li className="ml-7 text-[13px] text-mut">{entries.length - 5} more in the note</li>}
           </ul>
         )}
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] text-mut">
-          {showShelf && (
-            <span className="inline-flex items-center gap-1 text-soft">
-              <ShelfIcon id={placement.shelf} className="size-3.5" />
-              <span className="capitalize">{placement.shelf.replace(/^u-/, "").replace(/-/g, " ")}</span>
-            </span>
-          )}
-          {item.host && <span>{item.host}</span>}
-          {!todo && item.topics.slice(0, 3).map((t) => <span key={t}>#{t}</span>)}
-          <span className="tabular-nums">{when(item.created_at)}</span>
-          {done && state.done && <span className="text-ok">done {when(state.done)}</span>}
-          {(placement.by === "model" || placement.by === "you") && (
-            <span className="text-mut/90" title="Why it is on this shelf">
-              {placement.why}
-            </span>
-          )}
-        </p>
-      </div>
+      </Link>
       {href && (
         <a
           href={href}
@@ -190,7 +170,7 @@ export function ShelfRow({
           rel="noopener noreferrer"
           aria-label={`Open the original of ${title}`}
           title="Open the original"
-          className="relative z-10 grid size-8 shrink-0 place-items-center rounded-md text-mut hover:bg-panel hover:text-ink"
+          className="relative z-10 grid size-11 shrink-0 place-items-center rounded-md text-mut hover:text-ink"
         >
           <ExternalLink className="size-4" aria-hidden />
         </a>

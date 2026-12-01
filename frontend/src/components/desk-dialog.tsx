@@ -31,7 +31,8 @@ export function DeskDialog({
       restored = true;
       requestAnimationFrame(() => {
         // A successor dialog owns focus; nested confirms return to the parent reader.
-        const activeDialog = document.querySelector("dialog[open]");
+        // (Radix dialogs, like Save, are not native <dialog>s: count them too, or closing this one steals their focus.)
+        const activeDialog = document.querySelector('dialog[open], [role="dialog"][data-state="open"]');
         if (activeDialog && (!invoker || !activeDialog.contains(invoker))) return;
         window.scrollTo({ top: scroll, behavior: "instant" });
         const target = invoker?.isConnected

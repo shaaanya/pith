@@ -5,18 +5,21 @@
    sans for chrome. Light and dark are both first-class (system by default, forced with data-theme).
    System font stacks only: the CSP forbids web fonts. */
 :root {
-  --paper: oklch(98% 0.006 85);
-  --side: oklch(95.6% 0.009 85);
-  --panel: oklch(96% 0.008 85);
-  --raise: oklch(100% 0 0);
-  --ink: oklch(23% 0.02 60);
-  --soft: oklch(40% 0.02 65);
-  --mut: oklch(47% 0.018 70);
-  --line: oklch(87% 0.012 80);
-  --hair: oklch(91.5% 0.01 80);
-  --acc: oklch(49% 0.14 45);
-  --acc-ink: oklch(98% 0.01 70);
-  --acc-tint: oklch(93% 0.04 62);
+  /* Mock B (docs/references/mocks/pith-flows.html): warm paper panel on a quieter surround. */
+  --surround: #e6e2db;
+  --paper: #fbf9f6;
+  --side: #f2eee8;
+  --panel: #f2eee8;
+  --raise: #fffefb;
+  --hover: #ece8e1;
+  --ink: #25221e;
+  --soft: #5c554a;
+  --mut: #6f685c;
+  --line: #d9d5cd;
+  --hair: #e6e1d9;
+  --acc: #b4512b;
+  --acc-ink: #fbf9f6;
+  --acc-tint: #f7ebe3;
   --ok: oklch(43% 0.11 150);
   --ok-tint: oklch(94% 0.04 150);
   --warn: oklch(47% 0.11 70);
@@ -28,6 +31,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+  --surround: oklch(12.5% 0.008 72);
+  --hover: oklch(28% 0.011 72);
   --paper: oklch(17.5% 0.010 72);
   --side: oklch(14.5% 0.010 72);
   --panel: oklch(21% 0.011 72);
@@ -51,6 +56,8 @@
   }
 }
 :root[data-theme="dark"] {
+  --surround: oklch(12.5% 0.008 72);
+  --hover: oklch(28% 0.011 72);
   --paper: oklch(17.5% 0.010 72);
   --side: oklch(14.5% 0.010 72);
   --panel: oklch(21% 0.011 72);
@@ -74,6 +81,8 @@
 }
 
 @theme inline {
+  --color-surround: var(--surround);
+  --color-hover: var(--hover);
   --color-paper: var(--paper);
   --color-side: var(--side);
   --color-panel: var(--panel);
@@ -103,11 +112,11 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
-    background: var(--paper);
+    background: var(--surround);
   }
   body {
     margin: 0;
-    background: var(--paper);
+    background: var(--surround);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 14px;

@@ -23,7 +23,12 @@ const button = cva(
         ghost: "text-soft hover:bg-panel hover:text-ink",
         danger: "bg-bad-tint text-bad border border-transparent hover:border-bad",
       },
-      size: { sm: "h-8 px-2.5 text-[13px] pointer-coarse:h-10", md: "h-9 px-3.5 text-[13.5px]", icon: "h-9 w-9", iconSm: "h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10" },
+      size: {
+        sm: "h-8 px-2.5 text-[13px] pointer-coarse:h-10",
+        md: "h-9 px-3.5 text-[13.5px]",
+        icon: "h-9 w-9",
+        iconSm: "h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10",
+      },
     },
     defaultVariants: { variant: "secondary", size: "md" },
   },
@@ -73,7 +78,8 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxPrimitive.Checkbox
     <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-        "grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-mut bg-raise data-[state=checked]:border-acc data-[state=checked]:bg-acc data-[state=checked]:text-acc-ink",
+        // The ::after grows the touch target to ~46px without growing the box; z-10 keeps it above stretched row links.
+        "relative z-10 grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-mut bg-raise after:absolute after:-inset-3.5 after:content-[''] data-[state=checked]:border-acc data-[state=checked]:bg-acc data-[state=checked]:text-acc-ink",
         className,
       )}
       {...p}

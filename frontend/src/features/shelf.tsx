@@ -1,18 +1,18 @@
-import { Check, Circle, CircleCheck, Dices, Eye, EyeOff, Plus, Search, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Check, Dices, Plus, Undo2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { Crumbs, Door } from "@/components/page";
 import { Confirm } from "@/components/overlay";
 import { MoveMenu, ShelfIcon, ShelfRow } from "@/components/shelf-bits";
-import { Button, EmptyState, Input, PageHeader, Skeleton } from "@/components/ui";
+import { Button, EmptyState, Input, Skeleton } from "@/components/ui";
 import { cleanTitle, plural, when } from "@/lib/format";
 import { isNew } from "@/lib/local";
 import { useEntries } from "@/lib/queries";
 import { useShelfData } from "@/lib/shelf-data";
 import { BUILTIN, layout, mind, shelfById, usePrefs, type Placed } from "@/lib/shelves";
-import { cn } from "@/lib/utils";
 import { leadOf, unlessTitle } from "./home/worth-doing";
 
-const PAGE = 40;
+const PAGE = 20;
 /** Shelves where each extracted title is the thing you choose between (a film, an album, a game, a place). */
 const QUEUE = new Set(["watch", "listen", "play", "visit"]);
 const PICK: Record<string, string> = { watch: "Pick something to watch", listen: "Pick something to listen to", play: "Pick something to play", visit: "Pick a place" };
@@ -25,6 +25,7 @@ function splitEntry(text: string): { name: string; detail: string } {
   return m ? { name: m[1]!, detail: m[2]! } : { name: text, detail: "" };
 }
 
+/** One shelf, from mock B: "Home / Library / Try", its notes as quiet rows with a tick for the shelf's verb. */
 export function ShelfPage() {
   const { id = "" } = useParams();
   const data = useShelfData();
@@ -38,11 +39,6 @@ export function ShelfPage() {
   const show = params.get("show") === "done" ? "done" : "todo";
   const openEntries = useEntries({ shelf: id, done: "0" });
   const doneEntries = useEntries({ shelf: id, done: "1" });
-
-  useEffect(() => {
-    document.title = `${shelf?.name ?? "Shelf"} · Pith`;
-  }, [shelf?.name]);
-  useEffect(() => setLimit(PAGE), [id, show, q, topic]);
 
   const entryMap = useMemo(() => {
     const m = new Map<string, { id: string; text: string }[]>();
@@ -66,26 +62,21 @@ export function ShelfPage() {
     for (const p of all) for (const t of p.item.topics) c.set(t, (c.get(t) ?? 0) + 1);
     return [...c].sort((a, b) => b[1] - a[1]).slice(0, 24);
   }, [all]);
-  const setParam = (k: string, v: string) =>
+  const setParam = (k: string, v: string) => {
+    setLimit(PAGE);
     setParams((o) => { const n = new URLSearchParams(o); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
+  };
 
-  if (!shelf) return <Navigate to="/shelves" replace />;
+  if (!shelf) return <Navigate to="/library?by=shelves" replace />;
   const doneN = all.filter((p) => p.state.done).length + (doneEntries.data?.entries.length ?? 0);
   const openN = all.filter((p) => !p.state.done).length;
   const isOther = shelf.id === "other";
   const queue = shelf.todo && (QUEUE.has(shelf.id) || !shelf.builtin);
   const reference = !shelf.todo && !isOther;
-  const seg = (v: "todo" | "done", label: string, n: number) => (
-    <button
-      key={v}
-      type="button"
-      aria-pressed={show === v}
-      onClick={() => setParam("show", v === "todo" ? "" : v)}
-      className={cn("h-9 rounded px-3 text-[13px] font-medium", show === v ? "bg-raise text-ink shadow-[0_0_0_1px_var(--line)]" : "text-mut hover:text-ink")}
-    >
-      {label} <span className="text-mut tabular-nums">{n}</span>
-    </button>
-  );
+  const trail = [
+    { label: "Home", to: "/" },
+    { label: "Library", to: "/library?by=shelves" },
+  ];
 
   const body = !data.ready ? (
     <div aria-busy className="space-y-2">
@@ -99,7 +90,7 @@ export function ShelfPage() {
     <Empty shelfName={shelf.name} custom={!shelf.builtin} filtered={!!q || !!topic} done={show === "done"} anyDone={doneN > 0} />
   ) : (
     <>
-      <ul className="overflow-hidden rounded-xl border border-line bg-raise" aria-label={`${shelf.name} notes`}>
+      <ul className="rows" aria-label={`${shelf.name} notes`}>
         {rows.slice(0, limit).map((p) =>
           reference ? (
             <RefRow key={p.item.id} placed={p} />
@@ -109,104 +100,68 @@ export function ShelfPage() {
         )}
       </ul>
       {rows.length > limit && (
-        <div className="py-4 text-center">
-          <Button onClick={() => setLimit((l) => l + PAGE)}>
-            Show {Math.min(PAGE, rows.length - limit)} more · {rows.length - limit} left
-          </Button>
-        </div>
+        <button type="button" className="link" onClick={() => setLimit((l) => l + PAGE)}>
+          {rows.length - limit} more
+        </button>
       )}
     </>
   );
 
-  const tools = (
-    <div className="mb-4 flex flex-wrap items-center gap-3">
-      {shelf.todo && (
-        <div role="group" aria-label="Show" className="flex rounded-md border border-line p-0.5">
-          {seg("todo", shelf.todo && queue ? "Up next" : "To do", openN)}
-          {seg("done", shelf.doneLabel ?? "Done", doneN)}
-        </div>
-      )}
-      {(reference ? all.length > 5 : all.length > 8) && (
-        <div className="relative min-w-48 flex-1 sm:max-w-80">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-mut" aria-hidden />
-          <Input aria-label={`Filter ${shelf.name}`} placeholder={reference ? "Find in Reference" : `Filter ${shelf.name}`} value={q} onChange={(e) => setQ(e.target.value)} className="h-9 pl-8" />
-        </div>
-      )}
-      {!queue && all.length > 3 && (
-        <button type="button" onClick={() => setParam("sort", oldest ? "" : "oldest")} className="h-9 rounded-md px-2.5 text-[13px] text-soft hover:bg-panel hover:text-ink">
-          {oldest ? "Oldest first" : "Newest first"}
-        </button>
-      )}
-    </div>
-  );
-
   return (
-    <div className="enter @container">
-      <PageHeader
-        title={
-          <span className="flex items-center gap-3">
-            <ShelfIcon id={shelf.id} className="size-6 text-acc" />
-            {shelf.name}
-          </span>
-        }
-        sub={
-          reference
-            ? `${plural(all.length, "note")} to keep and look up. Nothing here is a to-do.`
-            : shelf.blurb
-        }
-        actions={
-          !shelf.builtin && (
-            <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
-              <Trash2 className="size-3.5" aria-hidden /> Delete shelf
-            </Button>
-          )
-        }
-      />
-
+    <div className="enter">
+      <Crumbs trail={trail} title={shelf.name} sub={reference ? `${plural(all.length, "note")} to keep and look up. Nothing here is a to-do.` : shelf.blurb} />
       {isOther && (
-        <p className="mb-4 max-w-[62ch] rounded-lg border border-line bg-panel/60 px-4 py-3 text-[13.5px] text-soft">
-          Pith could not find a shelf for these (no saved reason, no known site, nothing readable yet). Nothing is hidden here. Use the
-          shelf button on a row to give it a home.
+        <p className="note">
+          Pith could not find a shelf for these (no saved reason, no known site, nothing readable yet). Nothing is hidden here. Use the shelf
+          button on a row to give it a home.
         </p>
       )}
-
-      {reference && data.ready ? (
-        <div className="grid gap-x-10 @4xl:grid-cols-[13rem_minmax(0,1fr)]">
-          {topics.length > 1 && (
-            <nav aria-label="Topics in Reference" className="@max-4xl:order-first @4xl:sticky @4xl:top-6 @4xl:self-start">
-              <h2 className="mb-1.5 text-[12px] font-semibold tracking-[0.06em] text-mut uppercase">Topics</h2>
-              <ul className="flex flex-wrap gap-1.5 @4xl:max-h-[70dvh] @4xl:flex-col @4xl:flex-nowrap @4xl:gap-0 @4xl:overflow-y-auto">
-                {topics.map(([t, n]) => (
-                  <li key={t}>
-                    <button
-                      type="button"
-                      aria-pressed={topic === t}
-                      onClick={() => setParam("topic", topic === t ? "" : t)}
-                      className={cn(
-                        "inline-flex min-h-8 w-full items-center justify-between gap-2 rounded-full border px-2.5 text-[13px] @4xl:rounded-md @4xl:border-0 @4xl:px-2",
-                        topic === t ? "border-ink bg-ink text-paper @4xl:bg-panel @4xl:font-medium @4xl:text-ink" : "border-line text-soft hover:text-ink @4xl:hover:bg-panel",
-                      )}
-                    >
-                      <span className="truncate">{t}</span> <span className="tabular-nums opacity-70">{n}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-          <div className="min-w-0 @max-4xl:mt-4">
-            {tools}
-            {body}
-          </div>
+      {shelf.todo && (
+        <div className="seg" role="group" aria-label="Show" style={{ marginTop: 20 }}>
+          <button type="button" aria-pressed={show === "todo"} onClick={() => setParam("show", "")}>
+            {queue ? "Up next" : "To do"} {openN}
+          </button>
+          <button type="button" aria-pressed={show === "done"} onClick={() => setParam("show", "done")}>
+            {shelf.doneLabel ?? "Done"} {doneN}
+          </button>
         </div>
-      ) : (
-        <>
-          {tools}
-          {body}
-        </>
       )}
-      {data.truncated && <p className="mt-4 text-[13px] text-mut">Showing shelves for your newest 3,000 notes. Older notes stay in All knowledge and search.</p>}
-
+      {(reference ? all.length > 5 : all.length > 8) && !queue && (
+        <div className="mt-4 max-w-80">
+          <Input aria-label={`Filter ${shelf.name}`} placeholder={`Find in ${shelf.name}`} value={q} onChange={(e) => setQ(e.target.value)} className="h-11" />
+        </div>
+      )}
+      {reference && topics.length > 1 && (
+        <details className="mt-3">
+          <summary className="link">{topic ? `Topic: ${topic}` : "Filter by topic"}</summary>
+          <div className="seg" role="group" aria-label="Topics">
+            {topics.map(([t, n]) => (
+              <button key={t} type="button" aria-pressed={topic === t} onClick={() => setParam("topic", topic === t ? "" : t)}>
+                {t} {n}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+      {body}
+      {data.truncated && <p className="note">Showing shelves for your newest 3,000 notes. Older notes stay in All notes and search.</p>}
+      <div className="qa">
+        {!queue && all.length > 3 && (
+          <button type="button" onClick={() => setParam("sort", oldest ? "" : "oldest")}>
+            {oldest ? "Newest first" : "Oldest first"}
+          </button>
+        )}
+        {shelf.builtin && !isOther && (
+          <button type="button" onClick={() => layout.toggleHidden(shelf.id)}>
+            Hide this shelf
+          </button>
+        )}
+        {!shelf.builtin && (
+          <button type="button" onClick={() => setConfirm(true)}>
+            Delete shelf
+          </button>
+        )}
+      </div>
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
@@ -225,37 +180,27 @@ function RefRow({ placed }: { placed: Placed }) {
   const title = cleanTitle(item.title, item.lead ?? item.host);
   const lead = unlessTitle(leadOf(placed), title);
   return (
-    <li data-testid="shelf-row" className="group relative flex items-start gap-2 border-b border-hair px-3 py-3 last:border-b-0 hover:bg-panel/60 sm:px-4">
-      <div className="min-w-0 flex-1">
-        <h3 className="flex items-center gap-2 leading-snug">
-          {isNew(item.created_at) && <span className="size-2 shrink-0 rounded-full bg-acc" aria-label="New since your last visit" />}
-          <Link to={`/note/${item.id}`} data-row-link className="truncate font-medium after:absolute after:inset-0 after:content-['']">
-            {title}
-          </Link>
+    <li data-testid="shelf-row" className="row flat group">
+      <Link to={`/note/${item.id}`} data-row-link className="grow">
+        <h3>
+          {isNew(item.created_at) && <span className="mr-2 inline-block size-2 rounded-full bg-acc align-middle" role="img" aria-label="New since your last visit" />}
+          {title}
         </h3>
-        {lead && <p className="mt-0.5 line-clamp-2 text-[13.5px] leading-relaxed text-soft">{lead}</p>}
-        {item.intent && (
-          <p className="mt-1 line-clamp-1 text-[13px] text-soft">
-            <span className="text-mut">Why saved ·</span> {item.intent}
-          </p>
-        )}
-        <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[12.5px] text-mut">
-          {item.host && <span>{item.host}</span>}
-          {item.topics.slice(0, 3).map((t) => (
-            <span key={t}>#{t}</span>
-          ))}
-          <span className="tabular-nums">{when(item.created_at)}</span>
-          {placed.placement.by === "you" && <span>{placed.placement.why}</span>}
-        </p>
-      </div>
+        {lead && <div className="m line-clamp-2">{lead}</div>}
+        <div className="m">
+          {[item.host, ...item.topics.slice(0, 3).map((t) => `#${t}`), when(item.created_at), placed.placement.by === "you" ? placed.placement.why : ""]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+      </Link>
       <MoveMenu placed={placed} size="iconSm" />
     </li>
   );
 }
 
 /**
- * Watch / Listen / Play / Visit: the individual titles Pith found are the things you choose between, so each is its own card
- * (a note that has no extracted titles stands in as one card). "Pick one" answers "what tonight?" without scrolling.
+ * Watch / Listen / Play / Visit: the individual titles Pith found are the things you choose between, so each is its own row
+ * (a note that has no extracted titles stands in as one row). "Pick one" answers "what tonight?" without scrolling.
  */
 function Queue({
   shelf,
@@ -275,6 +220,7 @@ function Queue({
   topic: string;
 }) {
   const [pick, setPick] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE);
   const verb = (shelf.doneLabel ?? "Done").toLowerCase();
   const term = q.trim().toLowerCase();
   const byNote = useMemo(() => {
@@ -308,12 +254,16 @@ function Queue({
     if (doneEntries.length === 0 && doneNotes.length === 0)
       return <EmptyState title={`Nothing ${verb} yet`}>Tick the circle on anything here when you have got to it. It moves to this list and is never deleted.</EmptyState>;
     return (
-      <ul className="overflow-hidden rounded-xl border border-line bg-raise" aria-label={`${shelf.doneLabel ?? "Done"}`}>
+      <ul className="rows" aria-label={`${shelf.doneLabel ?? "Done"}`}>
         {doneEntries.map((e) => (
-          <li key={e.id} className="flex items-center gap-3 border-b border-hair px-4 py-2.5 last:border-b-0">
-            <CircleCheck className="size-[18px] shrink-0 text-ok" aria-hidden />
-            <span className="min-w-0 flex-1 text-mut line-through decoration-mut/50">{e.text}</span>
-            <Button size="sm" variant="ghost" onClick={() => mind.entry(e.id, false)} aria-label={`Put back: ${e.text}`}>
+          <li key={e.id} className="row flat done">
+            <span className="tick" aria-hidden>
+              <Check size={14} />
+            </span>
+            <div className="grow">
+              <h3>{e.text}</h3>
+            </div>
+            <Button size="sm" variant="ghost" className="relative z-10" onClick={() => mind.entry(e.id, false)} aria-label={`Put back: ${e.text}`}>
               <Undo2 className="size-3.5" aria-hidden /> Put back
             </Button>
           </li>
@@ -332,71 +282,64 @@ function Queue({
       <EmptyState title="All caught up">Nothing is waiting on this shelf. What you have {verb} is under {shelf.doneLabel ?? "Done"}.</EmptyState>
     );
 
+  const shuffle = () => setPick(cands[Math.floor(Math.random() * cands.length)]!.key);
   return (
     <div>
       {cands.length > 2 && (
-        <div className="mb-4">
+        <div className="mt-4">
           {picked ? (
-            <div className="rounded-xl border border-acc/40 bg-acc-tint/40 p-4" aria-live="polite">
-              <p className="text-[12px] font-semibold tracking-[0.06em] text-acc uppercase">Your pick</p>
-              <p className="mt-1 font-serif text-[22px] leading-snug font-semibold">{picked.name}</p>
-              {picked.detail && <p className="mt-1 text-[14px] text-soft">{picked.detail}</p>}
-              <p className="mt-1 text-[12.5px] text-mut">
+            <div className="focus" aria-live="polite">
+              <p className="lab">Your pick</p>
+              <h2 className="ft">{picked.name}</h2>
+              {picked.detail && <p className="why" style={{ marginTop: 4 }}>{picked.detail}</p>}
+              <p className="after" style={{ marginTop: 8 }}>
                 From <Link to={`/note/${picked.note.item.id}`} className="underline underline-offset-2 hover:text-ink">{cleanTitle(picked.note.item.title, picked.note.item.lead ?? picked.note.item.host)}</Link>
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button variant="primary" onClick={() => (tick(picked), setPick(null))}>
-                  <Check className="size-4" aria-hidden /> I {verb} it
-                </Button>
-                <Button onClick={() => setPick(cands[Math.floor(Math.random() * cands.length)]!.key)}>
-                  <Dices className="size-4" aria-hidden /> Another
-                </Button>
-                <Button variant="ghost" onClick={() => setPick(null)}>
+              <div className="acts" style={{ marginTop: 16 }}>
+                <button type="button" className="btn" onClick={() => (tick(picked), setPick(null))}>
+                  I {verb} it
+                </button>
+                <button type="button" className="btn ghost" onClick={shuffle}>
+                  Another
+                </button>
+                <button type="button" className="btn ghost" onClick={() => setPick(null)}>
                   Close
-                </Button>
+                </button>
               </div>
             </div>
           ) : (
-            <Button onClick={() => setPick(cands[Math.floor(Math.random() * cands.length)]!.key)}>
-              <Dices className="size-4" aria-hidden /> {PICK[shelf.id] ?? "Pick one for me"}
-            </Button>
+            <button type="button" className="link" onClick={shuffle}>
+              <Dices className="mr-2 size-4" aria-hidden /> {PICK[shelf.id] ?? "Pick one for me"}
+            </button>
           )}
         </div>
       )}
-      <ul className="grid gap-3 @2xl:grid-cols-2 @6xl:grid-cols-3" aria-label={`Up next on ${shelf.name}`}>
-        {cands.map((c) => (
-          <li key={c.key} data-testid="shelf-row" className={cn("group relative flex gap-2.5 rounded-xl border bg-raise p-3.5", picked?.key === c.key ? "border-acc" : "border-line")}>
-            <button
-              type="button"
-              onClick={() => tick(c)}
-              aria-label={`Mark ${verb}: ${c.name}`}
-              className="-mt-0.5 -ml-1 grid size-8 shrink-0 place-items-center rounded-md text-mut hover:bg-panel hover:text-ok"
-            >
-              <Circle className="size-[18px]" aria-hidden />
+      <ul className="rows" aria-label={`Up next on ${shelf.name}`}>
+        {cands.slice(0, limit).map((c) => (
+          <li key={c.key} data-testid="shelf-row" className="row flat group">
+            <button type="button" className="tick" onClick={() => tick(c)} aria-label={`Mark ${verb}: ${c.name}`}>
+              <Check size={14} aria-hidden />
             </button>
-            <div className="min-w-0 flex-1">
-              <p className="leading-snug font-medium">{c.name}</p>
-              {c.detail && <p className="mt-0.5 line-clamp-3 text-[13.5px] text-soft">{c.detail}</p>}
-              <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-mut">
-                {c.entry ? (
-                  <Link to={`/note/${c.note.item.id}`} className="max-w-full truncate hover:text-ink">
-                    from {cleanTitle(c.note.item.title, c.note.item.lead ?? c.note.item.host)}
-                  </Link>
-                ) : (
-                  <Link to={`/note/${c.note.item.id}`} className="hover:text-ink">
-                    Open note
-                  </Link>
-                )}
-                {c.note.item.host && <span>{c.note.item.host}</span>}
-                <span className="tabular-nums">{when(c.note.item.created_at)}</span>
-              </p>
-            </div>
+            <Link to={`/note/${c.note.item.id}`} className="grow">
+              <h3>{c.name}</h3>
+              {c.detail && <div className="m line-clamp-2">{c.detail}</div>}
+              <div className="m">
+                {[c.entry ? `from ${cleanTitle(c.note.item.title, c.note.item.lead ?? c.note.item.host)}` : "Open note", c.note.item.host, when(c.note.item.created_at)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
+            </Link>
             {!c.entry && <MoveMenu placed={c.note} size="iconSm" />}
           </li>
         ))}
       </ul>
+      {cands.length > limit && (
+        <button type="button" className="link" onClick={() => setLimit((l) => l + PAGE)}>
+          {cands.length - limit} more
+        </button>
+      )}
       {wholeNotes > 0 && cands.some((c) => c.entry) && (
-        <p className="mt-4 text-[12.5px] text-mut">Where Pith could not pick out separate titles, the whole saved note is listed instead.</p>
+        <p className="note">Where Pith could not pick out separate titles, the whole saved note is listed instead.</p>
       )}
     </div>
   );
@@ -415,14 +358,12 @@ function Empty({ shelfName, custom, filtered, done, anyDone }: { shelfName: stri
   );
 }
 
-export function Shelves() {
+/** Library → Shelves: what each note is for. Shelves with something on them are doors; the empty ones wait behind one line. */
+export function ShelvesView() {
   const m = usePrefs();
   const data = useShelfData();
   const [name, setName] = useState("");
   const [blurb, setBlurb] = useState("");
-  useEffect(() => {
-    document.title = "Shelves · Pith";
-  }, []);
   const add = () => {
     if (!name.trim()) return;
     mind.addShelf(name, blurb);
@@ -430,103 +371,73 @@ export function Shelves() {
     setBlurb("");
   };
   const hiddenBuiltins = BUILTIN.filter((s) => m.hidden.includes(s.id) && s.id !== "other");
-
+  const count = (id: string) => data.byShelf.get(id)?.length ?? 0;
+  const full = data.shelves.filter((s) => count(s.id) > 0);
+  const empty = data.shelves.filter((s) => count(s.id) === 0);
+  const door = (s: (typeof data.shelves)[number]) => {
+    const list = data.byShelf.get(s.id) ?? [];
+    const open = list.filter((p) => !p.state.done).length;
+    return (
+      <Door
+        key={s.id}
+        to={`/shelf/${s.id}`}
+        icon={<ShelfIcon id={s.id} className="size-5" />}
+        title={s.name}
+        desc={s.blurb}
+        meta={list.length === 0 ? "empty" : s.todo ? `${open} to do` : plural(list.length, "note")}
+      />
+    );
+  };
   return (
     <div className="enter">
-      <PageHeader
-        title="Shelves"
-        sub="What each note is useful for. Pith places notes by your saved reason or the site they came from. Topics, which say what a note is about, cut across all of these."
-        actions={
-          <Link to="/library" className="text-[13.5px] text-acc hover:underline">
-            All knowledge
-          </Link>
-        }
-      />
-      <ul className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2" aria-label="Shelves">
-        {[...data.shelves].sort((a, b) => Number((data.byShelf.get(b.id)?.length ?? 0) > 0) - Number((data.byShelf.get(a.id)?.length ?? 0) > 0)).map((s) => {
-          const list = data.byShelf.get(s.id) ?? [];
-          const open = list.filter((p) => !p.state.done).length;
-          return (
-            <li key={s.id} className="group relative flex items-start gap-3 bg-raise px-4 py-3.5 hover:bg-panel/70">
-              <ShelfIcon id={s.id} className="mt-0.5 size-5 text-acc" />
-              <div className="min-w-0 flex-1">
-                <Link to={`/shelf/${s.id}`} className="font-medium after:absolute after:inset-0 after:content-['']">
-                  {s.name}
-                </Link>
-                <p className="text-[13px] text-mut">{s.blurb}</p>
-              </div>
-              <span className="text-right text-[12.5px] text-mut tabular-nums">
-                {data.ready ? (
-                  <>
-                    {list.length === 0 ? (
-                      "empty"
-                    ) : (
-                      <>
-                        <span className="block text-[15px] font-medium text-ink">{s.todo ? open : list.length}</span>
-                        {s.todo ? "to do" : "notes"}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  "…"
-                )}
-              </span>
-              {s.builtin && s.id !== "other" && (
-                <button
-                  type="button"
-                  onClick={() => layout.toggleHidden(s.id)}
-                  aria-label={`Hide the ${s.name} shelf`}
-                  title="Hide this shelf"
-                  className="relative z-10 -mr-1 self-center rounded p-1 text-mut hover:text-ink focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                >
-                  <EyeOff className="size-4" aria-hidden />
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-
+      <p className="sub">What each note is useful for. Pith places notes by your saved reason or the site they came from.</p>
+      <div className="mt-6">{full.map(door)}</div>
+      {empty.length > 0 && (
+        <details>
+          <summary className="link">
+            {empty.length} empty {empty.length === 1 ? "shelf" : "shelves"} ({empty.map((s) => s.name).join(", ")})
+          </summary>
+          <div className="mt-2">{empty.map(door)}</div>
+        </details>
+      )}
       {hiddenBuiltins.length > 0 && (
-        <p className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-mut">
-          Hidden:
+        <p className="note">
+          Hidden:{" "}
           {hiddenBuiltins.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => layout.toggleHidden(s.id)}
-              className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 hover:text-ink"
-            >
-              <Eye className="size-3.5" aria-hidden /> Show {s.name}
+            <button key={s.id} type="button" className="link" onClick={() => layout.toggleHidden(s.id)}>
+              Show {s.name}
             </button>
           ))}
         </p>
       )}
-
-      <section className="mt-10 grid gap-8 lg:grid-cols-2" aria-label="Make a shelf">
-        <form onSubmit={(e) => (e.preventDefault(), add())} className="space-y-2">
-          <h2 className="text-[12px] font-semibold tracking-[0.07em] text-mut uppercase">Make your own shelf</h2>
+      <details>
+        <summary className="link">
+          <Plus className="mr-2 size-4" aria-hidden /> Make your own shelf
+        </summary>
+        <form onSubmit={(e) => (e.preventDefault(), add())} className="mt-2 grid max-w-md gap-2">
           <Input aria-label="Shelf name" placeholder="Name, for example Recipes to cook" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
           <Input aria-label="What belongs here" placeholder="What belongs here (one line)" value={blurb} onChange={(e) => setBlurb(e.target.value)} maxLength={120} />
-          <Button type="submit" variant="primary" disabled={!name.trim()}>
-            <Plus className="size-4" aria-hidden /> Add shelf
-          </Button>
+          <div>
+            <button type="submit" className="btn" disabled={!name.trim()}>
+              Add shelf
+            </button>
+          </div>
         </form>
-        <div className="space-y-2 text-[13.5px] text-soft">
-          <h2 className="text-[12px] font-semibold tracking-[0.07em] text-mut uppercase">How placement works</h2>
+      </details>
+      <details>
+        <summary className="link">How placement works</summary>
+        <div className="note space-y-2">
           <p>
             When a note is saved, the model reads it, your reason for saving it and the site it came from, and picks the best shelf from
             this list. If no model is running, simple rules decide: your reason, then a known site (GitHub goes to Try, Letterboxd to
-            Watch). A video is not put on Watch just because it is a video: the note already holds what it said. Where you move a note,
-            it stays.
+            Watch). Where you move a note, it stays.
           </p>
-          <p className="text-mut">
-            Write a one-line description for your own shelves: it is what the model reads to decide what belongs there. Shelves, your moves
-            and done marks are saved with your notes (they are in <code className="font-mono text-[12px]">pith backup</code>). Run{" "}
+          <p>
+            Write a one-line description for your own shelves: it is what the model reads to decide what belongs there. Run{" "}
             <code className="font-mono text-[12px]">pith place</code> to place notes saved before.
           </p>
         </div>
-      </section>
+      </details>
     </div>
   );
 }

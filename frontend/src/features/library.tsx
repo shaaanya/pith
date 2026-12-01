@@ -5,13 +5,15 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { NoteRow } from "@/components/note-row";
 import { Confirm, Pop, PopContent, PopTrigger } from "@/components/overlay";
 import { useToast } from "@/components/toast";
-import { Button, Chip, EmptyState, ErrorState, Input, PageHeader, Skeleton } from "@/components/ui";
+import { Crumbs } from "@/components/page";
+import { GroupsView } from "./groups";
+import { ShelvesView } from "./shelf";
+import { Button, Chip, EmptyState, ErrorState, Input, Skeleton } from "@/components/ui";
 import { useCapture } from "@/app/capture";
 import { useHotkeys } from "@/lib/hotkeys";
 import { cleanTitle, dayKey, dayLabel, plural } from "@/lib/format";
 import { useDeleteItem, useDuplicates, useLibrary, useReprocess, useTopics } from "@/lib/queries";
 import type { LibraryItem } from "@/lib/schemas";
-import { cn } from "@/lib/utils";
 
 type Row = { kind: "day"; key: string; label: string } | { kind: "item"; item: LibraryItem };
 
@@ -26,7 +28,41 @@ const TYPE_NAME: Record<string, string> = {
   image: "Images",
 };
 
+type By = "groups" | "shelves" | "notes";
+const BY: [By, string][] = [
+  ["groups", "Groups"],
+  ["shelves", "Shelves"],
+  ["notes", "All notes"],
+];
+
+/** Library: one place, three plain-text views of the same notes. Groups are topics, shelves are what each is for, All notes is everything. */
 export function Library() {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("by");
+  const by: By = raw === "shelves" || raw === "notes" ? raw : "groups";
+  return (
+    <div>
+      <Crumbs trail={[{ label: "Home", to: "/" }]} title="Library" />
+      <div className="seg" role="group" aria-label="Show">
+        {BY.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={by === key}
+            onClick={() => setParams(key === "groups" ? {} : { by: key }, { replace: true })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {by === "groups" && <GroupsView />}
+      {by === "shelves" && <ShelvesView />}
+      {by === "notes" && <NotesView />}
+    </div>
+  );
+}
+
+function NotesView() {
   const [params, setParams] = useSearchParams();
   const type = params.get("type") ?? undefined;
   const topic = params.get("topic") ?? undefined;
@@ -48,34 +84,20 @@ export function Library() {
   const total = first?.total ?? 0;
   const types = first?.types ?? {};
 
-  useEffect(() => {
-    document.title = "All knowledge · Pith";
-  }, []);
-
   return (
     <div className="enter">
-      <PageHeader
-        title="All knowledge"
-        sub={lib.isSuccess ? `${plural(total, "note")}${type || topic ? " match" : ""} · newest first` : "Everything Pith has read for you"}
-        actions={
-          <div role="group" aria-label="View" className="flex rounded-md border border-line p-0.5">
-            {(["all", "duplicates"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => set("view", v === "all" ? undefined : v)}
-                className={cn(
-                  "h-7 rounded px-2.5 text-[13px] font-medium",
-                  view === v ? "bg-raise text-ink shadow-[0_0_0_1px_var(--line)]" : "text-mut hover:text-ink",
-                )}
-              >
-                {v === "all" ? "All notes" : "Duplicates"}
-              </button>
-            ))}
-          </div>
-        }
-      />
+      <p className="sub" style={{ marginBottom: 12 }}>
+        {lib.isSuccess ? `${plural(total, "note")}${type || topic ? " match" : ""} · newest first` : "Everything Pith has read for you"}
+        {" · "}
+        <button
+          type="button"
+          className="link"
+          style={{ padding: 0, minHeight: 44 }}
+          onClick={() => set("view", view === "all" ? "duplicates" : undefined)}
+        >
+          {view === "all" ? "Find duplicates" : "Back to all notes"}
+        </button>
+      </p>
       {view === "duplicates" ? (
         <DuplicatesView />
       ) : (
@@ -103,7 +125,7 @@ export function Library() {
           ) : lib.isError ? (
             <ErrorState error={lib.error} retry={() => void lib.refetch()} />
           ) : items.length === 0 ? (
-            <LibraryEmpty filtered={!!(type || topic)} clear={() => setParams({}, { replace: true })} />
+            <LibraryEmpty filtered={!!(type || topic)} clear={() => setParams({ by: "notes" }, { replace: true })} />
           ) : (
             <NoteList
               items={items}
@@ -175,7 +197,7 @@ function Filters({
   const typeEntries = Object.entries(types);
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label="Filter by type" className="seg" style={{ marginBottom: 0 }}>
         <FilterChip active={!type} onClick={() => onType(undefined)}>
           All
         </FilterChip>
@@ -236,15 +258,7 @@ function Filters({
 }
 
 const FilterChip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
-  <button
-    type="button"
-    aria-pressed={active}
-    onClick={onClick}
-    className={cn(
-      "inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors",
-      active ? "border-ink bg-ink text-paper" : "border-line bg-raise text-soft hover:border-mut hover:text-ink",
-    )}
-  >
+  <button type="button" aria-pressed={active} onClick={onClick}>
     {children}
   </button>
 );
@@ -284,7 +298,7 @@ function NoteList({
 
   const virt = useWindowVirtualizer({
     count: rows.length,
-    estimateSize: (i) => (rows[i]?.kind === "day" ? 40 : 108),
+    estimateSize: (i) => (rows[i]?.kind === "day" ? 48 : 92),
     overscan: 8,
     scrollMargin: listRef.current?.offsetTop ?? 0,
     getItemKey: (i) => {
@@ -374,7 +388,7 @@ function NoteList({
           </Button>
         </div>
       )}
-      <div ref={listRef} className="overflow-hidden rounded-xl border border-line bg-raise" role="list" aria-label="Notes">
+      <div ref={listRef} role="list" aria-label="Notes">
         <div style={{ height: virt.getTotalSize(), position: "relative" }}>
           {vItems.map((v) => {
             const r = rows[v.index];
@@ -394,7 +408,7 @@ function NoteList({
                 }}
               >
                 {r.kind === "day" ? (
-                  <h2 className="border-b border-hair bg-panel/60 px-4 py-2 text-[12px] font-semibold tracking-[0.06em] text-mut uppercase">
+                  <h2 className="lab" style={{ margin: "20px 0 0" }}>
                     {r.label}
                   </h2>
                 ) : (
@@ -448,7 +462,9 @@ function DuplicatesView() {
       <ul className="divide-y divide-hair overflow-hidden rounded-xl border border-line bg-raise">
         {d.data.map((p) => (
           <li key={`${p.a.id}-${p.b.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-            <Chip tone="warn">{Math.round(p.score * 100)}% alike</Chip>
+            <Chip tone="warn">
+              {Math.round(p.score * 100)}% alike{p.matches > 1 ? ` · ${p.matches} passages` : ""}
+            </Chip>
             {[p.a, p.b].map((x) => (
               <span key={x.id} className="flex min-w-0 flex-1 basis-56 items-center gap-2">
                 <Link to={`/note/${x.id}`} className="truncate font-medium hover:text-acc">

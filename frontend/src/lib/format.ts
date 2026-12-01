@@ -36,11 +36,23 @@ export const fullDate = (iso: string) => full.format(toDate(iso));
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** The note title the backend derives is a truncated first line; trim file paths to the name. */
+/** Poorly extracted text must not show raw Markdown: keep the words, drop the markup. */
+export const plainMd = (x: string) =>
+  x
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+])\s+/, "")
+    .replace(/(\*\*|__|\*|`)/g, "")
+    .trim();
+
 export function cleanTitle(t: string | null | undefined, fallback?: string | null): string {
-  const s = (t ?? "").trim();
+  const s = plainMd(t ?? "");
   // Link notes without a model arrive titled just "Summary": show what they are about instead.
-  if ((!s || /^summary$/i.test(s) || /^(video|photo|reel|post|clip)s? by\b/i.test(s)) && fallback?.trim())
-    return cleanTitle(fallback.trim().slice(0, 90));
+  if (
+    (!s || /^summary$/i.test(s) || /\.(jpe?g|png|heic|webp|gif)$/i.test(s) || /^(video|photo|reel|post|clip)s? by\b/i.test(s)) &&
+    fallback?.trim()
+  )
+    return cleanTitle(plainMd(fallback).slice(0, 90));
   if (!s) return "Untitled";
   if (s.startsWith("/") && s.includes("/")) return s.split("/").filter(Boolean).pop() ?? s;
   // Derived titles are the first ~80 characters of the text, cut mid-word: end them at a sentence break.
@@ -49,6 +61,20 @@ export function cleanTitle(t: string | null | undefined, fallback?: string | nul
     if (cut?.[1]) return cut[1];
   }
   return s;
+}
+
+const STOP = new Set("to a an of in the and for at on with is are by".split(" "));
+/** Cut at a word boundary near n characters, drop dangling small words, end with "…". The full title belongs in a tooltip. */
+export function shortTitle(t: string, n = 25): string {
+  if (t.length <= n) return t;
+  const head = t.slice(0, n + 1);
+  const sp = head.lastIndexOf(" ");
+  const words = head
+    .slice(0, sp > 8 ? sp : n)
+    .replace(/[\s:,.;—|-]+$/, "")
+    .split(" ");
+  while (words.length > 2 && STOP.has((words[words.length - 1] ?? "").toLowerCase())) words.pop();
+  return `${words.join(" ")}…`;
 }
 
 /** Search snippets mark matches as [term]; split into plain/highlight runs. */
@@ -63,6 +89,12 @@ export function snippetParts(snippet: string): { text: string; hit: boolean }[] 
   }
   if (last < snippet.length) out.push({ text: snippet.slice(last), hit: false });
   return out;
+}
+
+/** Where a note came from, in a word: "Instagram", "github.com", "Note". */
+export function sourceOf(i: { platform?: string | null; host?: string | null; type?: string | null; kind: string }): string {
+  const s = i.platform || i.host || i.type || i.kind || "";
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
 }
 
 export const hostOf = (url: string | null | undefined) => {
