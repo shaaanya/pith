@@ -1,5 +1,7 @@
 # Pith
 
+[![CI](https://github.com/shaaanya/pith/actions/workflows/ci.yml/badge.svg)](https://github.com/shaaanya/pith/actions/workflows/ci.yml)
+
 A personal knowledge base that runs on your own machine. Save a link, video, article, PDF, screenshot or
 voice note, and Pith turns it into one searchable note with the actual facts and a pointer back to the source.
 Later you can search for a detail or ask a question and get an answer, with citations, built only from what
