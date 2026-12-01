@@ -11,6 +11,16 @@ _GROUP_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
 _ITEM_ID = re.compile(r"[A-Za-z0-9]{1,64}")
 MAX_GROUPS = 200
 MAX_MEMBERSHIPS = 10_000
+# Live notes (or legacy summaries without a note) that sit in no group.
+LOOSE = (" FROM knowledge_items k WHERE k.kind IN ('note','summary') AND k.deleted_at IS NULL"
+         " AND k.id NOT IN (SELECT item_id FROM desk_group_items)"
+         " AND NOT (k.kind='summary' AND EXISTS (SELECT 1 FROM knowledge_items n WHERE"
+         " n.source_id=k.source_id AND n.kind='note' AND n.deleted_at IS NULL))")
+
+
+def loose_count(conn) -> int:
+    """How many live notes are in no group."""
+    return conn.execute("SELECT COUNT(*)" + LOOSE).fetchone()[0]
 
 
 class ConflictError(Exception):
@@ -40,7 +50,8 @@ def read(conn) -> dict:
                            "items": items})
         undo = json.loads(state["last_auto"]) if state["last_auto"] else None
         return {"revision": revision, "groups": groups,
-                "can_undo_auto": bool(undo and undo["revision"] == revision)}
+                "can_undo_auto": bool(undo and undo["revision"] == revision),
+                "loose_count": loose_count(conn)}
 
 
 def _text(group, key: str, cap: int, *, required: bool = False) -> str:
@@ -50,9 +61,12 @@ def _text(group, key: str, cap: int, *, required: bool = False) -> str:
     return value.strip()
 
 
+_READ_ONLY = frozenset(("can_undo_auto", "loose_count"))
+
+
 def _validate(body) -> tuple[int, list[dict]]:
-    # can_undo_auto is read-only: a client that sends back what it GOT is accepted and the key ignored
-    if not isinstance(body, dict) or set(body) - {"can_undo_auto"} != {"revision", "groups"}:
+    # can_undo_auto and loose_count are read-only: a client that sends back what it GOT is accepted
+    if not isinstance(body, dict) or set(body) - _READ_ONLY != {"revision", "groups"}:
         raise ValueError("expected {revision, groups}")
     revision, groups = body["revision"], body["groups"]
     if type(revision) is not int or revision < 0:

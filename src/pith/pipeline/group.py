@@ -32,15 +32,12 @@ TITLES = 8            # note titles shown to the model per group
 SHELF_ICON = {"try": "terminal", "read": "book", "reference": "layers", "other": "bookmark",
               "watch": "compass", "listen": "compass", "play": "compass", "visit": "compass"}
 
-_LOOSE = (" FROM knowledge_items k WHERE k.kind IN ('note','summary') AND k.deleted_at IS NULL"
-          " AND k.id NOT IN (SELECT item_id FROM desk_group_items)"
-          " AND NOT (k.kind='summary' AND EXISTS (SELECT 1 FROM knowledge_items n WHERE"
-          " n.source_id=k.source_id AND n.kind='note' AND n.deleted_at IS NULL))")
+_LOOSE = desk_store.LOOSE
 
 
 def loose_count(conn) -> int:
     """How many live notes are in no group."""
-    return conn.execute("SELECT COUNT(*)" + _LOOSE).fetchone()[0]
+    return desk_store.loose_count(conn)
 
 
 def cluster(mat: np.ndarray, min_size: int = MIN_SIZE, link: float = LINK) -> list[list[int]]:
