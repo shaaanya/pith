@@ -130,6 +130,8 @@ class _Handler(QuietHandler):
             self._err(400, str(e))
         except KeyError:
             self._err(404, "not found")
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True  # pylint: disable=attribute-defined-outside-init  # stdlib handler flag
         except Exception as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
             # never leak a traceback to the client
             print(f"dashboard: {self.command} {self.path}: {type(e).__name__}: {e}",

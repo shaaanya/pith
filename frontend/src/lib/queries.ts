@@ -1,5 +1,6 @@
 /** TanStack Query hooks: one per endpoint, with targeted invalidation. Polling only while work is active. */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 import { qs, request } from "./api";
 import * as S from "./schemas";
 
@@ -176,7 +177,25 @@ export function useUpdateItem(id: string) {
   });
 }
 
-export const useAsk = () => useMutation({ mutationFn: (q: string) => request(S.Answer, "POST", "/api/ask", { q }) });
+/** Ask, with `stop()` to stop waiting for an answer (also on unmount). Pith may still finish the answer in the background. */
+export function useAsk() {
+  const ctl = useRef<AbortController | null>(null);
+  const m = useMutation({
+    mutationFn: (q: string) => {
+      ctl.current?.abort();
+      ctl.current = new AbortController();
+      return request(S.Answer, "POST", "/api/ask", { q }, ctl.current.signal);
+    },
+  });
+  const { reset } = m;
+  const stop = useCallback(() => {
+    ctl.current?.abort();
+    ctl.current = null;
+    reset();
+  }, [reset]);
+  useEffect(() => () => ctl.current?.abort(), []);
+  return { ...m, stop };
+}
 
 export const useSaveConfig = () =>
   useInvalidating(
