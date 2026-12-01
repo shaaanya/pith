@@ -1,13 +1,14 @@
 """Telegram bot channel: the user shares links, notes and files to a bot they own.
 
-Outbound only: long-polls `getUpdates` (no webhook, no open port). It sends exactly three short
-messages, all in the pairing handshake and only to an unpaired chat while a pairing code is active
+Outbound only: long-polls `getUpdates` (no webhook, no open port). It sends three short messages,
+all in the pairing handshake and only to an unpaired chat while a pairing code is active
 (`pith setup` started one): "Input the one-time code:", a "doesn't match" hint, and the
-confirmation. It never replies to content in words; it only reacts to your message once the item
-is done: OK (processed) or WARN (failed / needs your input). Only allowlisted chats are accepted; every other
-message is ignored silently. One update is confirmed (stored `offset` advanced) only after it was fully handled, and
-`external_id = "<chat_id>:<message_id>"` makes a redelivery a no-op, so a crash never loses or
-duplicates an item.
+confirmation. With `reminders = true` it also sends each "Remind me…" note once on its day
+(telegram_reminders.py). It never replies to content in words; it only reacts to your message
+once the item is done: OK (processed) or WARN (failed / needs your input). Only allowlisted chats
+are accepted; every other message is ignored silently. One update is confirmed (stored `offset`
+advanced) only after it was fully handled, and `external_id = "<chat_id>:<message_id>"` makes a
+redelivery a no-op, so a crash never loses or duplicates an item.
 
 Mapping: a bare URL is a URL item; text with URLs is one item per URL with the text as context;
 other text is a note; document/photo/voice/audio/video/video_note is downloaded (capped by
@@ -29,6 +30,7 @@ from pathlib import Path
 
 from pith.adapters.base import ChannelState
 from pith.adapters.telegram_comments import Waiting, short_text
+from pith.adapters.telegram_reminders import Reminders
 from pith.domain.models import Status
 
 NAME = "telegram"
@@ -124,6 +126,7 @@ class TelegramChannel:
         self.svc, self.inbox, self.token, self.section = svc, svc.inbox, token, section
         self.state = ChannelState(svc.conn, NAME)
         self.comments = Waiting(self.state, self.inbox, NAME)
+        self.reminders = Reminders(svc.conn, self._tell) if section.get("reminders") else None
         self._ready = False
         self.base, self.poll_timeout, self.allowed = "", 25, set()
 
@@ -187,6 +190,17 @@ class TelegramChannel:
         except RuntimeError as e:
             log.warning("telegram: could not send a setup message: %s", e)
 
+    def _tell(self, text: str) -> bool:
+        """A reminder to every paired chat; True when at least one got it."""
+        sent = False
+        for chat in sorted(self._allowed()):
+            try:
+                self._post("sendMessage", {"chat_id": chat, "text": text})
+                sent = True
+            except RuntimeError as e:
+                log.warning("telegram: could not send a reminder: %s", e)
+        return sent
+
     def _handshake(self, chat, msg: dict) -> None:
         """Pairing, for a chat that is not allowed yet. Silent unless a code is active (the owner
         started `pith setup`), so strangers who find the bot get no reaction at all."""
@@ -209,6 +223,8 @@ class TelegramChannel:
         if not self._ready:
             self._setup()
         queue = self._react()  # settle finished items first; short polls while any is in flight
+        if self.reminders:
+            self.reminders.check()
         short = queue or self.comments.any_held()
         body = {"timeout": min(self.poll_timeout, 2) if short else self.poll_timeout,
                 "allowed_updates": ["message"]}

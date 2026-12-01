@@ -45,7 +45,7 @@ is resolved against your user home.
 
 Channels are one-way feeders into the inbox (see `docs/inbox-contract.md`); `pith run` starts one thread per
 enabled channel and `pith adapters run <name>` runs one alone. `fs` is on unless `enabled = false`; every other
-channel needs `enabled = true`. Channels only receive; the one exception is the Telegram pairing handshake (below). Status (`last_ok_at`, `last_error`,
+channel needs `enabled = true`. Channels only receive; the exceptions are the Telegram pairing handshake (below) and Telegram reminders, which are off unless you turn them on. Status (`last_ok_at`, `last_error`,
 `submitted`) and cursors live in the `channel_state` table.
 
 | Key | Default | Meaning |
@@ -55,6 +55,7 @@ channel needs `enabled = true`. Channels only receive; the one exception is the 
 | `telegram.enabled` | `false` | The Telegram bot channel |
 | `telegram.allowed_chat_ids` | `[]` | Chat ids always accepted. Other chats join by pairing (below) |
 | `telegram.poll_timeout` | `25` | Long-poll seconds for `getUpdates` |
+| `telegram.reminders` | `false` | When `true`, the bot sends one short message to your paired chat when a "Remind me…" date comes (the note's title and link). Each reminder is sent once |
 | `telegram.api_base` | `https://api.telegram.org` | Only change for testing |
 | `imap.enabled` | `false` | Read mail from a folder of your own mailbox |
 | `imap.host`, `imap.user` | none | Your mail server and login (required) |

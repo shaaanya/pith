@@ -28,19 +28,28 @@ def when(v, name: str = "remind_at") -> str:
 def due(conn, now: dt.datetime | None = None) -> list[dict]:
     """Reminders whose date has come, oldest date first: notes not done or hidden, and entries not
     ticked on a note that is not done or hidden. Each row: kind ("note"|"entry"), id (the owner for
-    a note, the entry id for an entry), owner, item_id and title of the note, text (entries),
-    remind_at, reminded_at."""
+    a note, the entry id for an entry), owner, item_id, title and source url of the note, text
+    (entries), remind_at, reminded_at."""
     at = stamp(now or dt.datetime.now(dt.UTC))
     notes = conn.execute(
-        "SELECT 'note' AS kind, ns.owner AS id, ns.owner, k.id AS item_id, k.title, NULL AS text,"
-        " ns.remind_at, ns.reminded_at FROM note_state ns JOIN knowledge_items k"
+        "SELECT 'note' AS kind, ns.owner AS id, ns.owner, k.id AS item_id, k.title, s.url,"
+        " NULL AS text, ns.remind_at, ns.reminded_at FROM note_state ns JOIN knowledge_items k"
         " ON COALESCE(k.source_id, k.id)=ns.owner AND k.deleted_at IS NULL AND " + NOTE_SQL +
+        " LEFT JOIN sources s ON s.id=k.source_id"
         " WHERE ns.remind_at <= ? AND ns.done_at IS NULL AND ns.hidden=0", (at,)).fetchall()
     entries = conn.execute(
-        "SELECT 'entry' AS kind, e.id, e.owner, k.id AS item_id, k.title, e.text, e.remind_at,"
-        " e.reminded_at FROM entries e JOIN knowledge_items k ON k.id=e.item_id"
-        " AND k.deleted_at IS NULL LEFT JOIN note_state ns ON ns.owner=e.owner"
+        "SELECT 'entry' AS kind, e.id, e.owner, k.id AS item_id, k.title, s.url, e.text,"
+        " e.remind_at, e.reminded_at FROM entries e JOIN knowledge_items k ON k.id=e.item_id"
+        " AND k.deleted_at IS NULL LEFT JOIN sources s ON s.id=k.source_id"
+        " LEFT JOIN note_state ns ON ns.owner=e.owner"
         " WHERE e.remind_at <= ? AND e.done_at IS NULL AND ns.done_at IS NULL"
         " AND COALESCE(ns.hidden, 0)=0",
         (at,)).fetchall()
     return sorted((dict(r) for r in [*notes, *entries]), key=lambda r: (r["remind_at"], r["id"]))
+
+
+def mark_sent(conn, row: dict, now: dt.datetime | None = None) -> None:
+    """Record that a `due()` row was brought back, unless it was re-dated in the meantime."""
+    table, key = ("entries", "id") if row["kind"] == "entry" else ("note_state", "owner")
+    conn.execute(f"UPDATE {table} SET reminded_at=? WHERE {key}=? AND remind_at=?",
+                 (stamp(now or dt.datetime.now(dt.UTC)), row["id"], row["remind_at"]))

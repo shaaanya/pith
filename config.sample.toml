@@ -115,6 +115,11 @@ classify = ["local", "heuristic"]
 # interval_days = 7     # at most one digest per interval
 # max_items = 20        # cap on items listed per section
 
+# Telegram bot channel (`pith setup` writes this table for you; docs/configuration.md).
+# [channels.telegram]
+# enabled = true
+# reminders = false     # true: the bot sends you a note on the day you asked to be reminded
+
 # Connectors: hand matching submissions to a program of your own (docs/connectors.md). Pith does not read
 # or save them; it runs your command, records whether it worked, and shows it in `pith inbox`.
 # `job: <link>` sent from any allowed adapter runs the command once, with the link in place of {text}.

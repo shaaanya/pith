@@ -72,6 +72,9 @@ def _channels(data: dict) -> dict[str, dict]:
             raise ConfigError(f"channels.{name} must be a table, got {v!r}")
         if not isinstance(v.get("enabled", True), bool):
             raise ConfigError(f"channels.{name}.enabled must be true or false, got {v['enabled']!r}")
+        if name == "telegram" and not isinstance(v.get("reminders", False), bool):
+            raise ConfigError("channels.telegram.reminders must be true or false, "
+                              f"got {v['reminders']!r}")
         out[name] = dict(v)
     return out
 

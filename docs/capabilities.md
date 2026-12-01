@@ -13,7 +13,7 @@
 
 Every way goes through the same single entry point, the inbox, so they all behave alike: the same item is
 never saved twice, and a failed item keeps its original. Details in [inbox-contract.md](inbox-contract.md).
-Channels only receive: they never reply to what you send.
+Channels only receive: they never reply to what you send. The Telegram bot can also bring back a note on the day you asked to be reminded, if you turn on `reminders` ([configuration.md](configuration.md#channelsname)).
 
 ## Read: what it understands
 

@@ -3,7 +3,9 @@ import pytest
 from stubs.fake_telegram import FakeTelegram
 
 from pith.adapters.telegram_bot import TelegramChannel, load_token
-from pith.config import load_config
+from pith.config import ConfigError, load_config
+from pith.domain.models import Candidate
+from pith.store import entries, knowledge, state
 
 CHAT = 7
 
@@ -329,3 +331,80 @@ def test_photo_reply_to_a_save_that_is_fine_is_a_new_save(svc, fake):
                  reply_to_message={"message_id": mid})
     assert channel(svc, fake).poll() == 1
     assert len(rows(svc)) == 2
+
+
+TRIP = "You asked to see this today: Trip ideas."
+
+
+def _due_note(svc, title="Trip ideas", url="https://x.test/trip"):
+    """A note whose reminder date has passed; returns (owner, item id)."""
+    sid = knowledge.save_source(svc.conn, url=url, title=title, author=None, platform=None,
+                                content_type="web", blob_sha256=None, text_sha256=title,
+                                extractor="web")
+    iid = knowledge.save_items(svc.conn, sid, [Candidate(kind="note", title=title, body="b",
+                               data={})], "m", [])[0]
+    state.set_state(svc.conn, sid, remind_at="2026-01-01T08:00:00Z")
+    return sid, iid
+
+
+def _reminded(svc, owner):
+    return svc.conn.execute("SELECT reminded_at FROM note_state WHERE owner=?",
+                            (owner,)).fetchone()[0]
+
+
+def test_reminder_is_sent_once_to_the_paired_chat(svc, fake):
+    sid, iid = _due_note(svc)
+    (e,) = entries.sync(svc.conn, sid, iid, ["Book the train"])
+    entries.set_remind(svc.conn, e["id"], "2026-01-02")
+    ch = channel(svc, fake, reminders=True)
+    ch.poll()
+    assert fake.sent() == [
+        (CHAT, f"{TRIP}\nhttps://x.test/trip"),
+        (CHAT, "You asked to see this today: “Book the train”, from Trip ideas."
+               "\nhttps://x.test/trip")]
+    assert _reminded(svc, sid)
+    ch.reminders.last = None  # a minute later
+    ch.poll()
+    channel(svc, fake, reminders=True).poll()  # a restart
+    assert len(fake.sent()) == 2
+
+
+def test_no_reminder_when_the_setting_is_off(svc, fake):
+    _due_note(svc)
+    channel(svc, fake).poll()
+    channel(svc, fake, reminders=False).poll()
+    assert fake.sent() == []
+
+
+def test_no_reminder_once_reminded_at_is_set_until_re_dated(svc, fake):
+    sid, _ = _due_note(svc)
+    svc.conn.execute("UPDATE note_state SET reminded_at='2026-01-01T09:00:00Z' WHERE owner=?",
+                     (sid,))
+    channel(svc, fake, reminders=True).poll()
+    assert fake.sent() == []
+    state.set_state(svc.conn, sid, remind_at="2026-01-03")
+    channel(svc, fake, reminders=True).poll()
+    assert fake.sent() == [(CHAT, f"{TRIP}\nhttps://x.test/trip")]
+
+
+def test_a_failed_reminder_send_is_tried_again_and_checks_wait_a_minute(svc, fake):
+    sid, _ = _due_note(svc, url=None)
+    clock = [0.0]
+    ch = channel(svc, fake, reminders=True)
+    ch.reminders.clock = lambda: clock[0]
+    fake.fail_sends = True
+    ch.poll()
+    assert _reminded(svc, sid) is None
+    fake.fail_sends = False
+    clock[0] = 30.0
+    ch.poll()
+    assert len(fake.sent()) == 1
+    clock[0] = 61.0
+    ch.poll()
+    assert fake.sent()[-1] == (CHAT, TRIP) and _reminded(svc, sid)
+
+
+def test_reminders_setting_must_be_a_boolean(tmp_path):
+    (tmp_path / "config.toml").write_text('[channels.telegram]\nreminders = "yes"\n')
+    with pytest.raises(ConfigError, match="reminders"):
+        load_config(tmp_path / "config.toml")

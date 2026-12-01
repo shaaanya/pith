@@ -2,8 +2,8 @@
 
 A channel is a name, an interval and `poll()` (one pass: fetch what is new, `Inbox.submit()` it,
 return how many were submitted). `run_channel` owns the loop, the stop flag, error backoff and the
-status that the CLI and dashboard read from `channel_state`. Channels only receive; the one
-exception is the Telegram pairing handshake (see telegram_bot.py).
+status that the CLI and dashboard read from `channel_state`. Channels only receive; the
+exceptions are the Telegram pairing handshake and opt-in reminders (see telegram_bot.py).
 """
 from __future__ import annotations
 
