@@ -1,7 +1,7 @@
 """Triage: one short model call that names what kind of content a source is, so extraction can use the
 matching shape (shapes.py) instead of one prompt for everything.
 
-Design and measurements: docs/specs/2026-11-23-pipeline-design.md (local). Rules that hold here:
+Rules that hold here:
 - The label set is closed. A label outside it, an unusable reply or a failed call means "no shape": the
   generic prompt, exactly what the pipeline did before triage existed.
 - The call sees only the title, the source kind and the start of the text, never the whole source.

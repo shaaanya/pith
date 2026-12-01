@@ -1,6 +1,6 @@
 """Triage eval: can the model pick the content type from title + the start of the text?
 
-Design: docs/specs/2026-11-23-pipeline-design.md (section 2.3, 3, 9.1). Imports the prompt and label set from
+Imports the prompt and label set from
 pith.pipeline.triage (so it scores exactly what the pipeline sends); talks to Ollama's native /api/chat. No `format`: structured output is unavailable on the stock gemma4:e4b (HTTP 501), so the prompt
 carries the schema and the reply is parsed with the markdown fence stripped.
 

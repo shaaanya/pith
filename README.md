@@ -30,7 +30,7 @@ It is for the moment you see something worth keeping and do not want to file it.
 - **Not a chat bot, a feed or a note-taking app.** It does not reply to what you send, and you do not
   need to file every capture: topics and shelf placement are automatic. Desk groups are yours to arrange.
 - **Early (v0.1).** A single user on one machine. Some paths are not yet verified against the real services
-  (Instagram/TikTok fetching, whisper transcription). Where it is going: the [roadmap](docs/roadmap.md).
+  (Instagram/TikTok fetching, whisper transcription).
 
 ## Quick start
 
@@ -128,7 +128,7 @@ src/pith/            the application (Python 3.13, standard library plus numpy)
 frontend/            dashboard source: React + TypeScript + Vite (own tests, e2e)
 tests/               pytest suite; stubs/ are fake Telegram, Ollama, yt-dlp and so on
 eval/                benchmark harness and datasets (notes, retrieval, dedupe, extraction)
-skill/               host-agent skill (deferred to V2, see the roadmap)
+skill/               host-agent skill (deferred to V2)
 docs/                the documents listed below
 config.sample.toml   every setting, commented
 ```
@@ -144,6 +144,5 @@ Tests: `uv run pytest -q` for Python, `pnpm test` and `pnpm e2e` in `frontend/`.
 ## Docs
 
 [getting started](docs/getting-started.md) · [what it can do](docs/capabilities.md) ·
-[architecture](docs/architecture.md) · [pipeline](docs/pipeline.md) · [inbox contract](docs/inbox-contract.md) ·
-[data model](docs/data-model.md) · [configuration](docs/configuration.md) · [backends](docs/backends.md) ·
-[roadmap](docs/roadmap.md)
+[inbox contract](docs/inbox-contract.md) ·
+[configuration](docs/configuration.md) · [backends](docs/backends.md)

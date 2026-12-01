@@ -36,8 +36,7 @@ attach the file) instead of guessing.
 Each source becomes one note that holds the actual information (steps, numbers, names, resources, warnings),
 not a description of it. Every statement points back to the part of the source it came from. A fact the
 source does not support is dropped; your reason for saving is used only if you wrote one. Topics and entities
-are assigned automatically; you can edit, reprocess or delete a note, and edits are versioned. How it works:
-[pipeline.md](pipeline.md).
+are assigned automatically; you can edit, reprocess or delete a note, and edits are versioned.
 
 ## Use: find and recall
 

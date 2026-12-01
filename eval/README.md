@@ -39,5 +39,5 @@ places, organisations and products are fictional.
 notes in `eval/notes/placement_cases.json` (every shelf, no-reason notes, reason vs site disagreements, and
 cases where the content type would mislead). Strategies: rules only, model only, model with the rule's
 suggestion, and that with a rule overriding the model's "other". On gemma4:e4b: rules 81%, all model
-strategies 94%, so `place.decide` uses the model with rules as the fallback. Results are in
-`eval/notes/results/`.
+strategies 94%, so `place.decide` uses the model with rules as the fallback. Results are written to
+`eval/notes/results/` (not tracked).

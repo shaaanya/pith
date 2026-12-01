@@ -8,21 +8,9 @@ __pycache__/
 build/
 dist/
 .impeccable/
-# docs/: only these are tracked; everything else (plans, specs, evaluations, notes) stays local
-docs/*
-!docs/architecture.md
-!docs/capabilities.md
-!docs/pipeline.md
-!docs/data-model.md
-!docs/inbox-contract.md
-!docs/roadmap.md
-!docs/configuration.md
-!docs/getting-started.md
-!docs/backends.md
-# local-only: superseded eval runs (kept on disk)
-eval/results/*.json
-eval/notes/results/*
-!eval/notes/results/2026-11-17-gemma4-e4b-note-nothink-v5.*
+# eval runs write their results here
+eval/results/
+eval/notes/results/
 .mypy_cache/
 .ruff_cache/
 .claude/
