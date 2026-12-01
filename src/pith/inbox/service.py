@@ -325,6 +325,17 @@ class Inbox:
         self.retry(item_id)
         return True
 
+    def set_reason(self, item_id: str, text: str) -> bool:
+        """Add why the user saved this (`user_context`), then re-run the note so it reads the
+        reason. Like note_and_requeue, a routed item keeps the words and runs nothing: False."""
+        with self._tx():
+            self.get(item_id)
+            self._append_context(item_id, text.strip(), utcnow())
+        if self.get(item_id)["status"] == Status.ROUTED:
+            return False
+        self.retry(item_id)
+        return True
+
     def _attempts_of(self, connector: str) -> int:
         try:
             return self.router.get(connector).attempts

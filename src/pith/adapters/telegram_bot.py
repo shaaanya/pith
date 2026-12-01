@@ -28,6 +28,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from pith.adapters.base import ChannelState
+from pith.adapters.telegram_comments import Waiting, short_text
 
 NAME = "telegram"
 DEFAULT_API = "https://api.telegram.org"
@@ -119,6 +120,7 @@ class TelegramChannel:
         once corrected, never a dead `pith run`."""
         self.svc, self.inbox, self.token, self.section = svc, svc.inbox, token, section
         self.state = ChannelState(svc.conn, NAME)
+        self.comments = Waiting(self.state, self.inbox, NAME)
         self._ready = False
         self.base, self.poll_timeout, self.allowed = "", 25, set()
 
@@ -204,16 +206,42 @@ class TelegramChannel:
         if not self._ready:
             self._setup()
         queue = self._react()  # settle finished items first; short polls while any is in flight
-        body = {"timeout": min(self.poll_timeout, 2) if queue else self.poll_timeout,
+        short = queue or self.comments.any_held()
+        body = {"timeout": min(self.poll_timeout, 2) if short else self.poll_timeout,
                 "allowed_updates": ["message"]}
         if (off := self.state.get("offset")) is not None:
             body["offset"] = int(off)
+        updates = self._post("getUpdates", body)
+        msgs = [u.get("message") for u in updates]
+        kinds = [self._kind(m) for m in msgs]
+        self.comments.plan([m for m, k in zip(msgs, kinds) if k == "comment"],
+                           [m for m, k in zip(msgs, kinds) if k == "link"])
         n = 0
-        for u in self._post("getUpdates", body):
-            n += self._handle(u.get("message"))
-            self._track(u.get("message"))
+        for u, msg in zip(updates, msgs):
+            n += self._handle(msg)
+            self._track(msg)
             self.state.set("offset", str(u["update_id"] + 1))
-        return n
+        dates = [m["date"] for m, k in zip(msgs, kinds) if k]
+        return n + self.comments.finish(self._flush, max(dates, default=None))
+
+    def _kind(self, msg) -> str | None:
+        """'link' or 'comment' for a dated text that may pair with another message, else None."""
+        if not isinstance(msg, dict) or not isinstance(msg.get("date"), int) \
+                or any(k in msg for k in _MEDIA) or msg.get("reply_to_message") \
+                or (msg.get("chat") or {}).get("id") not in self._allowed():
+            return None
+        text = msg.get("text")
+        if not isinstance(text, str) or text.strip().startswith("/start"):
+            return None
+        if self._urls(msg, text):
+            return "link"
+        return "comment" if short_text(text) else None
+
+    def _flush(self, msg: dict) -> None:
+        """A comment no link claimed: saved as a note, as any other text."""
+        self.inbox.submit(adapter=NAME, text=msg["text"],
+                          external_id=f"{msg['chat']['id']}:{msg['message_id']}")
+        self._track(msg)
 
     def _track(self, msg) -> None:
         """Remember a saved message so it gets its reaction when the worker is done with it."""
@@ -299,16 +327,26 @@ class TelegramChannel:
         urls = self._urls(msg, text)
         if not urls and self._note_on_reply(msg, chat, text):
             return 1
-        if len(urls) == 1 and text.strip() == urls[0]:
-            self.inbox.submit(adapter=NAME, text=urls[0], external_id=ext)
-            return 1
-        for i, url in enumerate(urls):
-            self.inbox.submit(adapter=NAME, text=url, user_context=text,
-                              external_id=f"{ext}:{i}")
+        if not urls and self.comments.take(msg):
+            return 0
         if urls:
-            return len(urls)
+            return self._links(msg, text, urls, ext)
         self.inbox.submit(adapter=NAME, text=text, external_id=ext)
         return 1
+
+    def _links(self, msg: dict, text: str, urls: list[str], ext: str) -> int:
+        """One item per URL; the text, and any comment sent with the link, is the reason."""
+        said = self.comments.joined(msg) if self._kind(msg) else []
+        if len(urls) == 1 and text.strip() == urls[0]:
+            self.inbox.submit(adapter=NAME, text=urls[0], user_context="\n\n".join(said) or None,
+                              external_id=ext)
+        else:
+            for i, url in enumerate(urls):
+                self.inbox.submit(adapter=NAME, text=url, user_context="\n\n".join([text, *said]),
+                                  external_id=f"{ext}:{i}")
+        if self._kind(msg):
+            self.comments.settle(msg)
+        return len(urls)
 
     def _note_on_reply(self, msg: dict, chat, text: str) -> bool:
         """A plain-text reply to a message already saved adds your words to that item (what to

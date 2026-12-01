@@ -5,7 +5,8 @@ UNVERIFIED against a real export: written from the documented format (top-level 
 `text_entities`, `forwarded_from`, `photo`/`file` paths relative to the export dir). Test fixture
 is hand-built from that description.
 
-One message = one submission (a URL-only message becomes a URL submission). External id
+One message = one submission (a URL-only message becomes a URL submission), except a short text
+sent in the same second as exactly one link: it becomes that link's reason. External id
 `<chat id>:<message id>` makes re-import a no-op. Service messages are skipped. Missing/escaping
 media paths become a note, not a crash.
 The whole JSON is loaded in memory (ponytail: use a streaming parser for multi-GB exports).
@@ -16,7 +17,10 @@ import json
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+
+from pith.adapters.telegram_comments import pair, short_text
 
 NAME = "telegram_export"
 _URL = re.compile(r"https?://\S+")
@@ -29,6 +33,7 @@ class ImportReport:
     submitted: int = 0
     duplicates: int = 0
     skipped: int = 0
+    joined: int = 0
 
 
 def flatten_text(text) -> str:
@@ -105,6 +110,42 @@ def _content(m: dict, root: Path, since: str | None, limit: int):
     return text, path, ctx
 
 
+def _seconds(m: dict) -> int | None:
+    try:
+        return int(datetime.fromisoformat(str(m.get("date"))).replace(tzinfo=timezone.utc)
+                   .timestamp())
+    except ValueError:
+        return None
+
+
+def _comments(found: list) -> tuple[dict, dict]:
+    """({comment message id: link message id}, {link message id: [comment texts]}) for short
+    texts sent with exactly one link."""
+    comments, links = [], []
+    for m, (text, path, _ctx) in found:
+        at = _seconds(m)
+        if at is None or path is not None or m.get("photo") or m.get("file"):
+            continue
+        if _urls(m) or _URL.search(text):
+            links.append((m["id"], 0, at))
+        elif short_text(text):
+            comments.append((m["id"], 0, at))
+    joins, said = pair(comments, links)[0], {}
+    for m, (text, _path, _ctx) in found:
+        if m["id"] in joins:
+            said.setdefault(joins[m["id"]], []).append(text)
+    return joins, said
+
+
+def _submit(inbox, content, **kw):
+    text, path, ctx = content
+    if path:
+        kw.pop("as_note")
+        return inbox.submit(file=path, filename=path.name,
+                            user_context="\n".join([*ctx, text] if text else ctx), **kw)
+    return inbox.submit(text=text.strip(), user_context="\n".join(ctx), **kw)
+
+
 def import_export(inbox, export_json: Path, *, since: str | None = None,
                   fetch_urls: bool = False) -> ImportReport:
     """Submit every message of a Telegram Desktop export; re-importing is a no-op.
@@ -117,20 +158,23 @@ def import_export(inbox, export_json: Path, *, since: str | None = None,
     root = export_json.parent.resolve()
     chat = data.get("id", data.get("name", "chat"))
     rep = ImportReport()
+    found = []
     for m in data["messages"]:
         content = _content(m, root, since, inbox.cfg.max_fetch_bytes)
         if content is None:
             rep.skipped += 1
-            continue
-        text, path, ctx = content
-        kw = {"adapter": NAME, "external_id": f"{chat}:{m['id']}"}
-        if path:
-            if text:
-                ctx.append(text)
-            r = inbox.submit(file=path, filename=path.name, user_context="\n".join(ctx), **kw)
         else:
-            r = inbox.submit(text=text.strip(), user_context="\n".join(ctx),
-                             as_note=not fetch_urls, **kw)
+            found.append((m, content))
+    joins, said = _comments(found)
+    for m, content in found:
+        if m["id"] in joins:
+            rep.joined += 1
+            continue
+        r = _submit(inbox, content, as_note=not fetch_urls,
+                    adapter=NAME, external_id=f"{chat}:{m['id']}")
+        if m["id"] in said:  # this adapter's user_context is provenance; a note is the reason
+            for iid in r.ids or (r.id,):
+                inbox.add_note(iid, "\n\n".join(said[m["id"]]))
         if r.duplicate_of:
             rep.duplicates += 1
         else:

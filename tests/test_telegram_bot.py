@@ -199,3 +199,91 @@ def test_reply_to_text_with_url_and_context_finds_the_item(svc, fake):
     channel(svc, fake).poll()
     (r,) = rows(svc)
     assert r["user_note"] == "the soundtrack"
+
+
+T = 1_765_000_000
+REEL = "https://www.instagram.com/reel/abc/"
+
+
+def by_text(svc):
+    return {r["payload_text"]: r for r in rows(svc)}
+
+
+@pytest.mark.parametrize("comment_first", [True, False])
+def test_comment_in_the_same_second_is_the_links_reason(svc, fake, comment_first):
+    send = [lambda: fake.message(CHAT, "for the trip", date=T),
+            lambda: fake.message(CHAT, REEL, date=T)]
+    for s in send if comment_first else send[::-1]:
+        s()
+    ch = channel(svc, fake)
+    assert ch.poll() == 1
+    (r,) = rows(svc)
+    assert r["payload_text"] == REEL and r["user_context"] == "for the trip"
+    assert ch.poll() == 0 and len(rows(svc)) == 1  # nothing is left waiting to flush
+
+
+def test_comment_in_the_next_batch_joins_a_saved_link(svc, fake):
+    fake.message(CHAT, REEL, date=T)
+    ch = channel(svc, fake)
+    ch.poll()
+    fake.message(CHAT, "for the trip", date=T + 1)
+    assert ch.poll() == 0
+    (r,) = rows(svc)
+    assert r["user_context"] == "for the trip" and r["status"] == "pending"
+
+
+def test_link_in_the_next_batch_claims_a_waiting_comment(svc, fake):
+    fake.message(CHAT, "for the trip", date=T)
+    ch = channel(svc, fake)
+    assert ch.poll() == 0 and rows(svc) == []
+    assert fake.getupdates_bodies()[-1]["timeout"] == 0
+    fake.message(CHAT, REEL, date=T + 1)
+    assert ch.poll() == 1
+    (r,) = rows(svc)
+    assert r["user_context"] == "for the trip"
+
+
+def test_waiting_comment_survives_a_restart(svc, fake):
+    fake.message(CHAT, "for the trip", date=T)
+    channel(svc, fake).poll()
+    fake.message(CHAT, REEL, date=T)
+    channel(svc, fake).poll()
+    (r,) = rows(svc)
+    assert r["user_context"] == "for the trip"
+
+
+def test_two_links_in_one_second_do_not_merge(svc, fake):
+    fake.message(CHAT, "https://a.example/x", date=T)
+    fake.message(CHAT, "for the trip", date=T)
+    fake.message(CHAT, "https://b.example/y", date=T)
+    assert channel(svc, fake).poll() == 3
+    got = by_text(svc)
+    assert got["for the trip"]["kind_hint"] == "text"
+    assert got["https://a.example/x"]["user_context"] is None
+
+
+@pytest.mark.parametrize("gap, text", [(60, "for the trip"), (0, "x" * 301)])
+def test_far_apart_or_long_texts_stay_notes(svc, fake, gap, text):
+    fake.message(CHAT, REEL, date=T)
+    fake.message(CHAT, text, date=T + gap)
+    ch = channel(svc, fake)
+    ch.poll()
+    ch.poll()  # a lone comment waits one cycle, then is saved as a note
+    got = by_text(svc)
+    assert got[REEL]["user_context"] is None and got[text]["kind_hint"] == "text"
+
+
+def test_links_never_merge_with_links(svc, fake):
+    fake.message(CHAT, REEL, date=T)
+    fake.message(CHAT, "https://b.example/y", date=T)
+    assert channel(svc, fake).poll() == 2
+    assert all(r["user_context"] is None for r in rows(svc))
+
+
+def test_other_chat_does_not_merge(svc, fake):
+    fake.message(CHAT, REEL, date=T)
+    fake.message(8, "for the trip", date=T)
+    ch = channel(svc, fake, allowed_chat_ids=[CHAT, 8])
+    ch.poll()
+    ch.poll()
+    assert by_text(svc)[REEL]["user_context"] is None and len(rows(svc)) == 2

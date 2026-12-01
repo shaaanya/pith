@@ -109,7 +109,9 @@ A bot you create yourself with @BotFather; Pith long-polls it, so nothing is exp
 code; messages from other chats are ignored. Links, notes, documents, photos, voice, audio and video become one
 submission each (`adapter = telegram`, external id `<chat>:<message>`), so a redelivered update is a no-op. The
 bot never replies to content in words (only the pairing handshake). It reacts 👍 to a saved message once processed and 😢 when it failed or needs clarification (`setMessageReaction`; Telegram has no ⚠ reaction to use). A plain-text reply (no link) to a message you
-already sent adds that text as a note on the saved item instead of creating a new one. Files over the Telegram bot download limit (20 MB)
+already sent adds that text as a note on the saved item instead of creating a new one. A short text (no link, up to 300
+characters) sent within a second of exactly one link in the same chat becomes that link's reason instead of a note of
+its own, also when the link arrives in the next poll; if two links share that second, nothing merges. Files over the Telegram bot download limit (20 MB)
 or `max_fetch_bytes` are skipped.
 
 ### Telegram Desktop export
@@ -117,8 +119,9 @@ or `max_fetch_bytes` are skipped.
 `pith import-telegram <result.json> [--since DATE] [--fetch-urls]`. URL-only messages are kept as
 notes (URL verbatim, not fetched) unless `--fetch-urls`, which fetches them as untrusted: public addresses only.
 One message becomes one submission
-(`adapter = telegram_export`, external id `<chat id>:<message id>`), so re-importing is a no-op. Prints
-`submitted N, duplicates N, skipped N`. UNVERIFIED against a real export: it follows the documented
+(`adapter = telegram_export`, external id `<chat id>:<message id>`), so re-importing is a no-op. A short text
+sent within a second of exactly one link is added to that link as your note instead. Prints
+`submitted N, duplicates N, skipped N` (and `joined to a link N` when texts were joined). UNVERIFIED against a real export: it follows the documented
 `result.json` shape and was tested on a hand-built fixture. The whole JSON is read into memory.
 
 ### HTTP ingest

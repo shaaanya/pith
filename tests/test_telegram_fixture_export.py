@@ -72,6 +72,7 @@ def export_fixture(tmp_path):
         msg(12, LINK),
         {**msg(13, "from a deleted account"), "from": None, "from_id": "user999"},
         msg(14, "Привет мир, 你好, emoji \U0001F35E, RTL שלום"),
+        {**msg(15, "for the trip"), "date": "2024-03-13T10:00:01"},  # sent with the link, 12
     ]
     return write_export(root, messages)
 
@@ -87,7 +88,7 @@ def test_documented_shapes_are_imported_or_skipped_as_designed(svc, export):
     rep = import_export(svc.inbox, export)
     got = rows(svc)
     assert set(got) == {2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14}  # 1, 9 service; 10 media-less
-    assert (rep.submitted, rep.skipped, rep.duplicates) == (len(got), 3, 0)
+    assert (rep.submitted, rep.skipped, rep.duplicates, rep.joined) == (len(got), 3, 0, 1)
     assert "forwarded from Bob" in got[4]["user_context"]
     assert "Alice" in got[2]["user_context"] and "from" not in got[13]["user_context"]
     # entity list flattened to text; the text_link href kept; entities' links visible
@@ -97,6 +98,16 @@ def test_documented_shapes_are_imported_or_skipped_as_designed(svc, export):
     assert got[7]["original_filename"] == "notes.txt"
     assert "[missing media" in got[11]["payload_text"] and got[11]["blob_sha256"] is None
     assert got[14]["payload_text"].startswith("Привет мир")
+
+
+def test_comment_sent_with_a_link_is_its_reason(svc, export):
+    """A short text in the same second as exactly one link joins it instead of being a note."""
+    import_export(svc.inbox, export)
+    row = rows(svc)[12]
+    assert 15 not in rows(svc) and row["user_note"] == "for the trip"
+    assert runner.intent_of(row) == "for the trip"
+    assert import_export(svc.inbox, export).joined == 1 and svc.inbox.get(row["id"])["user_note"] \
+        == "for the trip"
 
 
 def test_default_never_fetches_url_only_message_and_flag_opts_in(svc, export):

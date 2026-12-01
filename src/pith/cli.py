@@ -447,7 +447,8 @@ def _import_telegram(a):
                           fetch_urls=a.fetch_urls)
     except (ValueError, OSError) as e:
         sys.exit(f"error: {e}")
-    print(f"submitted {r.submitted}, duplicates {r.duplicates}, skipped {r.skipped}")
+    joined = f", joined to a link {r.joined}" if r.joined else ""
+    print(f"submitted {r.submitted}, duplicates {r.duplicates}, skipped {r.skipped}{joined}")
 
 
 @_in_use
