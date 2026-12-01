@@ -77,7 +77,7 @@ def test_ndjson_without_a_model_is_retrieval_only(client, svc):
     route(svc)
     out = _lines(_open(client))
     assert [x["type"] for x in out] == ["retrieved", "answer"]
-    assert out[1]["mode"] == "retrieval-only" and "no answer backend" in out[1]["message"]
+    assert out[1]["mode"] == "retrieval-only" and "No model is set up" in out[1]["message"]
     assert out[1]["retrieved"][0]["note_id"]
 
 

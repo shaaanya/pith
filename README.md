@@ -28,6 +28,8 @@ uv tool install --editable .
 pith init
 ```
 
+If uv warns that its tool folder is not on your `PATH`, run `uv tool update-shell` and open a new terminal.
+
 ## Usage
 
 ```sh

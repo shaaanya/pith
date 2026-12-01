@@ -204,8 +204,8 @@ def answer(services, a: Answer, *, stop: Callable[[], bool] | None = None) -> An
     except Exception as e:  # pylint: disable=broad-exception-caught  # degrade, don't crash
         gens, a.warnings = [], a.warnings + [f"answer backends unavailable: {e}"]
     if not gens:
-        a.message = ("no answer backend configured (add one under [tasks] answer); "
-                     "showing excerpts only")
+        a.message = ("No model is set up to write answers, so these are the matching passages from "
+                     "your notes. Add one in Settings, or under [tasks] answer in config.toml.")
         return a
     for g in gens:
         if stop and stop():

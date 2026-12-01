@@ -7,7 +7,8 @@ You need Python 3.13 and [uv](https://docs.astral.sh/uv/). Everything Pith store
 
 ```
 git clone https://github.com/shaaanya/pith && cd pith
-uv tool install --editable .      # puts `pith` on your PATH (or use `uv run pith` inside the repo)
+uv tool install --editable .      # installs `pith` (or use `uv run pith` inside the repo)
+uv tool update-shell              # only if uv warns that its bin folder is not on your PATH; then open a new terminal
 pith init                         # creates the folder; in a terminal it offers the channel setup (step 3)
 pith                              # same as `pith run`: worker + dashboard + enabled channels
 ```
@@ -20,12 +21,11 @@ The dashboard keeps a read-only copy of the page and of what you have opened in 
 paused. This needs the dashboard opened at `http://127.0.0.1:<port>` (browsers only allow it on loopback or
 HTTPS) and covers only pages you opened before it went down. Clear site data to remove the copy.
 
-The V5 dashboard opens on **Your Working Desk**. **Organize** groups notes that are in no group yet (Pith
-adds groups, never rearranges yours; **Undo Pith's grouping** reverses it). Use **New group** to choose notes from your real library,
-then open groups independently. Group options let you edit membership or add a context to **Focus**;
-**Arrange** changes their order, and **Undo last change** reverses the last organization change. Groups
-and Focus are saved in the Pith database across browser and app restarts. Removing a group keeps its
-notes. Recently saved and All knowledge remain available before you organize anything.
+The dashboard opens on **Home**: what is up next, what you saved recently, your groups and your intentions.
+**Library** shows everything, by groups, shelves or as a list of notes. In its Groups view, **Organize** puts
+notes that are in no group yet into groups (Pith adds groups and never rearranges yours; **Undo Pith's
+grouping** reverses it), **New group** lets you pick the notes yourself, **Arrange** changes the order and
+**Undo last change** reverses the last change. Removing a group keeps its notes.
 
 To stop the running app from another terminal:
 

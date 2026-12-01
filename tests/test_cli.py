@@ -110,3 +110,17 @@ def test_cli_place_places_notes_by_rules_without_a_model(tmp_path):
     r = run(home, "place")
     assert r.returncode == 0 and "placed" in r.stdout
     assert run(home, "place", iid).returncode == 0
+
+
+def test_cli_submit_existing_path_saves_the_file_and_cites_without_dashes(tmp_path):
+    """`pith submit notes.txt` saves the file's text, not the path; citations skip missing parts."""
+    home = tmp_path / "h"
+    assert run(home, "init").returncode == 0
+    f = tmp_path / "notes.txt"
+    f.write_text(QUOKKA)
+    r = run(home, "submit", str(f))
+    assert r.returncode == 0 and "is a file" in r.stderr
+    assert run(home, "submit", "x" * 400).returncode == 0  # too long for a file name, still text
+    assert run(home, "worker", "--once").returncode == 0
+    s = run(home, "search", "marsupials", "--mode", "fts").stdout
+    assert "Quokkas" in s and str(f) not in s and "\u2014 -" not in s

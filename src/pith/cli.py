@@ -73,9 +73,24 @@ def _setup(a):
         sys.exit(rc)
 
 
+def _existing_file(text):
+    """Return TEXT as a path when it names an existing file (`pith submit notes.pdf`), else None."""
+    if not text or "\n" in text:
+        return None
+    try:
+        p = Path(text).expanduser()
+        return p if p.is_file() else None
+    except (OSError, ValueError):  # a long note is not a valid file name
+        return None
+
+
 @_in_use
 def _submit(a):
     s = _services(a)
+    if not a.file and (found := _existing_file(a.text)):
+        a.file = str(found)
+        print(f"{a.text} is a file, saving its contents (quote other text, or use --file)",
+              file=sys.stderr)
     if a.file:
         p = Path(a.file)
         try:
@@ -212,7 +227,7 @@ def _clarify(a):
 
 
 def _cite_line(n, title, url, locator):
-    return f"[{n}] {title} \u2014 {url or '-'} \u2014 {locator or '-'}"
+    return " \u2014 ".join([f"[{n}] {title}", *(p for p in (url, locator) if p)])
 
 
 def _search(a):

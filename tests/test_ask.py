@@ -75,7 +75,7 @@ def test_ask_without_generator_returns_excerpts_only(loaded):
     route(loaded)
     a = ask(loaded, "oligopoly")
     assert a.mode == "retrieval-only" and a.interpretation is None and a.retrieved
-    assert "no answer backend" in a.message
+    assert "No model is set up" in a.message
 
 
 def test_ask_no_results(loaded):
