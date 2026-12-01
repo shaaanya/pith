@@ -1,15 +1,19 @@
 """Explainable resurfacing: an older note is offered only when a stated reason holds, never at random.
 
 Reasons, strongest first:
+  remind  you asked to see it on a date that has come (any age; stays until done or re-dated)
   intent  you wrote a reason when saving, the note is on an action shelf, and it is not marked done
   topic   it shares a specific topic with at least two notes you saved this week
   shelf   it has waited two weeks or more on an action shelf you (or your reason or a known site) chose
-Only notes at least 14 days old are offered (newer open items are already in front of you). Snoozed and
-hidden notes are skipped. Returns nothing when no reason holds. Port of frontend/src/lib/resurface.ts."""
+Otherwise only notes at least 14 days old are offered (newer open items are already in front of
+you). Snoozed and hidden notes are skipped. Returns nothing when no reason holds."""
 import datetime as dt
 import json
 import re
 from collections import defaultdict
+
+from pith.store import reminders
+from pith.store.knowledge import NOTE_SQL
 
 DAY = 86_400
 MAX = 3
@@ -30,16 +34,15 @@ def _plural(n: int, word: str) -> str:
 
 
 def resurface(conn, now: dt.datetime | None = None, limit: int = MAX) -> list[dict]:
-    """[{id, title, shelf, kind, why, score}], best first, at most `limit`."""
+    """[{id, title, shelf, kind, why, score}], best first, at most `limit` (every due reminder is
+    kept even past `limit`)."""
     now_s = (now or dt.datetime.now(dt.UTC)).timestamp()
     shelves = {r["id"]: r for r in conn.execute("SELECT id, name, todo FROM shelves")}
     rows = conn.execute(
         "SELECT k.id, k.title, k.created_at, k.data_json, k.body, k.shelf_id, k.placement_by,"
         " ns.done_at, ns.snooze_until, ns.hidden FROM knowledge_items k"
         " LEFT JOIN note_state ns ON ns.owner=COALESCE(k.source_id, k.id)"
-        " WHERE k.deleted_at IS NULL AND (k.kind='note' OR (k.kind='summary' AND NOT EXISTS"
-        " (SELECT 1 FROM knowledge_items n WHERE n.source_id=k.source_id AND n.kind='note'"
-        " AND n.deleted_at IS NULL)))").fetchall()
+        " WHERE k.deleted_at IS NULL AND " + NOTE_SQL).fetchall()
     topics = defaultdict(list)
     for r in conn.execute("SELECT i.item_id, t.name FROM item_topics i JOIN topics t"
                           " ON t.id=i.topic_id"):
@@ -56,9 +59,17 @@ def resurface(conn, now: dt.datetime | None = None, limit: int = MAX) -> list[di
                 if count[t] / total <= 0.25:  # on most notes says nothing
                     recent_by[t].append(r["id"])
 
+    asked = _asked(conn, now)
+    order = {k: i for i, k in enumerate(asked)}
     out = []
     for r in rows:
         if r["hidden"] or (r["snooze_until"] and _ts(r["snooze_until"]) > now_s):
+            continue
+        base = {"id": r["id"], "title": r["title"], "created_at": r["created_at"],
+                "shelf": r["shelf_id"] or "other"}
+        if r["id"] in asked:
+            out.append({**base, "kind": "remind", "score": 1000 - order[r["id"]],
+                        "why": asked[r["id"]]})
             continue
         age = now_s - _ts(r["created_at"])
         if age < 14 * DAY:
@@ -69,8 +80,6 @@ def resurface(conn, now: dt.datetime | None = None, limit: int = MAX) -> list[di
         intent = (json.loads(r["data_json"] or "{}").get("intent") or {}).get("text")
         if not intent and (m := re.search(r"\*\*Why saved:\*\*\s*(.+)", r["body"] or "")):
             intent = m[1].strip()
-        base = {"id": r["id"], "title": r["title"], "created_at": r["created_at"],
-                "shelf": r["shelf_id"] or "other"}
         if on_todo and intent and by:
             out.append({**base, "kind": "intent", "score": 100 + min(age / DAY, 90),
                         "why": f"You saved this {_ago(r['created_at'], now_s)} with the reason "
@@ -90,4 +99,17 @@ def resurface(conn, now: dt.datetime | None = None, limit: int = MAX) -> list[di
             out.append({**base, "kind": "shelf", "score": 20 + min(age / DAY, 60) / 10,
                         "why": f"Waiting on your {shelf['name']} shelf since "
                                f"{_ago(r['created_at'], now_s)}, not marked done."})
-    return sorted(out, key=lambda x: (-x["score"], x["id"]))[:limit]
+    out.sort(key=lambda x: (-x["score"], x["id"]))
+    return out[:max(limit, sum(x["kind"] == "remind" for x in out))]
+
+
+def _asked(conn, now) -> dict[str, str]:
+    """note id -> why, for the notes (or their entries) whose reminder date has come, oldest
+    date first."""
+    why = {}
+    for d in reminders.due(conn, now):
+        if d["kind"] == "note":
+            why[d["item_id"]] = "You asked to see this today."
+        else:
+            why.setdefault(d["item_id"], f"You asked to see this today: “{d['text']}”.")
+    return why

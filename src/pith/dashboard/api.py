@@ -346,18 +346,19 @@ def _note_extra(c, it) -> dict:
 def item_update(s, item_id: str, body) -> dict:
     """Edit an item (title/body) and/or move it to a shelf; user edits and moves are preserved on
     reprocess."""
-    keys = {"title", "body", "shelf", "done", "snooze_until", "hidden"}
+    keys = {"title", "body", "shelf", "done", "snooze_until", "hidden", "remind_at"}
     if not isinstance(body, dict) or not body or set(body) - keys:
-        raise ValueError("body must be an object with title, body, shelf, done, snooze_until "
-                         "and/or hidden")
+        raise ValueError("body must be an object with title, body, shelf, done, snooze_until, "
+                         "hidden and/or remind_at")
     flags = {}
     for k in ("done", "hidden"):
         if k in body:
             if not isinstance(body[k], bool):
                 raise ValueError(f"{k} must be true or false")
             flags[k] = body[k]
-    if "snooze_until" in body:
-        flags["snooze_until"] = body["snooze_until"]  # validated by the store: ISO string or null
+    for k in ("snooze_until", "remind_at"):
+        if k in body:
+            flags[k] = body[k]  # validated by the store: ISO string or null
     fields = {}
     if "title" in body:
         fields["title"] = _str(body, "title", cap=MAX_TITLE)
@@ -404,12 +405,12 @@ def entries(s, q: dict) -> dict:
         where.append("e.done_at IS " + ("NOT NULL" if q["done"] == "1" else "NULL"))
     lim = int(q["limit"]) if str(q.get("limit", "")).isdigit() else 200
     rows = s.conn.execute(
-        "SELECT e.id, e.text, e.done_at, e.position, k.id AS nid, k.title, k.shelf_id"
+        "SELECT e.id, e.text, e.done_at, e.remind_at, e.position, k.id AS nid, k.title, k.shelf_id"
         " FROM entries e JOIN knowledge_items k ON k.id=e.item_id WHERE " + " AND ".join(where) +
         " ORDER BY k.created_at DESC, k.id, e.position LIMIT ?", (*args, max(1, min(lim, 1000)))
     ).fetchall()
     return {"entries": [{"id": r["id"], "text": r["text"], "done_at": r["done_at"],
-                         "note": {"id": r["nid"], "title": r["title"],
+                         "remind_at": r["remind_at"], "note": {"id": r["nid"], "title": r["title"],
                                   "shelf": r["shelf_id"] or "other"}} for r in rows]}
 
 
@@ -419,10 +420,16 @@ def resurface(s) -> dict:
 
 
 def entry_update(s, entry_id: str, body) -> dict:
-    """Tick or untick one entry."""
-    if not isinstance(body, dict) or set(body) != {"done"} or not isinstance(body["done"], bool):
-        raise ValueError("expected {done: true|false}")
-    return entry_store.set_done(s.conn, entry_id, body["done"])
+    """Tick or untick one entry and/or set its reminder date (ISO string, or null to clear)."""
+    if (not isinstance(body, dict) or not body or set(body) - {"done", "remind_at"}
+            or ("done" in body and not isinstance(body["done"], bool))):
+        raise ValueError("expected {done: true|false} and/or {remind_at: ISO time|null}")
+    out = None
+    if "remind_at" in body:
+        out = entry_store.set_remind(s.conn, entry_id, body["remind_at"])
+    if "done" in body:
+        out = entry_store.set_done(s.conn, entry_id, body["done"])
+    return out
 
 
 def item_delete(s, item_id: str) -> dict:
@@ -537,8 +544,7 @@ def ask(s, q) -> dict:
 
 
 # ---- library views
-_NOTE = ("(k.kind='note' OR (k.kind='summary' AND NOT EXISTS (SELECT 1 FROM knowledge_items n"
-         " WHERE n.source_id=k.source_id AND n.kind='note' AND n.deleted_at IS NULL)))")
+_NOTE = knowledge.NOTE_SQL
 
 
 def _lead(body: str, n: int = 220) -> str | None:
@@ -585,7 +591,7 @@ def library(s, q: dict, limit: int = 40) -> dict:
         " k.shelf_id, k.placement_by, k.placement_why, k.last_viewed_at,"
         " CASE WHEN json_valid(k.data_json) THEN json_extract(k.data_json, '$.context') END"
         " AS takeaway,"
-        " ns.done_at, ns.snooze_until, ns.hidden,"
+        " ns.done_at, ns.snooze_until, ns.hidden, ns.remind_at,"
         " src.url, src.platform, src.content_type FROM knowledge_items k"
         f"{join} WHERE {base}"
         " ORDER BY " + ("k.last_viewed_at DESC" if viewed else "k.created_at DESC") +
@@ -612,7 +618,7 @@ def library(s, q: dict, limit: int = 40) -> dict:
             "shelf": r["shelf_id"] or "other",
             "placement": _placement(r["placement_by"], r["placement_why"]),
             "state": {"done_at": r["done_at"], "snooze_until": r["snooze_until"],
-                      "hidden": bool(r["hidden"])},
+                      "hidden": bool(r["hidden"]), "remind_at": r["remind_at"]},
             "last_viewed_at": r["last_viewed_at"],
             "host": urlparse(url).netloc.removeprefix("www.") if url else None,
             "platform": r["platform"], "type": r["content_type"], "topics": tops[r["id"]]})

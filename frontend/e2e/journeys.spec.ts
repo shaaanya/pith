@@ -466,3 +466,23 @@ test("21 · A stuck save takes the file itself from Needs you and is read from i
   await page.getByRole("button", { name: /^Done/ }).click();
   await expect(page.getByRole("button", { name: /pasta.reel/ })).toContainText("In library", { timeout: 30_000 });
 });
+
+test("22 · A note you asked to see on a date leads Home with that reason until it is done", async ({ page }) => {
+  const { request } = page.context();
+  const headers = { "X-Token": TOKEN };
+  const lib = await (await request.get("/api/library?limit=100", { headers })).json();
+  const uv = lib.items.find((i: { title: string }) => i.title.startsWith("uv: a fast Python package"));
+  const set = (body: object) => request.patch(`/api/items/${uv.id}`, { headers, data: body });
+  expect((await set({ remind_at: "2026-01-05T09:00:00Z" })).ok()).toBeTruthy();
+  try {
+    await open(page);
+    const up = page.getByRole("region", { name: "Up next" });
+    await expect(up.getByRole("link", { name: /uv: a fast Python package/ })).toBeVisible();
+    await expect(up.getByText("You asked to see this today.")).toBeVisible();
+    await expect(up).not.toContainText(/overdue/i);
+    await up.getByRole("button", { name: "Done" }).click();
+    await expect(up.getByText("You asked to see this today.")).toHaveCount(0);
+  } finally {
+    await set({ remind_at: null, done: false });
+  }
+});

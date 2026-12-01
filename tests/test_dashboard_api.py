@@ -280,7 +280,8 @@ def test_shelves_crud_counts_and_rules(svc):
 def test_note_state_done_snooze_hidden_viewed_and_filters(svc):
     _, iid = _processed_note(svc)
     d = api.item_detail(svc, iid)
-    assert d["state"] == {"done_at": None, "snooze_until": None, "hidden": False}
+    assert d["state"] == {"done_at": None, "snooze_until": None, "hidden": False,
+                                       "remind_at": None, "reminded_at": None}
     assert d["last_viewed_at"] is None
     out = api.item_update(svc, iid, {"done": True, "hidden": True,
                                      "snooze_until": "2031-01-01T00:00:00Z"})

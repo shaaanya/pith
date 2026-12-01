@@ -17,14 +17,16 @@ def _note(conn, units=()):
 def test_state_defaults_and_set_roundtrip(svc):
     sid, iid = _note(svc.conn)
     assert state.owner_of(svc.conn, iid) == sid
-    assert state.get(svc.conn, sid) == {"done_at": None, "snooze_until": None, "hidden": False}
+    assert state.get(svc.conn, sid) == {"done_at": None, "snooze_until": None, "hidden": False,
+                                       "remind_at": None, "reminded_at": None}
     state.set_state(svc.conn, sid, done=True)
     assert state.get(svc.conn, sid)["done_at"]
     state.set_state(svc.conn, sid, snooze_until="2030-01-01T00:00:00Z", hidden=True)
     got = state.get(svc.conn, sid)
     assert got["snooze_until"] == "2030-01-01T00:00:00Z" and got["hidden"] and got["done_at"]
     state.set_state(svc.conn, sid, done=False, snooze_until=None, hidden=False)
-    assert state.get(svc.conn, sid) == {"done_at": None, "snooze_until": None, "hidden": False}
+    assert state.get(svc.conn, sid) == {"done_at": None, "snooze_until": None, "hidden": False,
+                                       "remind_at": None, "reminded_at": None}
 
 
 def test_state_validates_snooze(svc):

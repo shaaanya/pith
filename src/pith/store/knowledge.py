@@ -12,6 +12,9 @@ from pith.store import desk
 from pith.store.db import transaction
 
 _EDITABLE = {"title", "body", "data"}
+# A live note row `k`: a note, or a summary whose source has no note.
+NOTE_SQL = ("(k.kind='note' OR (k.kind='summary' AND NOT EXISTS (SELECT 1 FROM knowledge_items n"
+            " WHERE n.source_id=k.source_id AND n.kind='note' AND n.deleted_at IS NULL)))")
 
 
 # pylint: disable-next=too-many-arguments  # one keyword per sources column

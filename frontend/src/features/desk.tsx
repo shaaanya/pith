@@ -5,7 +5,7 @@ import { Finder } from "@/components/page";
 import { ErrorState, Skeleton } from "@/components/ui";
 import { BookOpen, GitBranch, Play } from "lucide-react";
 import { cleanTitle, dayLabel, plainMd, plural, sourceOf, when } from "@/lib/format";
-import { useAppState, useDesk, useLibrary } from "@/lib/queries";
+import { useAppState, useDesk, useLibrary, useResurface } from "@/lib/queries";
 import { useShelfData } from "@/lib/shelf-data";
 import { mind } from "@/lib/shelves";
 import type { LibraryItem } from "@/lib/schemas";
@@ -34,6 +34,7 @@ export function Desk() {
   const attention = (state.data?.counts.failed ?? 0) + (state.data?.counts.needs_clarification ?? 0);
   const recent = useLibrary({}, working > 0);
   const data = useShelfData();
+  const back = useResurface();
 
   const finder = (
     <>
@@ -50,7 +51,7 @@ export function Desk() {
     </>
   );
   if (desk.isError) return <ErrorState error={desk.error} retry={() => void desk.refetch()} />;
-  if (desk.isPending || !data.ready || recent.isPending)
+  if (desk.isPending || !data.ready || recent.isPending || back.isPending)
     return (
       <div aria-busy="true">
         {finder}
@@ -61,8 +62,10 @@ export function Desk() {
   const groups = [...(desk.data?.groups ?? [])].sort((a, b) => Number(b.focused) - Number(a.focused));
   const last = recent.data?.pages[0]?.items[0];
   const first = groupOpen(data)[0];
-  const next = first?.rows[0];
-  const waiting = (first?.rows.length ?? 0) - 1;
+  // A date you asked for comes before anything Pith picks; it stays until done or re-dated.
+  const asked = back.data?.items.find((i) => i.kind === "remind" && data.byId.has(i.id));
+  const next = asked ? data.byId.get(asked.id) : first?.rows[0];
+  const waiting = asked ? 0 : (first?.rows.length ?? 0) - 1;
 
   if (!last && groups.length === 0 && attention === 0 && working === 0)
     return (
@@ -111,7 +114,9 @@ export function Desk() {
   const homeTrail = { trail: [{ label: "Home", to: "/" }] };
   const intentions = data.shelves.map((s) => ({ s, n: data.open.filter((p) => p.placement.shelf === s.id).length })).filter((x) => x.s.todo && x.n > 0);
   // Why this note: your own reason first, else where it waits and for how long. Never a random pick.
-  const why = next
+  const why = asked
+    ? asked.why
+    : next
     ? next.item.intent
       ? `You saved it for: ${plainMd(next.item.intent)}`
       : `Waiting on your ${place(next.placement.shelf) ?? "to-do"} shelf since ${when(next.item.created_at)}`

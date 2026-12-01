@@ -39,8 +39,8 @@ export type InboxDetail = z.infer<typeof InboxDetail>;
 
 const PlacementBy = z.enum(["you", "model", "reason", "site", "default", "none"]).catch("none");
 export const ItemPlacement = z.object({ by: PlacementBy, why: z.string().default("") });
-export const ItemState = z.object({ done_at: optStr, snooze_until: optStr, hidden: z.boolean().default(false) });
-const NO_STATE = { done_at: null, snooze_until: null, hidden: false };
+export const ItemState = z.object({ done_at: optStr, snooze_until: optStr, hidden: z.boolean().default(false), remind_at: optStr });
+const NO_STATE = { done_at: null, snooze_until: null, hidden: false, remind_at: null };
 
 export const LibraryItem = z.object({
   id: str,
@@ -106,7 +106,7 @@ const NoteUnit = z.object({
 });
 export type NoteUnit = z.infer<typeof NoteUnit>;
 
-export const Entry = z.object({ id: str, text: str, done_at: optStr, position: z.number().optional() });
+export const Entry = z.object({ id: str, text: str, done_at: optStr, remind_at: optStr, position: z.number().optional() });
 export type Entry = z.infer<typeof Entry>;
 
 export const ItemDetail = z.object({
