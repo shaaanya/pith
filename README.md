@@ -5,6 +5,11 @@ voice note, and Pith turns it into one searchable note with the actual facts and
 Later you can search for a detail or ask a question and get an answer, with citations, built only from what
 you saved.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
+  <img alt="The Pith dashboard: an Up next note, recently saved notes, groups and intentions" src="docs/assets/dashboard.png">
+</picture>
+
 - **Save from anywhere:** your own Telegram bot, a drop folder, the dashboard, the CLI or HTTP.
 - **Reads most things:** web pages, PDFs, Office files, images (OCR), video and audio (captions or transcription).
 - **Checks its notes:** a model pulls out the facts, then code drops any fact the source does not support.
