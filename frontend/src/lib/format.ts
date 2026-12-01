@@ -119,7 +119,7 @@ export function explainError(status: string, error: string | null | undefined): 
   }
   if (/cannot fix this/i.test(e)) {
     // The backend says so itself: a missing transcriber/OCR or a size limit is not solved by pasting text.
-    return { title: "Pasting text will not help", detail: e.replace(/\s*\(pasted text cannot fix this\)/i, ""), canPaste: false };
+    return { title: "Pasting text will not help", detail: e.replace(/\s*\((pasted|adding) text cannot fix this\)/i, ""), canPaste: false };
   }
   if (status === "needs_clarification") {
     return { title: "Needs a little help", detail: e || "Pith could not read this by itself.", canPaste: true };
