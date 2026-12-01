@@ -14,3 +14,4 @@ eval/notes/results/
 .mypy_cache/
 .ruff_cache/
 .claude/
+.DS_Store
