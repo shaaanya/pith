@@ -7,11 +7,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Confirm } from "@/components/overlay";
 import { Crumbs, type Crumb } from "@/components/page";
 import { useToast } from "@/components/toast";
+import { RemindMe } from "@/components/remind";
 import { DoneToggle, MoveMenu } from "@/components/shelf-bits";
 import { Button, Checkbox, Chip, EmptyState, ErrorState, Input, Label, Skeleton, Textarea } from "@/components/ui";
 import { ApiError, blobUrl } from "@/lib/api";
 import { cleanTitle, fullDate, hostOf, sourceOf, takeawayOf, when } from "@/lib/format";
 import { useHotkeys } from "@/lib/hotkeys";
+import { remindLine } from "@/lib/remind";
 import { asMarkdown, Markdown } from "@/lib/markdown";
 import { useShelfData } from "@/lib/shelf-data";
 import { mind, shelfById, type Placed } from "@/lib/shelves";
@@ -132,6 +134,7 @@ function ReaderContent({ id, trail, onBack }: { id: string; trail: Crumb[]; onBa
             <button type="button" onClick={() => setEditing(true)}>
               Edit
             </button>
+            <RemindMe at={item.state.remind_at} onSet={(at) => mind.remind(item.id, at)} />
             <button
               type="button"
               disabled={re.isPending}
@@ -379,6 +382,14 @@ function Units({ units, platform, url, entries }: { units: NoteUnit[]; platform?
                       <span className="ml-1 inline-flex items-center gap-1.5 align-middle">
                         {loc(u)}
                         {weak(u)}
+                        {entry && !done && (
+                          <RemindMe
+                            at={entry.remind_at}
+                            what={u.text ?? "this"}
+                            onSet={(at) => mind.remindEntry(entry.id, at)}
+                            className={cn("font-sans text-[12px] hover:text-acc", entry.remind_at ? "text-soft" : "text-mut")}
+                          />
+                        )}
                       </span>
                     </span>
                   </li>
@@ -461,6 +472,12 @@ function Facts({ detail, intent }: { detail: ItemDetail; intent: { state?: strin
               <span className="block text-[13px] text-mut">Pith guessed this. You did not write a reason.</span>
             )}
           </dd>
+        </div>
+      )}
+      {detail.state.remind_at && (
+        <div>
+          <dt>Reminder</dt>
+          <dd data-testid="reminder">{remindLine(detail.state.remind_at)}</dd>
         </div>
       )}
       <div>

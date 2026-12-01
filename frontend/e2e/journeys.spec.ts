@@ -486,3 +486,41 @@ test("22 · A note you asked to see on a date leads Home with that reason until 
     await set({ remind_at: null, done: false });
   }
 });
+
+test("23 · Remind me… on a note and on a to-do entry, and a past date brings the note back on Home", async ({ page }) => {
+  const { request } = page.context();
+  const headers = { "X-Token": TOKEN };
+  const lib = await (await request.get("/api/library?limit=100", { headers })).json();
+  const find = (t: string) => lib.items.find((i: { title: string }) => i.title.startsWith(t)).id as string;
+  const uv = find("uv: a fast Python package");
+  const rg = find("ripgrep: recursive");
+  try {
+    await open(page, `/note/${uv}`);
+    const actions = page.getByRole("toolbar", { name: "Note actions" });
+    await actions.getByRole("button", { name: "Remind me…" }).click();
+    await page.getByRole("button", { name: /^Tomorrow/ }).click();
+    await expect(page.getByText(/^I'll bring this back on \w{3} \d{1,2} \w{3}\.$/).first()).toBeVisible();
+    await expect(page.getByTestId("reminder")).toHaveText(/^I'll bring this back on \w{3} \d{1,2} \w{3}\.$/);
+    await expect(page.locator("article")).not.toContainText(/overdue/i);
+    await actions.getByRole("button", { name: /^Back on / }).click();
+    await page.getByRole("button", { name: "Clear" }).click();
+    await expect(page.getByTestId("reminder")).toHaveCount(0);
+    await expect(actions.getByRole("button", { name: "Remind me…" })).toBeVisible();
+
+    await open(page, `/note/${rg}`);
+    await page.getByRole("button", { name: "Remind me…: Config file via the RIPGREP_CONFIG_PATH environment variable" }).click();
+    await page.getByRole("button", { name: /^Next week/ }).click();
+    await expect(page.getByRole("button", { name: /^Back on .*: Config file via/ })).toBeVisible();
+    expect((await (await request.get("/api/entries", { headers })).json()).entries.find((e: { note: { id: string } }) => e.note.id === rg).remind_at).toBeTruthy();
+
+    expect((await request.patch(`/api/items/${uv}`, { headers, data: { remind_at: "2026-01-05T00:00:00+01:00" } })).ok()).toBeTruthy();
+    await open(page);
+    const up = page.getByRole("region", { name: "Up next" });
+    await expect(up.getByRole("link", { name: /uv: a fast Python package/ })).toBeVisible();
+    await expect(up.getByText("You asked to see this today.")).toBeVisible();
+  } finally {
+    await request.patch(`/api/items/${uv}`, { headers, data: { remind_at: null } });
+    const entries = (await (await request.get("/api/entries", { headers })).json()).entries as { id: string; note: { id: string } }[];
+    for (const e of entries.filter((x) => x.note.id === rg)) await request.patch(`/api/entries/${e.id}`, { headers, data: { remind_at: null } });
+  }
+});

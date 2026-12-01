@@ -178,7 +178,13 @@ export const mind = {
     patchState(id, { hidden: true });
     void send("PATCH", `/api/items/${id}`, { hidden: true });
   },
+  /** Bring a note back on a date (ISO time), or null to clear. */
+  remind: (id: string, at: string | null) => {
+    patchState(id, { remind_at: at });
+    return send("PATCH", `/api/items/${id}`, { remind_at: at });
+  },
   entry: (entryId: string, done: boolean) => void send("PATCH", `/api/entries/${entryId}`, { done }),
+  remindEntry: (entryId: string, at: string | null) => send("PATCH", `/api/entries/${entryId}`, { remind_at: at }),
   opened: (id: string) =>
     void request(z.unknown(), "POST", `/api/items/${id}/viewed`, {}).then(() =>
       queryClient.invalidateQueries({ queryKey: ["library", "viewed"] }),
