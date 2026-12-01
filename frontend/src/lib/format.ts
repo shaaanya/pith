@@ -137,3 +137,15 @@ export function explainError(status: string, error: string | null | undefined): 
   if (/too large|limit/i.test(e)) return { title: "Over the size limit", detail: e, canPaste: false };
   return { title: "Could not be read", detail: e || "No reason was recorded.", canPaste: true };
 }
+
+/** The public caption the backend found behind a login wall ("… Caption found: <text>"), to start a paste from. */
+export function captionOf(error: string | null | undefined): string {
+  return /\bCaption found: ([\s\S]+)$/.exec(error ?? "")?.[1]?.trim() ?? "";
+}
+
+/** True when the error is a login wall, where a browser session (cookies) is the lasting fix. */
+export function needsLogin(error: string | null | undefined): boolean {
+  return /\blog ?in\b|sign in|cookies/i.test(error ?? "");
+}
+
+export const COOKIE_HELP = "https://github.com/shaaanya/pith/blob/main/docs/configuration.md#instagram-threads-and-tiktok-login-walled-links";

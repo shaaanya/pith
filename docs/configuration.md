@@ -108,15 +108,15 @@ The dashboard port is not a config key: `pith run --port N` / `pith dashboard --
 | `yt_dlp` | `yt-dlp` | Executable for video metadata and captions. Also `PITH_YT_DLP` |
 | `ffmpeg` | `ffmpeg` | Executable for audio conversion and frames. Also `PITH_FFMPEG` |
 | `cookies_from_browser` | unset (off) | Opt-in. A `yt-dlp` `BROWSER[:PROFILE]` value such as `firefox:pith`; `yt-dlp` then reads that browser profile's cookies for the hosts in `cookie_domains`. See below |
-| `cookie_domains` | `["instagram.com", "tiktok.com"]` | The only hosts (and their subdomains) the cookies are used for |
+| `cookie_domains` | `["instagram.com", "threads.net", "threads.com", "tiktok.com"]` | The only hosts (and their subdomains) the cookies are used for |
 | `cookie_gap_seconds` | `20` | Minimum seconds between logged-in fetches to one host, so the account is not hit in bursts |
 
-### Instagram and TikTok (login-walled links)
+### Instagram, Threads and TikTok (login-walled links)
 
-Without a login, Instagram and TikTok refuse `yt-dlp`, so a shared reel stops at `needs_clarification` ("login or
+Without a login, Instagram, Threads and TikTok refuse `yt-dlp`, so a shared reel stops at `needs_clarification` ("login or
 rate limit ... paste the transcript or text"). The only way a bare link works is to fetch it as a logged-in user:
 
-1. **Use a throwaway account, never your main one.** Automated fetching is against Instagram's terms and can get
+1. **Use a throwaway account, never your main one.** Automated fetching is against Instagram's (and Threads') terms and can get
    an account flagged or locked. Pith never touches the account's password; it only reads cookies.
 2. Create a dedicated browser profile (Firefox: `firefox -P` -> create profile `pith`), open it, and log in to the
    throwaway account there. Firefox is the default suggestion because Chrome-family browsers trigger a macOS

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { Markdown, parseBlocks } from "./markdown";
-import { snippetParts, explainError, cleanTitle, takeawayOf } from "./format";
+import { snippetParts, explainError, cleanTitle, takeawayOf, captionOf, needsLogin } from "./format";
 import { safeHref } from "./utils";
 
 describe("markdown", () => {
@@ -34,6 +34,13 @@ describe("format helpers", () => {
   it("turns raw errors into plain language", () => {
     expect(explainError("failed", "URLError: <urlopen error [Errno 61] Connection refused>").title).toBe("Could not reach it");
     expect(explainError("needs_clarification", "no captions").canPaste).toBe(true);
+  });
+  it("finds the caption behind a login wall and knows a login wall from other errors", () => {
+    const e = "login or rate limit from www.threads.net; paste the transcript or text. Caption found: Sauce: tomatoes, butter.";
+    expect(captionOf(e)).toBe("Sauce: tomatoes, butter.");
+    expect(captionOf("no captions")).toBe("");
+    expect(needsLogin(e)).toBe(true);
+    expect(needsLogin("empty content")).toBe(false);
   });
   it("keeps only the file name of path-like titles and only http(s) hrefs", () => {
     expect(cleanTitle("/tmp/a/b/clip.mp4")).toBe("clip.mp4");

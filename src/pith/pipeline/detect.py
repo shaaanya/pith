@@ -7,7 +7,8 @@ from urllib.parse import urlparse
 from pith.domain.display import submitted_url
 from pith.pipeline.shapes import url_type
 
-_VIDEO_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "vimeo.com")
+_VIDEO_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "threads.net", "threads.com",
+                "tiktok.com", "vimeo.com")
 _EXT = {
     "pdf": "pdf",
     "mp3": "audio",

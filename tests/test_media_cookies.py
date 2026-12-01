@@ -1,8 +1,10 @@
-"""Opt-in browser-cookie fetching for login-walled hosts (Instagram, TikTok), with throttling."""
+"""Opt-in browser-cookie fetching for login-walled hosts (Instagram, Threads, TikTok)."""
 import pytest
 from test_media import env, url_ctx  # noqa: F401  # the fake-yt-dlp fixture and context helper
 
-from pith.config import ConfigError, load_config
+from pith.config import COOKIE_DOMAINS, ConfigError, load_config
+from pith.domain.urls import canonicalize_url, detect_platform
+from pith.pipeline.detect import detect
 from pith.pipeline.extractors import media
 from pith.pipeline.extractors.base import NeedsClarificationError
 
@@ -45,6 +47,26 @@ def test_host_match_is_exact_not_a_suffix_trick(env):
     assert cookie_flags(env.calls()) == []
     media.extract(url_ctx(env, "https://m.instagram.com/reel/x"))  # a real subdomain
     assert cookie_flags(env.calls())
+
+
+@pytest.mark.parametrize("url", ["https://www.threads.net/@cook/post/C9x",
+                                 "https://www.threads.com/@cook/post/C9x?igshid=abc"])
+def test_threads_is_a_video_host_like_instagram(env, url):
+    row = {"kind_hint": "url", "canonical_url": url, "payload_text": url,
+           "original_filename": None, "mime": None, "blob_sha256": None}
+    assert detect(row, None) == "video"
+    assert detect_platform(url) == "threads"
+    assert "?" not in canonicalize_url(url)
+    env.cfg.cookies_from_browser = "firefox:pith"
+    media.extract(url_ctx(env, url))
+    assert cookie_flags(env.calls())
+
+
+def test_threads_lookalike_hosts_get_no_cookies(env):
+    env.cfg.cookies_from_browser = "firefox"
+    media.extract(url_ctx(env, "https://notthreads.net/@a/post/x"))
+    media.extract(url_ctx(env, "https://threads.net.evil.example/@a/post/x"))
+    assert cookie_flags(env.calls()) == []
 
 
 def test_cookie_domains_is_configurable(env):
@@ -91,7 +113,8 @@ def test_config_keys_and_validation(tmp_path):
         return load_config(f, {"PITH_HOME": str(tmp_path / "home")})
     cfg = load("")
     assert cfg.cookies_from_browser is None and cfg.cookie_gap_seconds == 20
-    assert cfg.cookie_domains == ["instagram.com", "tiktok.com"]
+    assert cfg.cookie_domains == list(COOKIE_DOMAINS)
+    assert "threads.net" in COOKIE_DOMAINS and "threads.com" in COOKIE_DOMAINS
     cfg = load('[media]\ncookies_from_browser = "firefox:pith"\ncookie_domains = ["instagram.com"]\n'
                "cookie_gap_seconds = 45\n")
     assert (cfg.cookies_from_browser, cfg.cookie_domains, cfg.cookie_gap_seconds) == (

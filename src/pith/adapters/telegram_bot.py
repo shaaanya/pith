@@ -29,6 +29,7 @@ from pathlib import Path
 
 from pith.adapters.base import ChannelState
 from pith.adapters.telegram_comments import Waiting, short_text
+from pith.domain.models import Status
 
 NAME = "telegram"
 DEFAULT_API = "https://api.telegram.org"
@@ -350,13 +351,17 @@ class TelegramChannel:
 
     def _note_on_reply(self, msg: dict, chat, text: str) -> bool:
         """A plain-text reply to a message already saved adds your words to that item (what to
-        keep, why) instead of becoming a new item. False when it replies to nothing we saved."""
+        keep, why) instead of becoming a new item. A reply to a save that needs clarification is
+        the pasted fix instead. False when it replies to nothing we saved."""
         mid = (msg.get("reply_to_message") or {}).get("message_id")
         if mid is None:
             return False
         for ext in (f"{chat}:{mid}", f"{chat}:{mid}:0"):
             if iid := self.inbox.find_by_external(NAME, ext):
-                self.inbox.note_and_requeue(iid, text)
+                if self.inbox.get(iid)["status"] == Status.NEEDS_CLARIFICATION:
+                    self.inbox.clarify(iid, text)
+                else:
+                    self.inbox.note_and_requeue(iid, text)
                 return True
         return False
 

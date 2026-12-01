@@ -132,6 +132,17 @@ conn.execute(
      "https://www.instagram.com/reel/C9failed/", "failed", "HTTP 403: login required", 2, ts(0.2)),
 )
 
+# A login-walled Threads post that waits for a paste; the backend kept its public caption.
+conn.execute(
+    "INSERT INTO inbox_items(id,adapter,platform,submitted_at,content_type,payload_text,canonical_url,status,error,attempts,updated_at)"
+    " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    (new_id(), "telegram", "threads", ts(0.1), "url", "https://www.threads.net/@cook/post/C9walled",
+     "https://threads.net/@cook/post/C9walled", "needs_clarification",
+     "login or rate limit from www.threads.net; paste the transcript or text. "
+     "Caption found: Tomato butter sauce: one can of tomatoes, five tablespoons of butter, half an onion, 45 minutes.",
+     1, ts(0.1)),
+)
+
 for i in range(volume):
     note(
         f"Bulk note {i}: {['kubernetes', 'rust', 'sleep', 'tax', 'cycling', 'jazz', 'espresso'][i % 7]} detail {i}",

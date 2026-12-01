@@ -16,7 +16,7 @@ exactly one of `text` or `file`.
 - `file` (path or bytes) is written to the blob store (content-addressed) and becomes a file submission.
 - `user_context` is free text from you ("why I saved this"). It is passed to distillation as a hint and
   kept on the record.
-- `platform` is derived from the URL host (youtube, instagram, tiktok, reddit, twitter, github, else
+- `platform` is derived from the URL host (youtube, instagram, threads, tiktok, reddit, twitter, github, else
   `unknown`) unless an adapter supplies it.
 - `external_id` is an adapter-scoped stable id (for example a Telegram message id). A repeat of the same
   `(adapter, external_id)` is a no-op duplicate.

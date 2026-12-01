@@ -2,11 +2,11 @@ import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCapture } from "@/app/capture";
-import { AttentionCard, RemoveSave, useRecover } from "@/components/attention";
+import { AttentionCard, LoginHelp, RemoveSave, useRecover } from "@/components/attention";
 import { Crumbs } from "@/components/page";
 import { useToast } from "@/components/toast";
 import { Checkbox, EmptyState, ErrorState, Skeleton } from "@/components/ui";
-import { cleanTitle, explainError, fullDate, plural, when } from "@/lib/format";
+import { captionOf, cleanTitle, explainError, fullDate, plural, when } from "@/lib/format";
 import { isNew } from "@/lib/local";
 import { useAppState, useInbox, useInboxDetail, useRetry } from "@/lib/queries";
 import type { InboxRow, InboxStatus } from "@/lib/schemas";
@@ -210,7 +210,7 @@ function Focus({ rows }: { rows: InboxRow[] }) {
 function FocusCard({ row, left, total, next }: { row: InboxRow; left: number; total: number; next: () => void }) {
   const why = explainError(row.status, row.error);
   const rec = useRecover();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => captionOf(row.error));
   const href = safeHref(row.url);
   return (
     <>
@@ -221,6 +221,7 @@ function FocusCard({ row, left, total, next }: { row: InboxRow; left: number; to
           {why.title}.{why.detail && why.detail !== why.title ? ` ${why.detail}` : ""}
           {why.canPaste && " If you have the caption or transcript, paste it and Pith will file it."}
         </p>
+        <LoginHelp error={row.error} className="why" />
         {href ? (
           <a className="url" href={href} target="_blank" rel="noopener noreferrer">
             {row.url}

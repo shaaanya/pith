@@ -105,10 +105,10 @@ classify = ["local", "heuristic"]
 # [media]
 # yt_dlp = "yt-dlp"
 # ffmpeg = "ffmpeg"
-# Instagram/TikTok links need a login: use a THROWAWAY account in a dedicated browser profile
+# Instagram/Threads/TikTok links need a login: use a THROWAWAY account in a dedicated browser profile
 # (docs/configuration.md). Off by default.
 # cookies_from_browser = "firefox:pith"
-# cookie_domains = ["instagram.com", "tiktok.com"]
+# cookie_domains = ["instagram.com", "threads.net", "threads.com", "tiktok.com"]
 # cookie_gap_seconds = 20
 
 # [digest]

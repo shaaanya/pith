@@ -3,11 +3,13 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 _TRACKING = ("utm_",)
 _TRACKING_EXACT = {"fbclid", "igshid", "si", "gclid"}
-_PATH_ONLY = {"instagram.com", "tiktok.com", "x.com", "twitter.com", "reddit.com"}
+_PATH_ONLY = {"instagram.com", "threads.net", "threads.com", "tiktok.com", "x.com", "twitter.com",
+              "reddit.com"}
 _YT = {"youtube.com", "youtu.be", "youtube-nocookie.com"}
 _PLATFORMS = {
     "youtube.com": "youtube", "youtu.be": "youtube",
     "instagram.com": "instagram",
+    "threads.net": "threads", "threads.com": "threads",
     "tiktok.com": "tiktok",
     "reddit.com": "reddit", "redd.it": "reddit",
     "twitter.com": "twitter", "x.com": "twitter", "t.co": "twitter",

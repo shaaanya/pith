@@ -39,6 +39,7 @@ def _int(data: dict, section: str, key: str, default: int, minimum: int = 0) -> 
     return v
 
 
+COOKIE_DOMAINS = ("instagram.com", "threads.net", "threads.com", "tiktok.com")
 _BROWSER = re.compile(
     r"(?i)(brave|chrome|chromium|edge|firefox|opera|safari|vivaldi|whale)([+:][^\n\r]*)?")
 
@@ -146,7 +147,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     yt_dlp_binary: str = "yt-dlp"
     ffmpeg_binary: str = "ffmpeg"
     cookies_from_browser: str | None = None  # opt-in: yt-dlp --cookies-from-browser value
-    cookie_domains: list[str] = field(default_factory=lambda: ["instagram.com", "tiktok.com"])
+    cookie_domains: list[str] = field(default_factory=lambda: list(COOKIE_DOMAINS))
     cookie_gap_seconds: int = 20  # minimum gap between logged-in fetches to one host
     http_bind: str = "127.0.0.1"
     http_port: int = 8787
@@ -257,7 +258,7 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
         ffmpeg_binary=env.get("PITH_FFMPEG") or _str(data, "media", "ffmpeg", "ffmpeg"),
         cookies_from_browser=_browser(data),
         cookie_domains=[d.lower().lstrip(".") for d in _strs(
-            _table(data, "media").get("cookie_domains", ["instagram.com", "tiktok.com"]),
+            _table(data, "media").get("cookie_domains", list(COOKIE_DOMAINS)),
             "media.cookie_domains")],
         cookie_gap_seconds=_int(data, "media", "cookie_gap_seconds", 20),
         connectors=_connectors(data),

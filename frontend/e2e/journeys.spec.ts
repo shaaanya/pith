@@ -409,3 +409,13 @@ test("19 · A note row and the reader show the note's one-line takeaway under it
   await expect(page.getByRole("heading", { level: 1 })).toContainText("uv: a fast Python package");
   await expect(page.getByTestId("takeaway")).toHaveText(takeaway);
 });
+
+test("20 · A login-walled post starts the paste from its caption and points at the cookie setup", async ({ page }) => {
+  await open(page, "/inbox?show=attention");
+  await showItem(page, /^Threads/);
+  await expect(page.getByLabel("Paste the caption or transcript")).toHaveValue(/^Tomato butter sauce: one can of tomatoes/);
+  const help = page.getByRole("link", { name: "Set up a browser session for them" });
+  await expect(help).toHaveAttribute("href", /docs\/configuration\.md#instagram-threads-and-tiktok-login-walled-links$/);
+  await page.getByRole("button", { name: "Save it" }).click();
+  await expect(page.getByText("Queued with your text.")).toBeVisible();
+});

@@ -25,7 +25,7 @@ Channels only receive: they never reply to what you send.
 | Images, screenshots | OCR (tesseract; wrapped lines joined, stray marks dropped), or a vision model if you configure one |
 | YouTube and other video | Existing captions first; transcription (whisper.cpp) only if there are none. Use a multilingual model with `language = "auto"` for non-English audio |
 | Audio and voice notes | Transcription (whisper.cpp) |
-| Instagram, TikTok | Often works without a login. A login wall or rate limit is retried, then the public caption is saved as a note marked partial. Optional: reuse a throwaway account's browser cookies ([configuration.md](configuration.md#instagram-and-tiktok-login-walled-links)) |
+| Instagram, Threads, TikTok | Often works without a login. A login wall or rate limit is retried, then the public caption is saved as a note marked partial. Optional: reuse a throwaway account's browser cookies ([configuration.md](configuration.md#instagram-threads-and-tiktok-login-walled-links)) |
 | Plain text, code, notes | Stored as written |
 
 When Pith cannot read something it says so in plain words and asks you for help (paste the transcript,

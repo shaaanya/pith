@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { explainError, when } from "@/lib/format";
+import { captionOf, COOKIE_HELP, explainError, needsLogin, when } from "@/lib/format";
 import { useClarify, useRemoveInbox, useRetry } from "@/lib/queries";
 import type { InboxRow } from "@/lib/schemas";
 import { safeHref } from "@/lib/utils";
@@ -52,6 +52,20 @@ export function RemoveSave({ id, className, children }: { id: string; className?
   );
 }
 
+/** One line pointing at the cookie setup, shown only when a login wall stopped the fetch. */
+export function LoginHelp({ error, className }: { error: string | null | undefined; className?: string }) {
+  if (!needsLogin(error)) return null;
+  return (
+    <p className={className}>
+      Links like this need a login.{" "}
+      <a href={COOKIE_HELP} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+        Set up a browser session for them
+      </a>{" "}
+      and Pith can read them next time.
+    </p>
+  );
+}
+
 export function AttentionCard({
   row,
   compact,
@@ -62,7 +76,7 @@ export function AttentionCard({
   const why = explainError(row.status, row.error);
   const [pasting, setPasting] = useState(false);
   const rec = useRecover();
-  const form = useForm<z.infer<typeof Pasted>>({ resolver: zodResolver(Pasted), defaultValues: { text: "" } });
+  const form = useForm<z.infer<typeof Pasted>>({ resolver: zodResolver(Pasted), defaultValues: { text: captionOf(row.error) } });
   const href = safeHref(row.url);
   return (
     <div className="rounded-lg border border-line bg-raise p-3.5">
@@ -75,6 +89,7 @@ export function AttentionCard({
       <p className="mt-0.5 text-[13.5px] text-soft">
         <span className="font-medium">{why.title}.</span> <span className="text-mut">{compact ? "" : why.detail}</span>
       </p>
+      {!compact && <LoginHelp error={row.error} className="mt-1 text-[13px] text-mut" />}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" onClick={() => rec.retry(row.id)} disabled={rec.busy}>
           <RotateCcw className="size-3.5" aria-hidden /> Try again

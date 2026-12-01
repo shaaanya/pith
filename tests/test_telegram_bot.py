@@ -177,6 +177,22 @@ def test_reply_to_a_saved_message_adds_a_note_not_a_new_item(svc, fake):
     assert r["user_note"] == "just the music" and r["status"] == "pending"
 
 
+def test_reply_to_a_save_that_needs_clarification_is_the_pasted_fix(svc, fake):
+    mid = fake.message(CHAT, "https://www.threads.net/@cook/post/abc")
+    channel(svc, fake).poll()
+    (r,) = rows(svc)
+    svc.inbox.set_status(r["id"], "needs_clarification", "login or rate limit from www.threads.net")
+    fake.message(CHAT, "Tomato sauce: tomatoes, butter, onion.",
+                 reply_to_message={"message_id": mid})
+    assert channel(svc, fake).poll() == 1
+    (r,) = rows(svc)
+    assert r["status"] == "pending" and r["user_note"] is None
+    events = svc.conn.execute(
+        "SELECT detail FROM processing_events WHERE inbox_id=? AND stage='clarified'", (r["id"],)
+    ).fetchall()
+    assert [e["detail"] for e in events] == ["Tomato sauce: tomatoes, butter, onion."]
+
+
 def test_reply_to_an_unknown_message_is_saved_as_a_normal_note(svc, fake):
     fake.message(CHAT, "remember this", reply_to_message={"message_id": 999})
     assert channel(svc, fake).poll() == 1
