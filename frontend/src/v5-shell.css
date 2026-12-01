@@ -1,4 +1,4 @@
-/* Shell from mock B (docs/references/mocks/pith-flows.html): a paper panel on a quiet surround, a short text rail
+/* Shell from mock B: a paper panel on a quiet surround, a short text rail
    with a dot for where you are, and a bottom tab bar on phones. Colour tokens live in index.css. */
 .v5-shell {
   --pad: clamp(8px, 1.2vw, 24px);

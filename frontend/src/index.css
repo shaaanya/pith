@@ -5,7 +5,7 @@
    sans for chrome. Light and dark are both first-class (system by default, forced with data-theme).
    System font stacks only: the CSP forbids web fonts. */
 :root {
-  /* Mock B (docs/references/mocks/pith-flows.html): warm paper panel on a quieter surround. */
+  /* Mock B: warm paper panel on a quieter surround. */
   --surround: #e6e2db;
   --paper: #fbf9f6;
   --side: #f2eee8;
