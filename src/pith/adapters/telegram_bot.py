@@ -38,6 +38,8 @@ log = logging.getLogger(__name__)
 _URL = re.compile(r"https?://\S+")
 _TRAIL = ".,;:!?)]}>\"'"
 _MEDIA = ("document", "photo", "voice", "audio", "video", "video_note")
+_ATTACHABLE = ("document", "photo", "video")
+_STUCK = (Status.NEEDS_CLARIFICATION, Status.FAILED)
 _DEFAULT_NAME = {"document": "document", "photo": "photo.jpg", "voice": "voice.ogg",
                  "audio": "audio.mp3", "video": "video.mp4", "video_note": "video.mp4"}
 _DEFAULT_MIME = {"photo": "image/jpeg", "voice": "audio/ogg", "video_note": "video/mp4"}
@@ -353,17 +355,21 @@ class TelegramChannel:
         """A plain-text reply to a message already saved adds your words to that item (what to
         keep, why) instead of becoming a new item. A reply to a save that needs clarification is
         the pasted fix instead. False when it replies to nothing we saved."""
+        if not (iid := self._replied(msg, chat)):
+            return False
+        if self.inbox.get(iid)["status"] == Status.NEEDS_CLARIFICATION:
+            self.inbox.clarify(iid, text)
+        else:
+            self.inbox.note_and_requeue(iid, text)
+        return True
+
+    def _replied(self, msg: dict, chat) -> str | None:
+        """The item saved from the message this one replies to, or None."""
         mid = (msg.get("reply_to_message") or {}).get("message_id")
         if mid is None:
-            return False
-        for ext in (f"{chat}:{mid}", f"{chat}:{mid}:0"):
-            if iid := self.inbox.find_by_external(NAME, ext):
-                if self.inbox.get(iid)["status"] == Status.NEEDS_CLARIFICATION:
-                    self.inbox.clarify(iid, text)
-                else:
-                    self.inbox.note_and_requeue(iid, text)
-                return True
-        return False
+            return None
+        return next((iid for ext in (f"{chat}:{mid}", f"{chat}:{mid}:0")
+                     if (iid := self.inbox.find_by_external(NAME, ext))), None)
 
     @staticmethod
     def _urls(msg: dict, text: str) -> list[str]:
@@ -394,8 +400,13 @@ class TelegramChannel:
         if data is None:
             log.warning("telegram: skipping %s: file larger than max_fetch_bytes", ext)
             return 0
+        name = obj.get("file_name") or _DEFAULT_NAME[kind]
+        stuck = self._replied(msg, (msg.get("chat") or {}).get("id"))
+        if stuck and kind in _ATTACHABLE and self.inbox.get(stuck)["status"] in _STUCK:
+            self.inbox.attach(stuck, data, name)
+            return 1
         self.inbox.submit(
-            adapter=NAME, file=data, filename=obj.get("file_name") or _DEFAULT_NAME[kind],
+            adapter=NAME, file=data, filename=name,
             mime=obj.get("mime_type") or _DEFAULT_MIME.get(kind),
             user_context=msg.get("caption") or None, external_id=ext)
         return 1

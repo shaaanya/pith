@@ -360,6 +360,21 @@ class Inbox:
             (inbox_id, utcnow(), stage, level, detail, model),
         )
 
+    def attach(self, item_id: str, blob: bytes, filename: str | None) -> str:
+        """Give a stuck save (failed or needing you) the file itself, e.g. the video or a
+        screenshot, and requeue it: the runner reads the latest attached file instead of the URL,
+        which stays as provenance. Returns the blob's sha256."""
+        if not blob:
+            raise ValueError("the file is empty")
+        with self._tx():
+            if self.get(item_id)["status"] not in _DEAD:
+                raise ValueError("only saves that failed or need you can take a file")
+            sha = self.blobs.put_bytes(blob)
+            self.add_event(item_id, "attached", "info",
+                           json.dumps({"sha256": sha, "filename": filename}))
+            self._requeue(item_id, utcnow())
+        return sha
+
     def clarify(self, item_id: str, text: str) -> None:
         """Add the user's clarification and requeue the item."""
         with self._tx():

@@ -331,6 +331,8 @@ _ROUTES = (
                             "DELETE": lambda h, s, x, q: api.inbox_remove(s, x[1])}, True),
     (rf"/api/inbox/{_ID}/retry", {"POST": _retry}, True),
     (rf"/api/inbox/{_ID}/clarify", {"POST": _clarify}, True),
+    (rf"/api/inbox/{_ID}/attach", {"POST": lambda h, s, x, q: api.attach(s, x[1], h.submission())},
+     True),
     ("/api/search", {"GET": lambda h, s, x, q: api.search(
         s, q.get("q", ""), {k: q.get(k) for k in ("kind", "topic", "provenance")})}, False),
     ("/api/library", {"GET": lambda h, s, x, q: api.library(

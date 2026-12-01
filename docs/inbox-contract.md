@@ -56,6 +56,12 @@ events.
   original URL. For problems that pasted text cannot solve (file over the size cap, no PDF reader) the
   original reason is kept. The submit-time `--context` is never treated as pasted content.
 - CLI: `pith clarify <inbox id> <text...>` does the same as the dashboard box.
+- Attaching the file (`Inbox.attach`, `POST /api/inbox/<id>/attach` with a multipart or raw body, the
+  "Attach the video or a screenshot" button, or a photo, video or document sent in Telegram as a reply to
+  the stuck message) works only for items that `failed` or are in `needs_clarification`. It stores the file,
+  records an `attached` event and re-queues. From then on the runner reads the latest attached file with
+  the file extractors (video: transcription; image: OCR and the vision brief) in place of the URL, which
+  stays on the source as provenance and for links back.
 
 ## Adding a note later
 

@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from pith import digest as digest_mod
 from pith import doctor
 from pith.domain.display import clip, inbox_label
-from pith.inbox.ingest import handle
+from pith.inbox.ingest import handle, safe_filename
 from pith.retrieval import ask as ask_mod
 from pith.retrieval import search as search_mod
 from pith import resurface as resurface_mod
@@ -196,6 +196,15 @@ def clarify(s, iid: str, text) -> dict:
         "transcriber) stay as they are, because pasted text cannot fix them (you will see "
         "'cannot fix this').",
     }
+
+
+def attach(s, iid: str, body) -> dict:
+    """Give a stuck save the file itself (a video or a screenshot) and re-queue it."""
+    file = body.get("file") if isinstance(body, dict) else None
+    if not isinstance(file, (bytes, bytearray)) or not file:
+        raise ValueError("attach a file (multipart or raw body)")
+    s.inbox.attach(_id(iid), bytes(file), safe_filename(body.get("filename")))
+    return {"ok": True}
 
 
 # ---- items

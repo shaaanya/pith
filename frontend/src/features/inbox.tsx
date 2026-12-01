@@ -2,7 +2,7 @@ import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCapture } from "@/app/capture";
-import { AttentionCard, LoginHelp, RemoveSave, useRecover } from "@/components/attention";
+import { AttachFile, AttentionCard, LoginHelp, RemoveSave, useRecover } from "@/components/attention";
 import { Crumbs } from "@/components/page";
 import { useToast } from "@/components/toast";
 import { Checkbox, EmptyState, ErrorState, Skeleton } from "@/components/ui";
@@ -254,6 +254,7 @@ function FocusCard({ row, left, total, next }: { row: InboxRow; left: number; to
           <button type="button" className={why.canPaste ? "btn ghost" : "btn"} disabled={rec.busy} onClick={() => rec.retry(row.id)}>
             Try again
           </button>
+          <AttachFile id={row.id} className="btn ghost" />
           {total > 1 && (
             <button type="button" className="btn ghost" onClick={next}>
               Skip for now

@@ -303,3 +303,29 @@ def test_other_chat_does_not_merge(svc, fake):
     ch.poll()
     ch.poll()
     assert by_text(svc)[REEL]["user_context"] is None and len(rows(svc)) == 2
+
+
+def test_photo_reply_to_a_stuck_save_attaches_it(svc, fake):
+    mid = fake.message(CHAT, "https://www.instagram.com/reel/abc/")
+    channel(svc, fake).poll()
+    (r,) = rows(svc)
+    svc.inbox.set_status(r["id"], "needs_clarification", "login or rate limit from instagram.com")
+    fake.files["shot"] = b"\x89PNG screenshot"
+    fake.message(CHAT, photo=[{"file_id": "shot", "width": 800, "height": 600}],
+                 reply_to_message={"message_id": mid})
+    assert channel(svc, fake).poll() == 1
+    (r,) = rows(svc)
+    assert r["status"] == "pending"
+    (detail,) = [e[0] for e in svc.conn.execute(
+        "SELECT detail FROM processing_events WHERE inbox_id=? AND stage='attached'", (r["id"],))]
+    assert '"filename": "photo.jpg"' in detail
+
+
+def test_photo_reply_to_a_save_that_is_fine_is_a_new_save(svc, fake):
+    mid = fake.message(CHAT, "https://example.com/a")
+    channel(svc, fake).poll()
+    fake.files["shot"] = b"\x89PNG screenshot"
+    fake.message(CHAT, photo=[{"file_id": "shot", "width": 8, "height": 6}],
+                 reply_to_message={"message_id": mid})
+    assert channel(svc, fake).poll() == 1
+    assert len(rows(svc)) == 2

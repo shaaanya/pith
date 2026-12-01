@@ -1,10 +1,10 @@
-import { ExternalLink, RotateCcw, ClipboardPaste, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ExternalLink, RotateCcw, ClipboardPaste, Paperclip, Trash2 } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { captionOf, COOKIE_HELP, explainError, needsLogin, when } from "@/lib/format";
-import { useClarify, useRemoveInbox, useRetry } from "@/lib/queries";
+import { useAttach, useClarify, useRemoveInbox, useRetry } from "@/lib/queries";
 import type { InboxRow } from "@/lib/schemas";
 import { safeHref } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
@@ -19,15 +19,42 @@ export function useRecover() {
   const retry = useRetry();
   const clarify = useClarify();
   const remove = useRemoveInbox();
+  const attach = useAttach();
   const toast = useToast();
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : "That did not work.", { bad: true });
   return {
-    busy: retry.isPending || clarify.isPending || remove.isPending,
+    busy: retry.isPending || clarify.isPending || remove.isPending || attach.isPending,
     remove: (id: string, done?: () => void) => remove.mutate(id, { onSuccess: () => (toast("Removed."), done?.()), onError: fail }),
     retry: (id: string) => retry.mutate(id, { onSuccess: () => toast("Trying again."), onError: fail }),
     clarify: (id: string, text: string, done?: () => void) =>
       clarify.mutate({ id, text }, { onSuccess: () => (toast("Queued with your text."), done?.()), onError: fail }),
+    attach: (id: string, file: File) => attach.mutate({ id, file }, { onSuccess: () => toast("Queued with your file."), onError: fail }),
   };
+}
+
+/** A button that picks the video or a screenshot and gives it to a stuck save, which Pith then reads instead of the link. */
+export function AttachFile({ id, className, children }: { id: string; className?: string; children?: ReactNode }) {
+  const rec = useRecover();
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button type="button" className={className} disabled={rec.busy} onClick={() => input.current?.click()}>
+        {children ?? "Attach the video or a screenshot"}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="video/*,image/*,text/plain,application/pdf"
+        hidden
+        aria-label="Attach the video or a screenshot"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) rec.attach(id, file);
+        }}
+      />
+    </>
+  );
 }
 
 /** Remove a save that will not work, after a plain confirmation. Notes are never touched: it has none. */
@@ -99,6 +126,12 @@ export function AttentionCard({
             <ClipboardPaste className="size-3.5" aria-hidden /> Paste text instead
           </Button>
         )}
+        <AttachFile
+          id={row.id}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-soft hover:bg-panel hover:text-ink disabled:opacity-50"
+        >
+          <Paperclip className="size-3.5" aria-hidden /> Attach the video or a screenshot
+        </AttachFile>
         {href && (
           <a
             href={href}

@@ -7,6 +7,7 @@ import sqlite3
 import time
 from urllib.parse import urlparse
 
+from pith.domain.display import submitted_url
 from pith.domain.models import SegmentIn
 from pith.ids import utcnow
 from pith.jobs import require_lease
@@ -29,6 +30,18 @@ from pith.store.db import transaction
 from pith.worker import Failed, NeedsClarification, Processed
 
 importlib.import_module("pith.pipeline.extractors")  # registers the extractors
+
+def _attached(conn, row):
+    """The row as the extractors should read it: with the latest file the user attached to a stuck
+    save in place of its URL (the URL stays on the note as provenance), else the row itself."""
+    last = conn.execute("SELECT detail FROM processing_events WHERE inbox_id=? AND stage='attached'"
+                        " ORDER BY id DESC LIMIT 1", (row["id"],)).fetchone()
+    if not last:
+        return row
+    got = json.loads(last["detail"])
+    return {**dict(row), "canonical_url": None, "payload_text": None, "kind_hint": "file",
+            "mime": None, "blob_sha256": got["sha256"], "original_filename": got.get("filename")}
+
 
 def _clarified(conn, row) -> bool:
     return bool(conn.execute("SELECT 1 FROM processing_events WHERE inbox_id=? AND stage='clarified'"
@@ -339,18 +352,28 @@ def _extract(s, row, ct):
     return ex, ct
 
 
+def _read(s, row, t0):
+    """Detect and extract the row, or the file the user attached to it in place of its URL.
+    Returns (extracted, content type, start of the extract stage)."""
+    read = _attached(s.conn, row)
+    ct = detect(read, s.blobs)
+    _stage(s.conn, row["id"], "detect", t0, ct if read is row else f"{ct} (attached file)")
+    if ct not in EXTRACTORS:
+        raise NeedsClarificationError(f"no extractor available for content type '{ct}'")
+    t0 = time.monotonic()
+    ex, ct = _extract(s, read, ct)
+    if read is not row:
+        ex.url = ex.url or submitted_url(row)
+    _stage(s.conn, row["id"], "extract", t0, f"{len(ex.text)} chars")
+    return ex, ct, t0
+
+
 def _process(services, inbox_id: str):
     s = services
     t0 = time.monotonic()
     try:
         row = s.inbox.get(inbox_id)
-        ct = detect(row, s.blobs)
-        _stage(s.conn, inbox_id, "detect", t0, ct)
-        if ct not in EXTRACTORS:
-            raise NeedsClarificationError(f"no extractor available for content type '{ct}'")
-        t0 = time.monotonic()
-        ex, ct = _extract(s, row, ct)
-        _stage(s.conn, inbox_id, "extract", t0, f"{len(ex.text)} chars")
+        ex, ct, t0 = _read(s, row, t0)
         if not row["source_id"] and _share_twin(s, row, ex, ct, t0):
             return Processed()
         t0 = time.monotonic()

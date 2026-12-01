@@ -158,6 +158,13 @@ export const useRemoveInbox = () => useInvalidating((id: string) => request(S.Ok
 export const useClarify = () =>
   useInvalidating((v: { id: string; text: string }) => request(S.Ok, "POST", `/api/inbox/${v.id}/clarify`, { text: v.text }), ...refresh);
 
+export const useAttach = () =>
+  useInvalidating((v: { id: string; file: File }) => {
+    const f = new FormData();
+    f.set("file", v.file, v.file.name || "attached-file");
+    return request(S.Ok, "POST", `/api/inbox/${v.id}/attach`, f);
+  }, ...refresh);
+
 export const useReprocess = () => useInvalidating((id: string) => request(S.Ok, "POST", `/api/items/${id}/reprocess`, {}), ...refresh);
 
 export const useDeleteItem = () =>

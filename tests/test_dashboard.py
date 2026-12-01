@@ -283,3 +283,21 @@ def test_inbox_delete_route_removes_only_dead_ends(client, svc):
     assert client.req("GET", f"/api/inbox/{stuck}")[0] == 404
     live = client.req("POST", "/api/inbox", {"text": "Quokkas eat grass."})[1]["id"]
     assert client.req("DELETE", f"/api/inbox/{live}")[0] == 400
+
+
+def test_inbox_attach_route_reads_the_file_and_refuses_live_saves(client, svc):
+    """POST /api/inbox/:id/attach (multipart) gives a stuck save its file; a live one is a 400."""
+    stuck = client.req("POST", "/api/inbox", {"text": "   "})[1]["id"]
+    drain(svc)
+    b = "XBOUND"
+    raw = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="reel.txt"'
+           f'\r\n\r\n{NOTE}\r\n--{b}--\r\n').encode()
+    multipart = {"Content-Type": f"multipart/form-data; boundary={b}"}
+    st, out, _ = client.req("POST", f"/api/inbox/{stuck}/attach", raw=raw, headers=multipart)
+    assert st == 200 and out == {"ok": True}
+    drain(svc)
+    assert client.req("GET", f"/api/inbox/{stuck}")[1]["status"] == "processed"
+    st, out, _ = client.req("POST", f"/api/inbox/{stuck}/attach", raw=raw, headers=multipart)
+    assert st == 400 and "failed or need you" in out["error"]
+    assert client.req("POST", f"/api/inbox/{stuck}/attach", {})[0] == 400
+    assert client.req("POST", "/api/inbox/nope/attach", raw=raw, headers=multipart)[0] == 404

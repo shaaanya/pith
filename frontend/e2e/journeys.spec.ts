@@ -419,3 +419,17 @@ test("20 · A login-walled post starts the paste from its caption and points at 
   await page.getByRole("button", { name: "Save it" }).click();
   await expect(page.getByText("Queued with your text.")).toBeVisible();
 });
+
+test("21 · A stuck save takes the file itself from Needs you and is read from it", async ({ page }) => {
+  await open(page, "/inbox?show=attention");
+  await showItem(page, /pasta.reel/);
+  await page.getByLabel("Attach the video or a screenshot").setInputFiles({
+    name: "pasta-reel-transcript.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Cacio e pepe: toast black pepper, melt pecorino into starchy pasta water off the heat, toss fast so it turns creamy."),
+  });
+  await expect(page.getByText("Queued with your file.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /pasta.reel/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Done/ }).click();
+  await expect(page.getByRole("button", { name: /pasta.reel/ })).toContainText("In library", { timeout: 30_000 });
+});
