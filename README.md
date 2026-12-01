@@ -64,3 +64,7 @@ proxies `/api` to a running `pith` (set `PITH_URL` and `PITH_TOKEN`).
 
 Early (v0.1): one user on one machine. Instagram/TikTok fetching and whisper transcription have not yet
 been checked against the real services.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

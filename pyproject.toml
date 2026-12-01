@@ -1,9 +1,27 @@
 [project]
 name = "pith"
 version = "0.1.0"
-description = "Local-first, model-agnostic personal knowledge system"
+description = "A personal knowledge base that runs on your own machine."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ivan Shandybin" }]
 requires-python = ">=3.13"
+keywords = ["knowledge base", "notes", "local-first", "search", "rag", "sqlite"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Web Environment",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Text Processing",
+]
 dependencies = ["numpy"]
+
+[project.urls]
+Homepage = "https://github.com/shaaanya/pith"
+Source = "https://github.com/shaaanya/pith"
+Issues = "https://github.com/shaaanya/pith/issues"
 
 [project.scripts]
 pith = "pith.cli:main"
@@ -12,7 +30,7 @@ pith = "pith.cli:main"
 dev = ["pytest"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
