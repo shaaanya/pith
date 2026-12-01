@@ -25,7 +25,7 @@ def ts(days: float) -> str:
     return (NOW - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def note(title, url, platform, ctype, days, topics, units, *, intent=None, body=None, entities_=()):
+def note(title, url, platform, ctype, days, topics, units, *, intent=None, body=None, entities_=(), context=""):
     """One source -> segments -> a `note` item with typed units, like the note-v1 pipeline stores."""
     src = knowledge.save_source(
         conn, url=url, title=title, author=None, platform=platform, content_type=ctype,
@@ -37,6 +37,7 @@ def note(title, url, platform, ctype, days, topics, units, *, intent=None, body=
     if intent:
         md = f"**Why saved:** {intent}\n\n{md}"
     data = {
+        "context": context,
         "units": [{"type": t, "text": x, "support": 0.9, "focus": False, "segment_idx": 0} for t, x in units],
         "intent": {"state": "explicit" if intent else "unknown", "text": intent},
         "limits": [], "gaps": [], "dropped": {}, "repairs": [], "stats": {}, "version": "note-v1",
@@ -71,7 +72,7 @@ note(
      ("step", "Install with `curl -LsSf https://astral.sh/uv/install.sh | sh`"),
      ("step", "Run `uv init` to create a project, then `uv add requests`"),
      ("claim", "The README claims 10 to 100 times faster installs than pip")],
-    intent="try this for my python projects",
+    intent="try this for my python projects", context="One Rust binary in place of pip, virtualenv and pyenv",
 )
 note(
     "ripgrep: recursive line-oriented search", "https://github.com/BurntSushi/ripgrep", "web", "web", 34,

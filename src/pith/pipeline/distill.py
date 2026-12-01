@@ -9,6 +9,7 @@ the generator's context window are map-reduced.
 import json
 import re
 
+from pith.domain.display import clip
 from pith.domain.models import Candidate, SegmentIn
 from pith.providers.ports import ProviderError
 
@@ -196,6 +197,23 @@ def _converters(obj, item):
     return convs
 
 
+_SENTENCE = re.compile(r"(?<=[.!?。])\s+|\n+")
+
+
+def _first_sentence(text: str) -> str:
+    plain = re.sub(r"[*_`#>]+", "", text or "")
+    return next((x.strip() for x in _SENTENCE.split(plain) if x.strip()), "")
+
+
+def _title(title: str, obj: dict, segments: list[SegmentIn]) -> str:
+    """The source's own title, else the model's, else the caption's or summary's first sentence."""
+    desc = " ".join(s.text for s in segments if s.locator == "description")
+    named = obj.get("title") if isinstance(obj.get("title"), str) else ""
+    best = (title or "").strip() or named.strip() or _first_sentence(desc) or \
+        _first_sentence(obj.get("summary") or "")
+    return clip(" ".join(re.sub(r"[*_`#>]+", "", best).split()), 80)
+
+
 def normalize(obj: dict, profile: str, segments: list[SegmentIn],
               title: str = "") -> list[Candidate]:
     """Turn a validated model object (any profile shape) into Candidates."""
@@ -213,7 +231,8 @@ def normalize(obj: dict, profile: str, segments: list[SegmentIn],
         title = obj.get("title") or title
         return [Candidate(kind="collection", title=title, body=obj.get("summary") or title,
                           data={"entries": entries}, **common)]
-    out = [Candidate(kind="summary", title="Summary", body=obj["summary"], **common)]
+    out = [Candidate(kind="summary", title=_title(title, obj, segments), body=obj["summary"],
+                     **common)]
     for elems, conv in _converters(obj, item):
         for e in elems:
             try:  # one malformed element must not sink the whole result

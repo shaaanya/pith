@@ -331,7 +331,7 @@ def _note_extra(c, it) -> dict:
     return {"units": units, "intent": d.get("intent"), "limits": d.get("limits", []),
             "gaps": d.get("gaps", []), "dropped": d.get("dropped", {}),
             "repairs": d.get("repairs", []), "stats": d.get("stats", {}),
-            "version": d.get("version")}
+            "version": d.get("version"), "takeaway": d.get("context") or None}
 
 
 def item_update(s, item_id: str, body) -> dict:
@@ -565,6 +565,8 @@ def library(s, q: dict, limit: int = 40) -> dict:
     rows = s.conn.execute(
         "SELECT k.id, k.title, k.kind, k.body, k.provenance, k.confidence, k.flagged, k.created_at,"
         " k.shelf_id, k.placement_by, k.placement_why, k.last_viewed_at,"
+        " CASE WHEN json_valid(k.data_json) THEN json_extract(k.data_json, '$.context') END"
+        " AS takeaway,"
         " ns.done_at, ns.snooze_until, ns.hidden,"
         " src.url, src.platform, src.content_type FROM knowledge_items k"
         f"{join} WHERE {base}"
@@ -585,7 +587,8 @@ def library(s, q: dict, limit: int = 40) -> dict:
         m = re.search(r"\*\*Why saved:\*\*\s*(.+)", r["body"] or "")
         items.append({
             "id": r["id"], "title": r["title"], "kind": r["kind"], "lead": _lead(r["body"]),
-            "intent": m[1] if m else None, "created_at": r["created_at"],
+            "intent": m[1] if m else None, "takeaway": r["takeaway"] or None,
+            "created_at": r["created_at"],
             "provenance": r["provenance"], "confidence": r["confidence"],
             "flagged": bool(r["flagged"]), "url": url,
             "shelf": r["shelf_id"] or "other",

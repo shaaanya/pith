@@ -342,3 +342,14 @@ def test_shelf_null_lets_pith_decide_again(svc):
     assert api.item_detail(svc, iid)["placement"]["by"] == "you"
     out = api.item_update(svc, iid, {"shelf": None})
     assert out["shelf"] == "watch" and out["placement"]["by"] == "reason"
+
+
+def test_notes_expose_their_takeaway_or_null(svc):
+    """Library rows and the note detail carry data.context as the takeaway."""
+    _, iid = _processed_note(svc)
+    row = api.library(svc, {})["items"][0]
+    assert row["id"] == iid and row["takeaway"] is None
+    svc.conn.execute("UPDATE knowledge_items SET kind='note', data_json=? WHERE id=?",
+                     ('{"context": "Quokkas of Rottnest Island", "units": []}', iid))
+    assert api.library(svc, {})["items"][0]["takeaway"] == "Quokkas of Rottnest Island"
+    assert api.item_detail(svc, iid)["note"]["takeaway"] == "Quokkas of Rottnest Island"

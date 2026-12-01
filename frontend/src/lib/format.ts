@@ -63,6 +63,13 @@ export function cleanTitle(t: string | null | undefined, fallback?: string | nul
   return s;
 }
 
+/** The note's one-line takeaway, unless it only repeats the title shown above it. */
+export function takeawayOf(takeaway: string | null | undefined, title: string): string {
+  const t = plainMd(takeaway ?? "");
+  const n = (x: string) => x.toLowerCase().replace(/[\s….]+$/, "");
+  return t && n(t) !== n(title) ? t : "";
+}
+
 const STOP = new Set("to a an of in the and for at on with is are by".split(" "));
 /** Cut at a word boundary near n characters, drop dangling small words, end with "…". The full title belongs in a tooltip. */
 export function shortTitle(t: string, n = 25): string {

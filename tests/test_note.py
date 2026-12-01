@@ -334,3 +334,20 @@ def test_verify_keeps_list_lines_that_differ_only_by_a_short_name():
     kept, dropped = note.verify(units, [SegmentIn(0, src, "t=0-9")])
     assert [u["text"] for u in kept] == ["Otta is a listed resource.", "Toptal is a listed resource."]
     assert dropped == {"duplicate": 1}
+
+
+def test_model_title_names_the_note_and_replaces_a_placeholder():
+    """A placeholder title gives way to the model's title; a real one stays."""
+    reply = {**REPLY, "title": "**Payments interview prep.**"}
+    cands, _ = note.build(reg(Fake([reply])), SEGS, title="Video by ml.swe")
+    assert cands[0].title == "Payments interview prep"
+    cands, _ = note.build(reg(Fake([reply])), SEGS, title="Prep plan")
+    assert cands[0].title == "Prep plan"
+    assert "title" in note.SCHEMA["properties"] and '"title": str' in note.PROMPT
+
+
+def test_a_missing_or_placeholder_model_title_falls_back_to_the_first_unit():
+    """No usable model title: the first unit names the note."""
+    for t in ("", "Video by someone"):
+        cands, _ = note.build(reg(Fake([{**REPLY, "title": t}])), SEGS, title="")
+        assert cands[0].title == "Learn idempotency and DynamoDB"

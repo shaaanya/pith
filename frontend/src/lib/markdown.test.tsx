@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { Markdown, parseBlocks } from "./markdown";
-import { snippetParts, explainError, cleanTitle } from "./format";
+import { snippetParts, explainError, cleanTitle, takeawayOf } from "./format";
 import { safeHref } from "./utils";
 
 describe("markdown", () => {
@@ -39,5 +39,10 @@ describe("format helpers", () => {
     expect(cleanTitle("/tmp/a/b/clip.mp4")).toBe("clip.mp4");
     expect(safeHref("javascript:alert(1)")).toBeUndefined();
     expect(safeHref("https://a.b/c")).toBe("https://a.b/c");
+  });
+  it("shows a takeaway only when it adds to the title", () => {
+    expect(takeawayOf("**One binary** for Python tools", "uv")).toBe("One binary for Python tools");
+    expect(takeawayOf("Payments prep.", "Payments prep")).toBe("");
+    expect(takeawayOf(null, "uv")).toBe("");
   });
 });

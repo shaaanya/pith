@@ -399,3 +399,13 @@ test("18 · A save that will not work can be removed from Needs you, after a con
   await expect(page.getByText("Removed.")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: name! })).toHaveCount(0);
 });
+
+test("19 · A note row and the reader show the note's one-line takeaway under its title", async ({ page }) => {
+  const takeaway = "One Rust binary in place of pip, virtualenv and pyenv";
+  await open(page, "/library?by=notes&topic=python");
+  const row = page.getByTestId("note-row").filter({ hasText: "uv: a fast Python package" });
+  await expect(row.getByTestId("takeaway")).toHaveText(takeaway);
+  await row.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("uv: a fast Python package");
+  await expect(page.getByTestId("takeaway")).toHaveText(takeaway);
+});

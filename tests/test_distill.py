@@ -4,6 +4,7 @@ import pytest
 
 from pith.config import Config
 from pith.domain.models import SegmentIn
+from pith.pipeline import distill as D
 from pith.pipeline.distill import distill
 from pith.pipeline.schemas import SCHEMAS, profile_for
 from pith.providers.heuristic import HeuristicBackend
@@ -139,8 +140,20 @@ def test_distill_real_backend_profile_violation_repairs_then_heuristic(profile, 
 
 
 def test_distill_normalize_never_raises_on_malformed_element(monkeypatch):
-    from pith.pipeline import distill as D
     f = Fake("f", [{"summary": "s", "insights": [{"text": "ok"}]}])
     monkeypatch.setattr(D, "validate", lambda obj, schema, path="$": None)  # force past validation
     obj = {"summary": "s", "insights": [{"quote": "no text"}, {"text": "ok"}], "snippets": [{"title": "t"}]}
-    assert [c.title for c in D.normalize(obj, "programming", SEGS)] == ["Summary", "ok"]
+    assert [c.title for c in D.normalize(obj, "programming", SEGS)] == ["s", "ok"]
+
+
+def test_titles_without_a_model_come_from_the_source_never_summary():
+    """The source title, then the caption, then the summary's first sentence: never "Summary"."""
+    obj = {"summary": "Rust ownership prevents data races. More text.", "insights": []}
+    assert D.normalize(obj, "generic", SEGS, "Ownership in Rust")[0].title == "Ownership in Rust"
+    caption = [SegmentIn(0, "**Trip to Lisbon!** Best pastéis in town.", "description"), *SEGS]
+    assert D.normalize(obj, "generic", caption)[0].title == "Trip to Lisbon!"
+    assert D.normalize(obj, "generic", SEGS)[0].title == "Rust ownership prevents data races."
+    long = {"summary": "word " * 60, "insights": []}
+    assert len(D.normalize(long, "generic", SEGS)[0].title) <= 80
+    cands, _ = distill(reg(), SEGS, profile="generic", title="", user_context=None)
+    assert cands[0].kind == "summary" and cands[0].title and cands[0].title != "Summary"

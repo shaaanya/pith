@@ -49,6 +49,7 @@ export const LibraryItem = z.object({
   lead: optStr,
   // A bare link is what was saved, not why: never show it as the person's reason.
   intent: optStr.transform((v) => (v && /^https?:\/\/\S+$/i.test(v.trim()) ? null : v)),
+  takeaway: z.string().nullish(),
   created_at: str,
   provenance: optStr,
   confidence: z.number().nullish(),
@@ -137,6 +138,7 @@ export const ItemDetail = z.object({
       repairs: z.array(z.unknown()).default([]),
       stats: z.record(str, z.unknown()).default({}),
       version: optStr,
+      takeaway: z.string().nullish(),
     })
     .nullish(),
   read_as: optStr,

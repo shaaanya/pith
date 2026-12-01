@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast";
 import { DoneToggle, MoveMenu } from "@/components/shelf-bits";
 import { Button, Checkbox, Chip, EmptyState, ErrorState, Input, Label, Skeleton, Textarea } from "@/components/ui";
 import { ApiError, blobUrl } from "@/lib/api";
-import { cleanTitle, fullDate, hostOf, sourceOf, when } from "@/lib/format";
+import { cleanTitle, fullDate, hostOf, sourceOf, takeawayOf, when } from "@/lib/format";
 import { useHotkeys } from "@/lib/hotkeys";
 import { asMarkdown, Markdown } from "@/lib/markdown";
 import { useShelfData } from "@/lib/shelf-data";
@@ -254,6 +254,8 @@ function NoteBody({ item }: { item: ItemDetail }) {
     item.read_as ?? item.source?.content_type,
   ].filter(Boolean);
   const own = item.source?.content_type === "note" && !sourceUrl;
+  const title = cleanTitle(item.title, item.source?.title ?? hostOf(sourceUrl));
+  const takeaway = takeawayOf(item.note?.takeaway, title);
   const bits = [
     ...meta,
     `Saved ${when(item.created_at)}`,
@@ -265,7 +267,12 @@ function NoteBody({ item }: { item: ItemDetail }) {
 
   return (
     <div>
-      <h1>{cleanTitle(item.title, item.source?.title ?? hostOf(sourceUrl))}</h1>
+      <h1>{title}</h1>
+      {takeaway && (
+        <p data-testid="takeaway" className="mt-3 text-[17px] text-soft">
+          {takeaway}
+        </p>
+      )}
       <div className="m" title={fullDate(item.created_at)}>
         {bits.join(" · ")}
       </div>

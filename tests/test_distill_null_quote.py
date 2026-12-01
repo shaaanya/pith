@@ -34,4 +34,4 @@ def test_null_quote_on_one_item_is_tolerated():
                        user_context=None)
     assert f.calls == 1
     assert [(c.title, c.provenance) for c in cands] == [
-        ("Summary", "inferred"), ("a fact", "inferred"), ("Rust ownership", "stated")]
+        ("t", "inferred"), ("a fact", "inferred"), ("Rust ownership", "stated")]

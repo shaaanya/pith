@@ -31,7 +31,7 @@ _SYN = {"action": "step", "instruction": "step", "procedure": "step", "number": 
 _STR = {"type": "string"}
 _NES = {"type": "string", "minLength": 1}
 SCHEMA = {"type": "object", "required": ["units"], "properties": {
-    "context": _STR,
+    "title": _STR, "context": _STR,
     "units": {"type": "array", "items": {"type": "object", "required": ["type", "text"],
                                          "properties": {"type": _NES, "text": _NES}}},
     "entities": {"type": "array", "items": _STR}, "gaps": {"type": "array", "items": _STR}}}
@@ -62,13 +62,16 @@ PROMPT = (
     "'-t flaskapp .', 'colon' -> ':', 'underscore' -> '_', 'slash' -> '/'.\n"
     "- If the speaker corrects an earlier statement ('correction', 'I was wrong', 'not X'), keep "
     "ONLY the corrected value and add a caveat unit saying it was corrected. Never keep both.\n"
+    "- title: a short noun phrase naming the subject, at most 8 words, in the language of the "
+    "source, plain text without markdown or a final full stop, e.g. 'Payments interview prep'.\n"
     "- context: one short plain phrase naming the subject, starting with the subject itself, e.g. "
     "'Interview prep plan for a Payments engineering role'. Name the speaker only if the source "
     "does. Never start with 'This source' or 'This video'.\n"
     "- entities: every named person, company, product, tool, library, book, command, skill, even "
     "if mentioned once.\n"
     "{intent}Reply with ONLY JSON: "
-    '{{"context": str, "units": [{{"type": str, "text": str}}], "entities": [str], "gaps": [str]}}')
+    '{{"title": str, "context": str, "units": [{{"type": str, "text": str}}], '
+    '"entities": [str], "gaps": [str]}}')
 _INTENT = ("The user saved this because: \"{}\". Include everything relevant to that in full "
            "detail (exact names, commands, numbers), then the rest.\n")
 _INTENT_ONLY = ("The user saved this for ONE reason: \"{}\". Extract only what the text says about "
@@ -627,7 +630,8 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
         return _candidates(title, compose(ctx, kept, intent, gaps, lim, code_blocks(segments), layout),
                            kept, intent, gaps, lim,
                            dropped, repairs, stats, f"{run.res.backend}:{run.res.model}",
-                           mentions(seen, names), ctx, scope, shape, read_as)
+                           mentions(seen, names), ctx, scope, shape, read_as,
+                           model_title(objs[0].get("title")))
     return _links_only(title, segments, intent, limits) if kind == "image" else None
 
 
@@ -698,6 +702,16 @@ def missing_links(units, segments, limits=None):
             for u, i in found if u.casefold() not in have]
 
 
+_MD = re.compile(r"[*_`#>]+")
+
+
+def model_title(raw):
+    """The model's title as plain text; "" when empty, a placeholder or not a short phrase."""
+    t = _MD.sub("", raw if isinstance(raw, str) else "").strip().strip("\"'“”").strip()
+    t = t.rstrip(".").strip()
+    return "" if not t or len(t.split()) > 12 or not real_title(t) else t
+
+
 def _headline(units, cap=80):
     text = next((u["text"].strip() for u in units if u.get("text", "").strip()), "")
     if len(text) <= cap:
@@ -706,7 +720,7 @@ def _headline(units, cap=80):
 
 
 def _candidates(title, md, units, intent, gaps, limits, dropped, repairs, stats, by,
-                names=(), context="", scope="full", shape=None, read_as=None):
+                names=(), context="", scope="full", shape=None, read_as=None, named=""):
     data = {"version": VERSION, "context": context, "scope": scope,
             "shape": shape, "read_as": read_as,
             "intent": {"state": "explicit" if intent else "unknown", "text": intent or None},
@@ -714,7 +728,7 @@ def _candidates(title, md, units, intent, gaps, limits, dropped, repairs, stats,
                       for u in units],
             "gaps": gaps, "limits": limits, "dropped": dropped,
             "repairs": [{"heard": a, "term": b} for a, b in repairs], "stats": stats}
-    title = real_title(title) or context.strip() or _headline(units)
+    title = real_title(title) or named or _headline(units)
     out = [Candidate(kind="note", title=title, body=md, data=data, entities=list(names))]
     if names:
         out.append(Candidate(kind="mentions", title=f"Mentioned in {title or 'this source'}",

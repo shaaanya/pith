@@ -37,7 +37,7 @@ def reply_for(prompt: str) -> str:
     if '"entries"' in prompt:  # collection profile
         return json.dumps({"title": "Reading list", "summary": quote,
                            "entries": [{"name": quote, "quote": quote}]})
-    return json.dumps({"summary": f"summary: {quote}",
+    return json.dumps({"title": "Stated stub note", "summary": f"summary: {quote}",
                        "insights": [{"text": quote, "quote": quote},
                                     {"text": FABRICATED, "quote": FABRICATED}]})
 
