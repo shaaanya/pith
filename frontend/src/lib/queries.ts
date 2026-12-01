@@ -1,7 +1,7 @@
 /** TanStack Query hooks: one per endpoint, with targeted invalidation. Polling only while work is active. */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
-import { qs, request } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, qs, request, stream } from "./api";
 import * as S from "./schemas";
 
 export const keys = {
@@ -184,24 +184,43 @@ export function useUpdateItem(id: string) {
   });
 }
 
-/** Ask, with `stop()` to stop waiting for an answer (also on unmount). Pith may still finish the answer in the background. */
+/** Ask, streamed: `retrieved` holds the sources as soon as they are found, `data` the answer once written.
+ * `stop()` stops waiting (also on unmount); Pith may still finish the answer in the background. */
 export function useAsk() {
   const ctl = useRef<AbortController | null>(null);
+  const [retrieved, setRetrieved] = useState<S.Answer | null>(null);
   const m = useMutation({
-    mutationFn: (q: string) => {
+    mutationFn: async (q: string) => {
       ctl.current?.abort();
-      ctl.current = new AbortController();
-      return request(S.Answer, "POST", "/api/ask", { q }, ctl.current.signal);
+      const own = new AbortController();
+      ctl.current = own;
+      setRetrieved(null);
+      const got: { answer?: S.Answer } = {};
+      await stream(
+        S.AskEvent,
+        "/api/ask",
+        { q },
+        (e) => {
+          if (own.signal.aborted) return;
+          if (e.type === "error") throw new ApiError(500, e.message);
+          if (e.type === "retrieved") setRetrieved(e);
+          else got.answer = e;
+        },
+        own.signal,
+      );
+      if (!got.answer) throw new ApiError(500, "The answer stopped before it was finished.");
+      return got.answer;
     },
   });
   const { reset } = m;
   const stop = useCallback(() => {
     ctl.current?.abort();
     ctl.current = null;
+    setRetrieved(null);
     reset();
   }, [reset]);
   useEffect(() => () => ctl.current?.abort(), []);
-  return { ...m, stop };
+  return { ...m, retrieved, stop };
 }
 
 export const useSaveConfig = () =>

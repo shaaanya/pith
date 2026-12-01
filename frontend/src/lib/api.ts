@@ -43,6 +43,13 @@ export async function request<S extends z.ZodType>(
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(body);
   }
+  const res = await send(path, init);
+  const data = parse(await res.text());
+  if (!res.ok) throw failure(res.status, data);
+  return check(schema, data, path);
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(path, init);
@@ -52,24 +59,65 @@ export async function request<S extends z.ZodType>(
     throw new ApiError(0, "Pith is not responding. Is it still running?");
   }
   setOffline(res.headers.get("X-Pith-Offline") === "1");
-  const text = await res.text();
-  let data: unknown = null;
+  return res;
+}
+
+/** The body as JSON, or null when it is empty or not JSON. */
+function parse(text: string): unknown {
   try {
-    data = text ? JSON.parse(text) : null;
+    return text ? (JSON.parse(text) as unknown) : null;
   } catch {
-    /* non-JSON body */
+    return null;
   }
-  if (!res.ok) {
-    const msg = (data as { error?: string } | null)?.error;
-    if (res.status === 401) throw new ApiError(401, "Not signed in. Open the address printed by `pith run` again.");
-    throw new ApiError(res.status, msg ?? `Request failed (${res.status})`);
-  }
+}
+
+function failure(status: number, data: unknown): ApiError {
+  const msg = (data as { error?: string } | null)?.error;
+  if (status === 401) return new ApiError(401, "Not signed in. Open the address printed by `pith run` again.");
+  return new ApiError(status, msg ?? `Request failed (${status})`);
+}
+
+function check<S extends z.ZodType>(schema: S, data: unknown, path: string): z.infer<S> {
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
     console.error("API contract mismatch", path, parsed.error.issues);
     throw new ApiError(500, "Pith sent a response this page does not understand.");
   }
   return parsed.data;
+}
+
+/** POST `body` as JSON and read the NDJSON reply line by line, checking each event against `schema`.
+ * Resolves when the server closes the stream; a plain JSON error reply rejects like `request`. */
+export async function stream<S extends z.ZodType>(
+  schema: S,
+  path: string,
+  body: unknown,
+  onEvent: (e: z.infer<S>) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await send(path, {
+    method: "POST",
+    signal,
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) throw failure(res.status, parse(await res.text()));
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  const emit = (line: string) => {
+    if (!line.trim()) return;
+    onEvent(check(schema, parse(line), path));
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    const lines = buf.split("\n");
+    buf = lines.pop() ?? "";
+    lines.forEach(emit);
+  }
+  emit(buf);
 }
 
 export const qs = (params: Record<string, string | number | null | undefined>) => {

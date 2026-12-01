@@ -118,15 +118,48 @@ test("6 · Find a tool mentioned once, then open the whole note from the passage
   await expect(page).toHaveURL(/#\/note\//);
 });
 
-test("7 · Ask a question: answer is visibly separate from search results, with sources", async ({ page }) => {
+/** Let the first streamed Ask line (the sources) through and hold the rest until `releaseAnswer()`.
+ * `page.route` can only fulfil a whole body, so the hold sits in the page's fetch instead. */
+async function holdAnswer(page: Page) {
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    Object.assign(window, { releaseAnswer: () => release() });
+    window.fetch = async (input, init) => {
+      const res = await real(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.endsWith("/api/ask") || !res.ok) return res;
+      const [first, ...rest] = (await res.text()).split("\n");
+      const enc = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(c) {
+          c.enqueue(enc.encode(`${first}\n`));
+          await held;
+          c.enqueue(enc.encode(rest.join("\n")));
+          c.close();
+        },
+      });
+      return new Response(body, { status: res.status, headers: res.headers });
+    };
+  });
+}
+
+test("7 · Ask a question: sources arrive first, then the answer, visibly separate from search results", async ({ page }) => {
+  await holdAnswer(page);
   await open(page, "/search?q=replica");
   await expect(page.getByRole("region", { name: "Search results" })).toBeVisible();
   await page.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Ask", exact: true }).click();
   const answer = page.getByRole("region", { name: "Answer" });
   await answer.getByRole("button", { name: "Ask", exact: true }).click(); // the question typed in Search carries over
   await expect(answer).toBeVisible();
+  await expect(answer.getByRole("list", { name: "Sources" })).toBeVisible({ timeout: 30_000 });
+  await expect(answer.getByText("Writing an answer…")).toBeVisible();
+  await expect(answer.getByText("No answer was written.")).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { releaseAnswer: () => void }).releaseAnswer());
   // No model is configured in the test backend, so the honest result is "no answer, here are passages".
   await expect(answer.getByText("No answer was written.")).toBeVisible({ timeout: 30_000 });
+  await expect(answer.getByText("Writing an answer…")).toHaveCount(0);
   await expect(answer.getByRole("list", { name: "Sources" })).toBeVisible();
 });
 

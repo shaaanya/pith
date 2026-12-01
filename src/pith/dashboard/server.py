@@ -27,7 +27,7 @@ from importlib import resources
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from pith import settings
-from pith.dashboard import api
+from pith.dashboard import api, stream
 from pith.inbox.ingest import LOOPBACK, QuietHandler, load_token
 from pith.inbox.service import Inbox
 from pith.jobs import JobQueue
@@ -83,6 +83,15 @@ class _Handler(QuietHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+    def start_stream(self, ctype: str) -> None:
+        """Send 200 headers for a streamed body of unknown length; the connection then closes."""
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self._headers()
+        self.send_header("Connection", "close")
+        self.close_connection = True  # pylint: disable=attribute-defined-outside-init  # stdlib handler flag
+        self.end_headers()
 
     def _json(self, status: int, obj) -> None:
         self._send(status, json.dumps(obj).encode(), "application/json")
@@ -287,7 +296,11 @@ def _clarify(h, svc, x, _q):
 
 def _ask(h, svc, _x, _q):
     body = h.json_body()
-    return api.ask(svc, body.get("q") if isinstance(body, dict) else None)
+    q = body.get("q") if isinstance(body, dict) else None
+    if not stream.wants_stream(h):
+        return api.ask(svc, q)
+    stream.ask(h, svc, q)
+    return RESPONDED
 
 
 def _reprocess(h, svc, x, _q):

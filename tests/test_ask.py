@@ -11,7 +11,7 @@ from pith.pipeline import runner
 from pith.providers.heuristic import HeuristicBackend
 from pith.providers.ports import Capabilities, GenResult, ProviderError
 from pith.providers.registry import Registry
-from pith.retrieval.ask import ask, deep_link, strip_citations, SYSTEM
+from pith.retrieval.ask import answer, ask, deep_link, retrieve, strip_citations, SYSTEM
 
 FAKE_LLM = str(Path(__file__).parent / "stubs" / "fake_llm.py")
 TEXT = ("Firms in an oligopoly reach a Nash equilibrium "
@@ -247,3 +247,21 @@ def test_reversed_or_out_of_bounds_ranges_are_wholly_invalid(marker):
     """Reversed or out-of-bounds ranges are wholly invalid."""
     t, used, bad = strip_citations(f"Claim {marker}.", 3)
     assert used == [] and bad and "[" not in t
+
+
+def test_retrieve_then_answer_matches_ask(loaded):
+    """The two stages, run one after the other, give exactly what `ask` gives."""
+    route(loaded, Gen("Firms settle in equilibrium [1]."))
+    staged = retrieve(loaded, "oligopoly equilibrium")
+    assert staged.mode == "retrieval-only" and staged.retrieved and staged.interpretation is None
+    assert answer(loaded, staged).to_dict() == ask(loaded, "oligopoly equilibrium").to_dict()
+    assert (retrieve(loaded, "oligopoly").to_dict()
+            == ask(loaded, "oligopoly", retrieval_only=True).to_dict())
+
+
+def test_answer_stops_before_the_next_backend(loaded):
+    """`stop()` true: no backend is asked and the excerpts stand alone."""
+    g = Gen("Works [1].")
+    route(loaded, g)
+    a = answer(loaded, retrieve(loaded, "oligopoly"), stop=lambda: True)
+    assert a.mode == "retrieval-only" and a.retrieved and not g.prompts and "stopped" in a.message

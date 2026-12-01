@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Crumbs } from "@/components/page";
+import { AnswerCard, Sources } from "@/features/answer";
 import { EmptyState, ErrorState, Select, Skeleton, Spinner } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { cleanTitle, hostOf, snippetParts } from "@/lib/format";
 import { read, write } from "@/lib/local";
 import { useAsk, useSearch, useTopics } from "@/lib/queries";
-import type { Answer, SearchHit } from "@/lib/schemas";
+import type { SearchHit } from "@/lib/schemas";
 import { cn, safeHref } from "@/lib/utils";
 
 /** A hit that contains the query's words is a match; one found only by meaning is a guess. */
@@ -169,11 +170,20 @@ export function Search() {
               </button>
             )}
           </div>
-          {ask.isPending && (
+          {ask.isPending && !ask.retrieved && (
             <div role="status">
               <Spinner label="Reading your notes" />
               <p className="note">Reading your notes and writing an answer. A local model can take a minute.</p>
             </div>
+          )}
+          {ask.isPending && ask.retrieved && (
+            <>
+              <Sources a={ask.retrieved} />
+              <div role="status" className="mt-4 flex items-center gap-2">
+                <Spinner label="Writing an answer" />
+                <p className="note">Writing an answer… A local model can take a minute.</p>
+              </div>
+            </>
           )}
           {ask.isError && <ErrorState error={ask.error instanceof ApiError ? ask.error : new Error("Could not answer.")} retry={doAsk} />}
           {ask.data && !ask.isPending && <AnswerCard a={ask.data} />}
@@ -357,88 +367,5 @@ function Hit({ h, more = 0 }: { h: SearchHit; more?: number }) {
         </a>
       )}
     </li>
-  );
-}
-
-function AnswerCard({ a }: { a: Answer }) {
-  const answered = a.mode === "answer" && !!a.interpretation;
-  const used = new Set(a.citations);
-  const body = (a.interpretation ?? "").split(/(\[\d+\])/g);
-  return (
-    <div>
-      {answered ? (
-        <>
-          <p className="ans whitespace-pre-line">
-            {body.map((part, i) => {
-              const m = /^\[(\d+)\]$/.exec(part);
-              return m ? (
-                <a key={i} href={`#excerpt-${m[1]}`} className="cite no-underline hover:underline" aria-label={`Source ${m[1]}`}>
-                  {m[1]}
-                </a>
-              ) : (
-                <Fragment key={i}>{part}</Fragment>
-              );
-            })}
-          </p>
-          <p className="note">
-            Written by {a.generated_by ?? "a model"} from the {a.retrieved.length} passages below. Check the sources before relying on it.
-          </p>
-          {a.invalid_citations.length > 0 && (
-            <p className="note text-warn">
-              The answer pointed to sources that do not exist ({a.invalid_citations.join(", ")}). Ignore those references.
-            </p>
-          )}
-        </>
-      ) : (
-        <div>
-          <p className="ans">No answer was written.</p>
-          <p className="note">
-            {a.message || "No model is set up to answer, or it could not. These are the most relevant passages from your notes."}
-          </p>
-        </div>
-      )}
-      {a.warnings.map((w) => (
-        <p key={w} className="note text-warn">
-          {w}
-        </p>
-      ))}
-      {a.retrieved.length > 0 && (
-        <section style={{ marginTop: 32 }}>
-          <h2 className="lab">From your saves</h2>
-          <ol className="rows" style={{ marginTop: 4 }} aria-label="Sources">
-            {a.retrieved.map((e) => {
-              const link = safeHref(e.deep_link ?? e.url);
-              const target = e.note_id ?? e.item_id;
-              const title = cleanTitle(e.title, e.text);
-              const meta = [e.locator && !e.locator.startsWith("char=") ? e.locator : "", used.has(e.n) ? "cited" : ""].filter(Boolean);
-              return (
-                <li key={e.n} id={`excerpt-${e.n}`} className="row flat scroll-mt-28">
-                  <span className="cite" style={{ marginTop: 4 }}>
-                    {e.n}
-                  </span>
-                  {target ? (
-                    <Link to={`/note/${target}`} state={{ trail: [...HOME, { label: "Ask", to: "/search?mode=ask" }] }} className="grow">
-                      <h3>{title}</h3>
-                      <p className="snip">{e.text}</p>
-                      {meta.length > 0 && <div className="m">{meta.join(" · ")}</div>}
-                    </Link>
-                  ) : (
-                    <div className="grow">
-                      <h3>{title}</h3>
-                      <p className="snip">{e.text}</p>
-                    </div>
-                  )}
-                  {link && (
-                    <a href={link} target="_blank" rel="noopener noreferrer" className="link relative z-10 shrink-0">
-                      Open at source
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      )}
-    </div>
   );
 }

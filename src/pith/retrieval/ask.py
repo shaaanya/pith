@@ -21,6 +21,7 @@ sway a model; the validator guarantees only that cited numbers exist, not that t
 faithful.
 """
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 
 from pith.retrieval.search import search_ex
@@ -174,10 +175,10 @@ def _try_backend(a: Answer, g, ex: list[Excerpt], question: str) -> bool:
     return True
 
 
-def ask(services, question: str, *, limit: int = 8, retrieval_only: bool = False) -> Answer:
-    """Answer `question` from saved excerpts; degrades to retrieval-only, never raises.
+def retrieve(services, question: str, *, limit: int = 8) -> Answer:
+    """Retrieval stage: a retrieval-only `Answer` holding the numbered excerpts; never raises.
 
-    `retrieval_only` never calls a generator (host-agent mode: the caller writes the answer)."""
+    `message` is set when retrieval failed or found nothing (there is then nothing to answer)."""
     try:
         res = search_ex(services, question, limit=limit)
     except Exception as e:  # pylint: disable=broad-exception-caught  # retrieval must not crash the CLI
@@ -190,8 +191,13 @@ def ask(services, question: str, *, limit: int = 8, retrieval_only: bool = False
                warnings=list(res.warnings), egress=list(res.egress))
     if not ex:
         a.message = "no matching excerpts found"
-        return a
-    if retrieval_only:
+    return a
+
+
+def answer(services, a: Answer, *, stop: Callable[[], bool] | None = None) -> Answer:
+    """Generation stage: fill the retrieved `a` with a cited answer from the first backend that
+    works; never raises. `stop()` is checked before each backend: True ends the attempt."""
+    if not a.retrieved:
         return a
     try:
         gens = services.registry.generators("answer")
@@ -201,6 +207,19 @@ def ask(services, question: str, *, limit: int = 8, retrieval_only: bool = False
         a.message = ("no answer backend configured (add one under [tasks] answer); "
                      "showing excerpts only")
         return a
-    if not any(_try_backend(a, g, ex, question) for g in gens):
-        a.message = "all answer backends failed; showing excerpts only"
+    for g in gens:
+        if stop and stop():
+            a.message = "stopped before an answer was written; showing excerpts only"
+            return a
+        if _try_backend(a, g, a.retrieved, a.question):
+            return a
+    a.message = "all answer backends failed; showing excerpts only"
     return a
+
+
+def ask(services, question: str, *, limit: int = 8, retrieval_only: bool = False) -> Answer:
+    """Answer `question` from saved excerpts; degrades to retrieval-only, never raises.
+
+    `retrieval_only` never calls a generator (host-agent mode: the caller writes the answer)."""
+    a = retrieve(services, question, limit=limit)
+    return a if retrieval_only else answer(services, a)

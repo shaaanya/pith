@@ -202,6 +202,13 @@ export const Answer = z.object({
   message: optStr,
 });
 export type Answer = z.infer<typeof Answer>;
+/** One line of the streamed Ask reply: the sources first, then the answer, or a final error. */
+export const AskEvent = z.discriminatedUnion("type", [
+  Answer.extend({ type: z.literal("retrieved") }),
+  Answer.extend({ type: z.literal("answer") }),
+  z.object({ type: z.literal("error"), message: str }),
+]);
+export type AskEvent = z.infer<typeof AskEvent>;
 
 /** One row per pair of different notes; `matches` counts the passages that read alike. */
 export const Duplicates = z.array(

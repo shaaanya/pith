@@ -515,16 +515,25 @@ def search(s, q: str, filters: dict, limit: int = 20) -> dict:
     }
 
 
-def ask(s, q) -> dict:
-    """Answer a question from cited excerpts."""
-    q = _str({"q": q}, "q", cap=MAX_QUERY)
-    d = ask_mod.ask(s, q.strip()).to_dict()
+def ask_question(q) -> str:
+    """The validated, stripped question (ValueError when missing or too long)."""
+    return _str({"q": q}, "q", cap=MAX_QUERY).strip()
+
+
+def ask_view(s, a) -> dict:
+    """An `Answer` as the dashboard returns it: safe links, excerpts tied to their notes."""
+    d = a.to_dict()
     for e in d["retrieved"]:
         e["url"] = safe_url(e["url"])
         e["deep_link"] = safe_url(e["deep_link"])
     d["deep_links"] = [u for u in map(safe_url, d["deep_links"]) if u]
     d["retrieved"] = _with_notes(s, d["retrieved"], "source_id")
     return d
+
+
+def ask(s, q) -> dict:
+    """Answer a question from cited excerpts."""
+    return ask_view(s, ask_mod.ask(s, ask_question(q)))
 
 
 # ---- library views
