@@ -221,8 +221,10 @@ def _text_sha(ex):
 def _share_twin(s, row, ex, ct, t0):
     """Same text already ingested (e.g. via another URL): share that source. True when shared."""
     inbox_id = row["id"]
-    twin = s.conn.execute("SELECT id FROM sources WHERE text_sha256=? ORDER BY fetched_at LIMIT 1",
-                          (_text_sha(ex),)).fetchone()
+    twin = s.conn.execute(  # a source whose notes were all deleted is not shared: read it again
+        "SELECT id FROM sources WHERE text_sha256=? AND EXISTS (SELECT 1 FROM knowledge_items k"
+        " WHERE k.source_id=sources.id AND k.deleted_at IS NULL) ORDER BY fetched_at LIMIT 1",
+        (_text_sha(ex),)).fetchone()
     if not twin:
         return False
     orig = s.conn.execute("SELECT inbox_id FROM provenance_log WHERE source_id=? AND inbox_id<>?"
@@ -383,7 +385,10 @@ def _process(services, inbox_id: str):
         group.maybe_organize(s)
         return Processed()
     except NeedsClarificationError as e:
-        return NeedsClarification(e.reason)
+        # say so up front, so the dashboard does not offer a paste box that cannot help
+        why = e.reason if e.pasteable or "cannot fix this" in e.reason else \
+            f"{e.reason} (adding text cannot fix this)"
+        return NeedsClarification(why)
     except Exception as e:  # pylint: disable=broad-exception-caught  # original kept; worker retries
         msg = f"{type(e).__name__}: {e}"
         try:

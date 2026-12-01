@@ -417,9 +417,12 @@ def entry_update(s, entry_id: str, body) -> dict:
 
 
 def item_delete(s, item_id: str) -> dict:
-    """Soft-delete an item."""
-    _live_item(s, item_id)
-    knowledge.delete_item(s.conn, item_id)
+    """Soft-delete a note with everything made from the same source (its insights too), so it is
+    gone from the library and from search. The original file is kept."""
+    it = _live_item(s, item_id)
+    for (i,) in s.conn.execute("SELECT id FROM knowledge_items WHERE deleted_at IS NULL AND"
+                               " (id=? OR source_id=?)", (item_id, it["source_id"])).fetchall():
+        knowledge.delete_item(s.conn, i)
     return {"ok": True}
 
 

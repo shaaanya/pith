@@ -79,6 +79,9 @@ def _item_where(filters):
     where, args = "", []
     for name, col in _FILTERS.items():
         if name in filters:
+            if name == "kind" and filters[name] == "note":  # a note made without a model is a "summary"
+                where += " AND k.kind IN ('note','summary')"
+                continue
             where += f" AND {col}=?"
             args.append(filters[name])
     if "since" in filters:
@@ -286,6 +289,11 @@ def search_ex(services, query: str, *, limit: int = 10,  # pylint: disable=too-m
     res = SearchResult([])
     match = fts_query(query)
     filters = {k: v for k, v in (filters or {}).items() if v}
+    if filters.get("kind") == "segment":  # raw source passages only, by keyword
+        if match is not None and not set(filters) & {"topic", "provenance"}:  # those belong to notes
+            res.hits = _cap_per_source(_fts_segments(services, match, filters, CANDIDATES),
+                                       per_source)[:limit]
+        return res
     vec = _vector_lists(services, query, filters, res) if mode == "hybrid" else None
     if vec is None:
         if match is not None:

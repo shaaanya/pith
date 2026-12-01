@@ -151,6 +151,11 @@ def save_items(  # pylint: disable=too-many-locals  # one transaction, one pass
             )
             conn.execute("DELETE FROM items_fts WHERE rowid=?", (r["rid"],))
         _purge_links(conn, [r["id"] for r in old])
+        edited = conn.execute("SELECT id FROM knowledge_items WHERE source_id=? AND user_edited=1"
+                              " AND deleted_at IS NULL AND kind IN ('note','summary')"
+                              " ORDER BY created_at LIMIT 1", (source_id,)).fetchone()
+        if edited:  # the user's text is the note: no second one
+            candidates = [c for c in candidates if c.kind not in ("note", "summary")]
         for c in candidates:
             iid = new_id()
             # entities/topics live in their tables (pipeline.entities.apply), not in data_json
@@ -181,7 +186,7 @@ def save_items(  # pylint: disable=too-many-locals  # one transaction, one pass
         kinds = [c.kind for c in candidates]
         pick = next((k for k in ("note", "summary") if k in kinds), None)
         desk.rebind(conn, [r["id"] for r in old if r["kind"] in ("note", "summary")],
-                    ids[kinds.index(pick)] if pick else None)
+                    ids[kinds.index(pick)] if pick else edited["id"] if edited else None)
         if carry:
             if pick:
                 conn.execute(

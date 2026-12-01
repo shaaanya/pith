@@ -214,8 +214,12 @@ class Inbox:
             q, key = "blob_sha256=?", sha
         else:
             return None
-        return self.conn.execute(  # routed rows are connector records: never an original to fold into
+        # Routed rows are connector records: never an original to fold into. A row whose notes were
+        # all deleted is not one either: saving the same thing again must read it again.
+        return self.conn.execute(
             f"SELECT * FROM inbox_items WHERE {q} AND duplicate_of IS NULL AND status != 'routed' "
+            "AND (source_id IS NULL OR EXISTS (SELECT 1 FROM knowledge_items k WHERE"
+            " k.source_id=inbox_items.source_id AND k.deleted_at IS NULL)) "
             "ORDER BY submitted_at LIMIT 1", (key,)
         ).fetchone()
 
