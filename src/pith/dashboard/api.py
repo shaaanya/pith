@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from pith import digest as digest_mod
 from pith import doctor
-from pith.domain.display import inbox_label
+from pith.domain.display import clip, inbox_label
 from pith.inbox.ingest import handle
 from pith.retrieval import ask as ask_mod
 from pith.retrieval import search as search_mod
@@ -125,11 +125,7 @@ def _preview(s, source_id, n=240) -> str | None:
     r = s.conn.execute("SELECT body FROM knowledge_items WHERE source_id=? AND kind='note'"
                        " AND deleted_at IS NULL LIMIT 1", (source_id,)).fetchone() \
         if source_id else None
-    if r is None:
-        return None
-    lines = [x.strip("-* 0123456789.") for x in r["body"].splitlines()
-             if x.strip() and not x.startswith(("#", "**Why saved"))]
-    return " · ".join(lines)[:n] or None
+    return _lead(r["body"], n) if r else None
 
 
 def inbox_list(s, status: str | None, limit: int = 200) -> list[dict]:
@@ -501,7 +497,7 @@ def _lead(body: str, n: int = 220) -> str | None:
     """First knowledge lines of a note body (no headings, no 'Why saved'), for a list row."""
     lines = [re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", x).strip() for x in (body or "").splitlines()
              if x.strip() and not x.lstrip().startswith(("#", "**Why saved", "**Limits", "```"))]
-    return " · ".join(lines)[:n] or None
+    return clip(" · ".join(lines), n) or None
 
 
 def library(s, q: dict, limit: int = 40) -> dict:
