@@ -152,6 +152,8 @@ export const useSubmit = () =>
 
 export const useRetry = () => useInvalidating((id: string) => request(S.Ok, "POST", `/api/inbox/${id}/retry`, {}), ...refresh);
 
+export const useRemoveInbox = () => useInvalidating((id: string) => request(S.Ok, "DELETE", `/api/inbox/${id}`), ...refresh);
+
 export const useClarify = () =>
   useInvalidating((v: { id: string; text: string }) => request(S.Ok, "POST", `/api/inbox/${v.id}/clarify`, { text: v.text }), ...refresh);
 

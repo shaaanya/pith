@@ -272,3 +272,14 @@ def test_shelves_routes_over_http(client):
     assert client.req("DELETE", "/api/shelves/recipes")[0] == 200
     assert client.req("PUT", "/api/shelves")[0] == 405
 
+
+
+def test_inbox_delete_route_removes_only_dead_ends(client, svc):
+    """DELETE /api/inbox/:id forgets a stuck save; a live one is refused with 400."""
+    stuck = client.req("POST", "/api/inbox", {"text": "   "})[1]["id"]
+    svc.inbox.set_status(stuck, "failed", "boom")
+    svc.conn.execute("UPDATE jobs SET state='failed' WHERE inbox_id=?", (stuck,))
+    assert client.req("DELETE", f"/api/inbox/{stuck}")[0] == 200
+    assert client.req("GET", f"/api/inbox/{stuck}")[0] == 404
+    live = client.req("POST", "/api/inbox", {"text": "Quokkas eat grass."})[1]["id"]
+    assert client.req("DELETE", f"/api/inbox/{live}")[0] == 400

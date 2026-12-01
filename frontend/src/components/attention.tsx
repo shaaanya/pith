@@ -1,13 +1,14 @@
-import { ExternalLink, RotateCcw, ClipboardPaste } from "lucide-react";
-import { useState } from "react";
+import { ExternalLink, RotateCcw, ClipboardPaste, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { explainError, when } from "@/lib/format";
-import { useClarify, useRetry } from "@/lib/queries";
+import { useClarify, useRemoveInbox, useRetry } from "@/lib/queries";
 import type { InboxRow } from "@/lib/schemas";
 import { safeHref } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
+import { Confirm } from "./overlay";
 import { Button, Chip, Textarea } from "./ui";
 import { useToast } from "./toast";
 
@@ -17,14 +18,38 @@ const Pasted = z.object({ text: z.string().trim().min(1, "Paste the text you wan
 export function useRecover() {
   const retry = useRetry();
   const clarify = useClarify();
+  const remove = useRemoveInbox();
   const toast = useToast();
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : "That did not work.", { bad: true });
   return {
-    busy: retry.isPending || clarify.isPending,
+    busy: retry.isPending || clarify.isPending || remove.isPending,
+    remove: (id: string, done?: () => void) => remove.mutate(id, { onSuccess: () => (toast("Removed."), done?.()), onError: fail }),
     retry: (id: string) => retry.mutate(id, { onSuccess: () => toast("Trying again."), onError: fail }),
     clarify: (id: string, text: string, done?: () => void) =>
       clarify.mutate({ id, text }, { onSuccess: () => (toast("Queued with your text."), done?.()), onError: fail }),
   };
+}
+
+/** Remove a save that will not work, after a plain confirmation. Notes are never touched: it has none. */
+export function RemoveSave({ id, className, children }: { id: string; className?: string; children?: ReactNode }) {
+  const rec = useRecover();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={className} disabled={rec.busy} onClick={() => setOpen(true)}>
+        {children ?? "Remove"}
+      </button>
+      <Confirm
+        open={open}
+        onOpenChange={setOpen}
+        title="Remove this save?"
+        body="Pith forgets it and stops asking. Nothing in your library changes. You can save the link again later."
+        confirmLabel="Remove"
+        busy={rec.busy}
+        onConfirm={() => rec.remove(id, () => setOpen(false))}
+      />
+    </>
+  );
 }
 
 export function AttentionCard({
@@ -69,6 +94,12 @@ export function AttentionCard({
             <ExternalLink className="size-3.5" aria-hidden /> Open original
           </a>
         )}
+        <RemoveSave
+          id={row.id}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-soft hover:bg-panel hover:text-ink disabled:opacity-50"
+        >
+          <Trash2 className="size-3.5" aria-hidden /> Remove
+        </RemoveSave>
       </div>
       {pasting && (
         <form

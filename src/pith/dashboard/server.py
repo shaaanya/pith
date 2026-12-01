@@ -325,7 +325,8 @@ _ROUTES = (
     ("/api/desk/undo-auto", {"POST": lambda h, s, x, q: api.desk_undo_auto(s, h.json_body())}, True),
     ("/api/inbox", {"GET": lambda h, s, x, q: api.inbox_list(s, q.get("status")),
                     "POST": lambda h, s, x, q: api.inbox_submit(s, h.submission())}, True),
-    (rf"/api/inbox/{_ID}", {"GET": _inbox_item}, True),
+    (rf"/api/inbox/{_ID}", {"GET": _inbox_item,
+                            "DELETE": lambda h, s, x, q: api.inbox_remove(s, x[1])}, True),
     (rf"/api/inbox/{_ID}/retry", {"POST": _retry}, True),
     (rf"/api/inbox/{_ID}/clarify", {"POST": _clarify}, True),
     ("/api/search", {"GET": lambda h, s, x, q: api.search(

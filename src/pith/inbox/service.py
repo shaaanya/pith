@@ -289,6 +289,29 @@ class Inbox:
                 return
             self._requeue(item_id, utcnow())
 
+    def remove(self, item_id: str) -> None:
+        """Forget a save that failed or needs the user, with its jobs, events and hand-offs.
+        Only dead ends with no live note: anything else is a note to delete, not an inbox row."""
+        with self._tx():
+            row = self.get(item_id)
+            if row["status"] not in _DEAD:
+                raise ValueError("only items that failed or need you can be removed")
+            busy = self.conn.execute(
+                "SELECT 1 FROM jobs WHERE inbox_id=? AND state IN ('pending','running')", (item_id,)
+            ).fetchone()
+            if busy:
+                raise ValueError("this item is being worked on; try again when it stops")
+            if row["source_id"] and self.conn.execute(
+                    "SELECT 1 FROM knowledge_items WHERE source_id=? AND deleted_at IS NULL",
+                    (row["source_id"],)).fetchone():
+                raise ValueError("this save has notes; delete the note instead")
+            if self.conn.execute("SELECT 1 FROM inbox_items WHERE duplicate_of=?",
+                                 (item_id,)).fetchone():
+                raise ValueError("other saves point to this one")
+            for table in ("jobs", "processing_events", "external_ids", "deliveries"):
+                self.conn.execute(f"DELETE FROM {table} WHERE inbox_id=?", (item_id,))
+            self.conn.execute("DELETE FROM inbox_items WHERE id=?", (item_id,))
+
     def note_and_requeue(self, item_id: str, text: str) -> bool:
         """Add the user's own words, then re-run the note. A routed item has no note to rebuild and
         its hand-off is not idempotent, so there the words are kept and nothing runs: False."""

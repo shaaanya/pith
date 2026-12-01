@@ -176,6 +176,12 @@ def retry(s, iid: str) -> dict:
     return {"ok": True}
 
 
+def inbox_remove(s, iid: str) -> dict:
+    """Forget a failed or needs-you save that produced no note."""
+    s.inbox.remove(_id(iid))
+    return {"ok": True}
+
+
 def clarify(s, iid: str, text) -> dict:
     """Attach the user clarification to an item and re-queue it."""
     t = _str({"text": text}, "text")
