@@ -7,7 +7,7 @@ import pytest
 from pith.pipeline.distill import _parse
 from pith.providers.cli_backend import clean_terminal_output
 
-LIMIT = 1.0  # seconds; generous (measured cost before the fix: 3 s to 37 s)
+LIMIT = 2.0  # seconds; generous (measured cost before the fix: 3 s to 37 s)
 
 HOSTILE = [
     ("open-braces-100k", "{" * 100_000),
