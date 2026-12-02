@@ -186,7 +186,7 @@ function RefRow({ placed }: { placed: Placed }) {
           {isNew(item.created_at) && <span className="mr-2 inline-block size-2 rounded-full bg-acc align-middle" role="img" aria-label="New since your last visit" />}
           {title}
         </h3>
-        {lead && <div className="m line-clamp-2">{lead}</div>}
+        {lead && <div className="m clamp-words">{lead}</div>}
         <div className="m">
           {[item.host, ...item.topics.slice(0, 3).map((t) => `#${t}`), when(item.created_at), placed.placement.by === "you" ? placed.placement.why : ""]
             .filter(Boolean)

@@ -7,7 +7,7 @@ import sqlite3
 import time
 from urllib.parse import urlparse
 
-from pith.domain.display import submitted_url
+from pith.domain.display import clip, plain, submitted_url
 from pith.domain.models import SegmentIn
 from pith.ids import utcnow
 from pith.jobs import require_lease
@@ -64,7 +64,7 @@ def _from_clarification(conn, row, err):
         raise NeedsClarificationError(f"{err.reason} (pasted text cannot fix this)") from None
     _stage(conn, row["id"], "user_text", time.monotonic(),
            f"text supplied by the user; original url: {row['canonical_url'] or '-'}")
-    return Extracted(text.splitlines()[0][:80], None, None, "note", text,
+    return Extracted(clip(plain(text.splitlines()[0]), 80), None, None, "note", text,
                      original_sha=row["blob_sha256"], extractor="user_clarification")
 
 

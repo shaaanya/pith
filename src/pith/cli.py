@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import cast
 
 from pith.config import ConfigError, load_config
-from pith.domain.display import inbox_label
+from pith.domain.display import display_title, inbox_label
 from pith.services import build
 
 
@@ -227,7 +227,7 @@ def _clarify(a):
 
 
 def _cite_line(n, title, url, locator):
-    return " \u2014 ".join([f"[{n}] {title}", *(p for p in (url, locator) if p)])
+    return " \u2014 ".join([f"[{n}] {display_title(title)}", *(p for p in (url, locator) if p)])
 
 
 def _search(a):

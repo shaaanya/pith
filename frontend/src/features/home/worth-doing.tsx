@@ -1,12 +1,17 @@
+import { plainMd } from "@/lib/format";
 import type { ShelfData } from "@/lib/shelf-data";
 import type { Placed } from "@/lib/shelves";
 
 /** The part of the lead that is not just the (truncated) title repeated. */
 export function leadOf(p: Placed): string {
   const { title, lead } = p.item;
-  const stem = (title ?? "").replace(/[….]+$/, "").trim();
+  const stem = plainMd(title ?? "")
+    .replace(/[….]+$/, "")
+    .trim();
   if (lead && stem.length > 12 && lead.trim().replace(/[….]+$/, "") === stem) return "";
-  if (lead && stem.length > 12 && lead.startsWith(stem)) return lead.slice(stem.length).replace(/^[\s….,:;-]+/, "");
+  // Only drop the repeated title when it ends on a word: a title cut mid-word must not start the lead mid-word.
+  if (lead && stem.length > 12 && lead.startsWith(stem) && !/\w/.test(lead.charAt(stem.length)))
+    return lead.slice(stem.length).replace(/^[\s….,:;·-]+/, "");
   return lead ?? "";
 }
 

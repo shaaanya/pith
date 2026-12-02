@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from pith import digest as digest_mod
 from pith import doctor
-from pith.domain.display import clip, inbox_label
+from pith.domain.display import clip, inbox_label, plain
 from pith.inbox.ingest import handle, safe_filename
 from pith.retrieval import ask as ask_mod
 from pith.retrieval import search as search_mod
@@ -548,10 +548,11 @@ _NOTE = knowledge.NOTE_SQL
 
 
 def _lead(body: str, n: int = 220) -> str | None:
-    """First knowledge lines of a note body (no headings, no 'Why saved'), for a list row."""
-    lines = [re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", x).strip() for x in (body or "").splitlines()
+    """First knowledge lines of a note body as plain text (no headings, no 'Why saved', no
+    Markdown), cut at a word boundary, for a list row."""
+    lines = [plain(re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", x)) for x in (body or "").splitlines()
              if x.strip() and not x.lstrip().startswith(("#", "**Why saved", "**Limits", "```"))]
-    return clip(" · ".join(lines), n) or None
+    return clip(" · ".join(x for x in lines if x), n) or None
 
 
 def library(s, q: dict, limit: int = 40) -> dict:

@@ -298,9 +298,8 @@
 }
 .row h3 {
   font: 400 clamp(19px, 0.3vw + 16px, 23px) / 1.4 var(--font-serif);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-height: calc(2 * 1lh);
   overflow: hidden;
   overflow-wrap: anywhere;
 }
@@ -445,9 +444,8 @@
   font: 400 clamp(22px, 1vw + 14px, 30px) / 1.2 var(--font-serif);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-height: calc(2 * 1lh);
   overflow: hidden;
 }
 .sheet .sm {
@@ -457,9 +455,8 @@
 .sheet .ex {
   font: 400 16px/1.5 var(--font-serif);
   color: var(--soft);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-height: calc(3 * 1lh);
   overflow: hidden;
   overflow-wrap: anywhere;
 }
@@ -534,9 +531,8 @@ a.sheet.last:hover {
   font: 400 16px / 1.3 var(--font-serif);
   min-width: 0;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-height: calc(2 * 1lh);
   overflow: hidden;
 }
 .mini .m {
@@ -558,9 +554,8 @@ a.sheet.last:hover {
 .again .why {
   font: 400 15px/1.45 var(--font-serif);
   color: var(--soft);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-height: calc(3 * 1lh);
   overflow: hidden;
 }
 .again .m {
@@ -916,14 +911,20 @@ a.sheet.last:hover {
   max-width: none;
 }
 
+/* Clamps hide whole lines (max-height in lines) instead of -webkit-line-clamp, whose ellipsis cuts mid-word. */
+.clamp-words {
+  display: block;
+  max-height: calc(var(--lines, 2) * 1lh);
+  overflow: hidden;
+}
+
 /* Search results and answer sources: the matching passage under the title */
 .row .snip {
   font: 400 15px/1.55 var(--font-serif);
   color: var(--soft);
   margin-top: 4px;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-height: calc(3 * 1lh);
   overflow: hidden;
   overflow-wrap: anywhere;
 }

@@ -9,7 +9,7 @@ import datetime as dt
 import time
 from collections.abc import Callable
 
-from pith.domain.display import clip
+from pith.domain.display import clip, display_title, plain
 from pith.store import reminders
 
 EVERY = 60.0
@@ -17,9 +17,9 @@ EVERY = 60.0
 
 def message(row: dict) -> str:
     """The text for one `reminders.due()` row: what it is, then the source link when it has one."""
-    title = clip(row.get("title") or "a note", 120).rstrip(" .")
+    title = display_title(row.get("title") or "a note", 120).rstrip(" .")
     if row["kind"] == "entry":
-        head = f"You asked to see this today: “{clip(row['text'], 200)}”, from {title}."
+        head = f"You asked to see this today: “{clip(plain(row['text']), 200)}”, from {title}."
     else:
         head = f"You asked to see this today: {title}."
     url = row.get("url") or ""

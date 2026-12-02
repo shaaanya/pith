@@ -6,7 +6,7 @@ import { AttachFile, AttentionCard, LoginHelp, RemoveSave, useRecover } from "@/
 import { Crumbs } from "@/components/page";
 import { useToast } from "@/components/toast";
 import { Checkbox, EmptyState, ErrorState, Skeleton } from "@/components/ui";
-import { captionOf, cleanTitle, explainError, fullDate, plural, when } from "@/lib/format";
+import { captionOf, clip, cleanTitle, explainError, fullDate, plural, urlLabel, when } from "@/lib/format";
 import { isNew } from "@/lib/local";
 import { useAppState, useInbox, useInboxDetail, useRetry } from "@/lib/queries";
 import type { InboxRow, InboxStatus } from "@/lib/schemas";
@@ -57,20 +57,12 @@ function nameOf(row: InboxRow): string {
     const label = host ? host.charAt(0).toUpperCase() + host.slice(1) : "";
     return `${label} ${seg ? KIND[seg] : "link"} from ${when(row.submitted_at)}`.trim();
   } catch {
-    return cleanTitle(row.what).slice(0, 60);
+    return clip(cleanTitle(row.what), 60);
   }
 }
 
 /** A captured link reads as "instagram.com · reel/DgK_JN9z", not the whole tracking URL. */
-function friendlyWhat(what: string): string {
-  try {
-    const u = new URL(what);
-    const path = u.pathname.replace(/\/$/, "").replace(/^\//, "");
-    return `${u.host.replace(/^www\./, "")}${path ? ` · ${path.length > 28 ? `${path.slice(0, 28)}…` : path}` : ""}`;
-  } catch {
-    return cleanTitle(what);
-  }
-}
+const friendlyWhat = (what: string) => urlLabel(what) ?? cleanTitle(what);
 
 /** Needs you, from mock B: one save at a time, plain words, no rush. Everything else is one tap away. */
 export function Inbox() {
@@ -372,7 +364,7 @@ function InboxItem({
           {e ? (
             <div className="m line-clamp-1">{e.detail && e.detail !== e.title ? `${e.title} · ${e.detail}` : e.title}</div>
           ) : row.preview ? (
-            <div className="m line-clamp-2">{row.preview}</div>
+            <div className="m clamp-words">{row.preview}</div>
           ) : row.user_context ? (
             <div className="m line-clamp-1">Why: {row.user_context}</div>
           ) : null}

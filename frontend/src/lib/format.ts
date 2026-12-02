@@ -35,8 +35,7 @@ export const fullDate = (iso: string) => full.format(toDate(iso));
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-/** The note title the backend derives is a truncated first line; trim file paths to the name. */
-/** Poorly extracted text must not show raw Markdown: keep the words, drop the markup. */
+/** Poorly extracted text must not show raw Markdown: keep the words, drop the markup. Mirrors `plain` in domain/display.py. */
 export const plainMd = (x: string) =>
   x
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
@@ -45,6 +44,30 @@ export const plainMd = (x: string) =>
     .replace(/(\*\*|__|\*|`)/g, "")
     .trim();
 
+/** Cut at a word boundary to at most n characters, with "…" when cut. Mirrors `clip` in domain/display.py. */
+export function clip(text: string, n: number): string {
+  const t = text.trim();
+  if (t.length <= n) return t;
+  let room = t.slice(0, Math.max(n - 1, 1));
+  const words = room.split(/\s+/).filter(Boolean);
+  if (!/\s/.test(t.charAt(room.length)) && words.length > 1)
+    room = room.slice(0, room.trimEnd().lastIndexOf(words[words.length - 1] ?? ""));
+  return `${room.replace(/[\s,;:·\-–—]+$/, "")}…`;
+}
+
+/** A link as "github.com · astral-sh/uv": no scheme, www, query or fragment. Mirrors `url_label` in domain/display.py. */
+export function urlLabel(url: string): string | null {
+  try {
+    const u = new URL(url.trim());
+    const path = u.pathname.replace(/^\/+|\/+$/g, "");
+    const host = u.host.replace(/^www\./, "");
+    return path ? `${host} · ${path.length > 28 ? `${path.slice(0, 28)}…` : path}` : host;
+  } catch {
+    return null;
+  }
+}
+
+/** A note title as people should read it: plain words, a bare URL as host and path, a file path as its name. */
 export function cleanTitle(t: string | null | undefined, fallback?: string | null): string {
   const s = plainMd(t ?? "");
   // Link notes without a model arrive titled just "Summary": show what they are about instead.
@@ -52,8 +75,9 @@ export function cleanTitle(t: string | null | undefined, fallback?: string | nul
     (!s || /^summary$/i.test(s) || /\.(jpe?g|png|heic|webp|gif)$/i.test(s) || /^(video|photo|reel|post|clip)s? by\b/i.test(s)) &&
     fallback?.trim()
   )
-    return cleanTitle(plainMd(fallback).slice(0, 90));
+    return cleanTitle(clip(plainMd(fallback).replace(/\s+/g, " "), 90));
   if (!s) return "Untitled";
+  if (/^https?:\/\/\S+$/i.test(s)) return urlLabel(s) ?? s;
   if (s.startsWith("/") && s.includes("/")) return s.split("/").filter(Boolean).pop() ?? s;
   // Derived titles are the first ~80 characters of the text, cut mid-word: end them at a sentence break.
   if (s.length >= 70) {
@@ -148,4 +172,5 @@ export function needsLogin(error: string | null | undefined): boolean {
   return /\blog ?in\b|sign in|cookies/i.test(error ?? "");
 }
 
-export const COOKIE_HELP = "https://github.com/shaaanya/pith/blob/main/docs/configuration.md#instagram-threads-and-tiktok-login-walled-links";
+export const COOKIE_HELP =
+  "https://github.com/shaaanya/pith/blob/main/docs/configuration.md#instagram-threads-and-tiktok-login-walled-links";

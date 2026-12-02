@@ -41,7 +41,7 @@ export function NoteRow({
           {title}
           {item.flagged && <Flag className="ml-2 inline size-3.5 text-warn" aria-label="Flagged" />}
         </h3>
-        {takeaway && <p data-testid="takeaway" className="mt-1 line-clamp-1 text-[15px] text-soft">{takeaway}</p>}
+        {takeaway && <p data-testid="takeaway" className="clamp-words mt-1 text-[15px] text-soft [--lines:1]">{takeaway}</p>}
         <div className="m">{[sourceOf(item), when(item.created_at)].filter(Boolean).join(" · ")}</div>
         {item.intent && <div className="m line-clamp-1">Why saved: {item.intent}</div>}
       </Link>

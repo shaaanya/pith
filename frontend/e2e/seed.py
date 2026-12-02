@@ -122,6 +122,23 @@ kubernetes_note = note(
 conn.execute("INSERT INTO relations(item_a,item_b,type,score) VALUES (?,?,?,?)",
              (replication_note, kubernetes_note, "related", 0.8))
 
+# Titles and leads as poor extraction leaves them: Markdown, a bare URL, a lead whose 220th
+# character falls mid-word ("without"). Home and Library must show them as clean text.
+note(
+    "**Bold** and [a link](https://x.test)", "https://x.test/", "web", "web", 6, ["baking"],
+    [("fact", "**Rye** flour holds more water than [wheat](https://x.test/wheat) flour")],
+)
+note(
+    "https://www.example.com/articles/slow-cooking-beans/?utm_source=share", None, "unknown", "note", 7, ["food"],
+    [("step", "Soak dried beans overnight, then simmer them with a bay leaf for about two hours")],
+)
+note(
+    "Bread dough hydration", None, "unknown", "note", 11, ["baking"],
+    [("fact", "Hydration is the weight of water divided by the weight of flour, so 350g of water in 500g of flour is a 70 percent dough"),
+     ("fact", "Higher hydration gives a more open crumb but a stickier dough that is harder to shape by hand without practice and a bench scraper"),
+     ("step", "Start around 65 percent with supermarket bread flour")],
+)
+
 note("A random thought about naming things", None, "unknown", "note", 1, [], [("claim", "Names should say what, not how")])
 
 # A failed Instagram item: login-walled, the classic reel failure.

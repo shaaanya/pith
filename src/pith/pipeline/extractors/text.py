@@ -1,11 +1,12 @@
 """Extractor for plain text, notes and code."""
+from pith.domain.display import clip, plain
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
 
 
 def _title(text: str) -> str:
     first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-    return first.lstrip("# ").strip()[:80] or "Untitled note"
+    return clip(plain(first), 80) or "Untitled note"
 
 
 @register("note", "text", "code")
