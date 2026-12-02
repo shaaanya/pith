@@ -64,3 +64,11 @@ flowchart LR
 - A fact the source does not support is dropped. Incomplete beats wrong.
 - On 14 synthetic cases with `gemma4:e4b`: recall 0.99, no blocking failures
   (benchmark: [`eval/notes`](../eval/notes)).
+
+## What a note looks like
+
+Steps, facts and warnings are kept apart, and each one links back to the passage it came from.
+
+![A saved note: why it was saved, a reminder, then steps, facts, warnings and resources, each with a link to its source passage](assets/reader.png)
+
+The screenshots in this repository come from `pnpm screenshots` in `frontend/`, which seeds a throwaway home.
