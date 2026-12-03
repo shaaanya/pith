@@ -51,6 +51,7 @@ To add a model or set up the Telegram bot, see [Getting started](docs/getting-st
 - [How it works](docs/how-it-works.md): the pipeline from save to answer, and how a note is checked
 - [Configuration](docs/configuration.md): all settings (also commented in `config.sample.toml`)
 - [Backends](docs/backends.md): models and which task uses which
+- [Known limitations](docs/limitations.md): what Pith does not do yet
 - [Connectors](docs/connectors.md) and the [inbox contract](docs/inbox-contract.md): sending items in from your own tools
 
 ## Development

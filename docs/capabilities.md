@@ -20,7 +20,7 @@ Channels only receive: they never reply to what you send. The Telegram bot can a
 | Input | How |
 |---|---|
 | Web pages, articles, Reddit threads | Fetched and reduced to the main text (no JavaScript rendering) |
-| PDF | Text per page (scanned PDFs need clarification: no PDF OCR yet) |
+| PDF | Text per page; scanned PDFs are read with tesseract and poppler (first 30 pages) |
 | Word, PowerPoint, Excel | Text extraction |
 | Images, screenshots | OCR (tesseract; wrapped lines joined, stray marks dropped), or a vision model if you configure one |
 | YouTube and other video | Existing captions first; transcription (whisper.cpp) only if there are none. Use a multilingual model with `language = "auto"` for non-English audio |
@@ -28,7 +28,7 @@ Channels only receive: they never reply to what you send. The Telegram bot can a
 | Instagram, Threads, TikTok | Often works without a login. A login wall or rate limit is retried, then the public caption is saved as a note marked partial. Optional: reuse a throwaway account's browser cookies ([configuration.md](configuration.md#instagram-threads-and-tiktok-login-walled-links)) |
 | Plain text, code, notes | Stored as written |
 
-When Pith cannot read something it says so in plain words and asks you for help (paste the transcript,
+What it cannot do yet is listed in [limitations.md](limitations.md). When Pith cannot read something it says so in plain words and asks you for help (paste the transcript,
 attach the file) instead of guessing.
 
 ## Understand: one note per source
