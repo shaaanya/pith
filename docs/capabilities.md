@@ -8,7 +8,8 @@
 | Drop folder | Put a file, `.url`, `.webloc` or a text file of links in `<home>/inbox` | Files, iCloud/Dropbox-synced folders |
 | Dashboard | Paste, drop or attach anywhere on the page (press `n`) | Saving from the laptop |
 | CLI | `pith submit "<url or text>" --why "..."` or `--file PATH` | Scripts and terminals |
-| HTTP endpoint | `POST /v1/inbox` with a token (`pith serve-http`) | iOS Shortcut, bookmarklet, your own tools |
+| HTTP endpoint | `POST /v1/inbox` with a token (`pith serve-http`) | [iOS Shortcut](recipes/ios-shortcut.md), your own tools |
+| Bookmarklet | Opens the dashboard's save dialog with the current page filled in ([recipe](recipes/bookmarklet.md)) | Saving from the browser on your computer |
 | Telegram export | `pith import-telegram result.json` | Backfilling an old chat |
 
 Every way goes through the same single entry point, the inbox, so they all behave alike: the same item is

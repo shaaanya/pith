@@ -47,6 +47,7 @@ To add a model or set up the Telegram bot, see [Getting started](docs/getting-st
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, add a model, save from your phone
+- Save from your [browser](docs/recipes/bookmarklet.md) or [iPhone](docs/recipes/ios-shortcut.md): a bookmarklet and an iOS Shortcut
 - [What Pith can do](docs/capabilities.md): every input it reads and every way to use it
 - [How it works](docs/how-it-works.md): the pipeline from save to answer, and how a note is checked
 - [Configuration](docs/configuration.md): all settings (also commented in `config.sample.toml`)

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useSearchParams } from "react-router";
 import { Modal } from "@/components/overlay";
 import { useToast } from "@/components/toast";
 import { Button, Label, Textarea, Input } from "@/components/ui";
@@ -28,6 +29,17 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const [dragging, setDragging] = useState(false);
   const submit = useSubmit();
   const toast = useToast();
+  const [draft, setDraft] = useState("");
+  const [params, setParams] = useSearchParams();
+
+  // `#/?save=<link>` (the bookmarklet) only fills the dialog: any site can open it, so saving takes a click.
+  useEffect(() => {
+    const link = params.get("save");
+    if (link === null) return;
+    setDraft(link);
+    setOpen(true);
+    setParams((p) => (p.delete("save"), p), { replace: true });
+  }, [params, setParams]);
 
   const report = useCallback(
     (r: { duplicate?: boolean }) => toast(r.duplicate ? "Already saved. Pith will not read it twice." : "Saved. Pith is reading it now."),
@@ -79,7 +91,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      <CaptureDialog open={isOpen} onOpenChange={setOpen} />
+      <CaptureDialog open={isOpen} draft={draft} onOpenChange={(o) => (setOpen(o), o || setDraft(""))} />
       {dragging && (
         <div
           aria-hidden
@@ -92,7 +104,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function CaptureDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function CaptureDialog({ open, draft, onOpenChange }: { open: boolean; draft: string; onOpenChange: (o: boolean) => void }) {
   const { saveFiles, saveText } = useCapture();
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -105,6 +117,10 @@ function CaptureDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
       setFiles([]);
     }
   }, [open, form]);
+
+  useEffect(() => {
+    if (draft) form.setValue("text", draft);
+  }, [draft, form]);
 
   const onSubmit = form.handleSubmit(async (v) => {
     if (!v.text && files.length === 0) {

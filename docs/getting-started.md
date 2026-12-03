@@ -78,7 +78,9 @@ until you set `[privacy] allow_remote = true`.
    file, photo or voice message to the bot. It never replies in words; it reacts 👍 to your message when the item is processed and 😢 when it failed or needs input. The item appears in the
    dashboard's Inbox and becomes a note.
 
-Other ways to capture (drop folder, HTTP endpoint for an iOS Shortcut, CLI): [capabilities.md](capabilities.md).
+Without Telegram: an [iOS Shortcut](recipes/ios-shortcut.md) from the phone, or a
+[bookmarklet](recipes/bookmarklet.md) in the browser on your computer. Every way to capture:
+[capabilities.md](capabilities.md).
 
 ## 4. Use it
 
