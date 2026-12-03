@@ -1,11 +1,14 @@
 """Counts-only check of saved reels/videos in the owner's Pith home. Never prints or stores content.
 
 Flags items whose transcript script differs from the caption script (an English-only whisper
-model reading Russian audio, for example).  Usage: python eval/content/check_saved_reels.py [db]
+model reading Russian audio, for example).
+Usage: uv run python eval/content/check_saved_reels.py [db]
 """
 import sqlite3
 import sys
 from pathlib import Path
+
+from pith.config import resolve_home
 
 THRESHOLD = 0.3  # share of letters that are Cyrillic for a text to count as Cyrillic
 
@@ -40,6 +43,6 @@ def check(db: Path) -> dict:
 
 
 if __name__ == "__main__":
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / "InfoParser" / "infoparser.db"
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else resolve_home() / "infoparser.db"
     for k, v in check(path).items():
         print(f"{k}: {v}")

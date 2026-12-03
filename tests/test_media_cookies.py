@@ -8,7 +8,7 @@ from pith.pipeline.detect import detect
 from pith.pipeline.extractors import media
 from pith.pipeline.extractors.base import NeedsClarificationError
 
-IG = "https://www.instagram.com/reel/Df0DlMHzy/"
+IG = "https://www.instagram.com/reel/DFAKEreel/"
 
 
 @pytest.fixture(autouse=True)

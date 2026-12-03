@@ -57,14 +57,8 @@ To add a model or set up the Telegram bot, see [Getting started](docs/getting-st
 
 ## Development
 
-```sh
-uv run pytest -q                               # Python tests
-cd frontend && pnpm install && pnpm test       # dashboard tests (pnpm e2e for end-to-end)
-```
-
-The dashboard source is in `frontend/`. `pnpm build` writes `src/pith/dashboard/static/index.html`, which is
-committed so a Python-only install needs no Node. Do not edit that file by hand. For live work, `pnpm dev`
-proxies `/api` to a running `pith` (set `PITH_URL` and `PITH_TOKEN`).
+`uv run pytest -q` runs the Python tests. Setup, the dashboard build and pull requests are covered in
+[CONTRIBUTING.md](CONTRIBUTING.md); report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## Status
 

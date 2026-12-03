@@ -55,8 +55,8 @@ def test_detect_platform():
 
 
 def test_share_tracking_params_do_not_split_social_posts():
-    base = "https://instagram.com/reel/Dfxp9--iVS_"
-    for u in ("https://www.instagram.com/reel/Dfxp9--iVS_/",
-              "https://www.instagram.com/reel/Dfxp9--iVS_/?cplk=MTNvaWFyaHEyZ28zYQ%3D%3D",
-              "https://www.instagram.com/reel/Dfxp9--iVS_/?dlrf=MTNvaWFyaHEyZ28zYQ==&igsh=abc"):
+    base = "https://instagram.com/reel/DFAKE--iDx_"
+    for u in ("https://www.instagram.com/reel/DFAKE--iDx_/",
+              "https://www.instagram.com/reel/DFAKE--iDx_/?cplk=bm90LWEtc2hhcmUtaWQ%3D",
+              "https://www.instagram.com/reel/DFAKE--iDx_/?dlrf=ZmFrZS1zaGFyZQ==&igsh=abc"):
         assert canonicalize_url(u) == base

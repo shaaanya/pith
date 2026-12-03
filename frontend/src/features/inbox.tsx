@@ -61,7 +61,7 @@ function nameOf(row: InboxRow): string {
   }
 }
 
-/** A captured link reads as "instagram.com · reel/DgK_JN9z", not the whole tracking URL. */
+/** A captured link reads as "instagram.com · reel/DFAKE_id", not the whole tracking URL. */
 const friendlyWhat = (what: string) => urlLabel(what) ?? cleanTitle(what);
 
 /** Needs you, from mock B: one save at a time, plain words, no rush. Everything else is one tap away. */
