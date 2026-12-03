@@ -11,9 +11,13 @@ const TOKEN = "shots-token-0123456789";
 const repo = resolve(import.meta.dirname, "../..");
 const out = join(repo, "docs/assets");
 const home = mkdtempSync(join(tmpdir(), "pith-shots-"));
-if (spawnSync("uv", ["run", "pith", "--home", home, "init"], { cwd: repo, stdio: "ignore" }).status !== 0) throw new Error("pith init failed");
+if (spawnSync("uv", ["run", "pith", "--home", home, "init"], { cwd: repo, stdio: "ignore" }).status !== 0)
+  throw new Error("pith init failed");
 writeFileSync(join(home, "http_token"), TOKEN, { mode: 0o600 });
-writeFileSync(join(home, "config.toml"), `[backends.heuristic]\ntype = "heuristic"\n\n[tasks]\ndistill = ["heuristic"]\nclassify = ["heuristic"]\n`);
+writeFileSync(
+  join(home, "config.toml"),
+  `[backends.heuristic]\ntype = "heuristic"\n\n[tasks]\ndistill = ["heuristic"]\nclassify = ["heuristic"]\n`,
+);
 
 const seeded = spawnSync("uv", ["run", "python", "frontend/e2e/readme_seed.py", home], { cwd: repo, stdio: "inherit" });
 if (seeded.status !== 0) throw new Error("readme_seed.py failed");
@@ -58,7 +62,10 @@ try {
   });
 
   const browser = await chromium.launch();
-  for (const [theme, suffix] of [["light", ""], ["dark", "-dark"]]) {
+  for (const [theme, suffix] of [
+    ["light", ""],
+    ["dark", "-dark"],
+  ]) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: theme });
     await page.goto(`${base}/?token=${TOKEN}`);
     await page.goto(`${base}/#/`);
