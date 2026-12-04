@@ -76,6 +76,7 @@ def _running(tmp_path, monkeypatch):
     def save(**values):
         servers[0].apply_config(settings.write_channel(cfg, "fake", values))
 
+    assert servers[0].runs_channels is True  # what the dashboard's channel status reports
     yield log, save, cfg
     log.release.set()
     began = time.monotonic()

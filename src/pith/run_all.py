@@ -181,6 +181,7 @@ def run(cfg, port: int = 8777, *,  # pylint: disable=too-many-arguments  # publi
         if server:  # a settings save swaps the model registry of the worker too, no restart
             server.listeners.append(lambda reg: [setattr(x, "registry", reg) for x in list(live)])
             if watch:
+                server.runs_channels = True
                 server.listeners.append(lambda _: channels.apply())
         starts = [threads.add("worker", lambda conns: _worker(cfg, stop, conns, live)),
                   threads.add("model-watch", lambda conns: _model_watch(cfg, stop, conns, live))]

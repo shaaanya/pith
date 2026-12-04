@@ -27,7 +27,7 @@ from importlib import resources
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from pith import settings
-from pith.dashboard import api, stream
+from pith.dashboard import api, channels_api, stream
 from pith.inbox.ingest import LOOPBACK, QuietHandler, load_token
 from pith.inbox.service import Inbox
 from pith.jobs import JobQueue
@@ -369,6 +369,11 @@ _ROUTES = (
      {"GET": lambda h, s, x, q: getattr(api, x[1])(s)}, False),
     ("/api/blob/([^/]+)", {"GET": _blob}, True),
     ("/api/config", {"GET": lambda h, s, x, q: settings.view(s.cfg), "POST": _config_save}, True),
+    ("/api/channels", {"GET": channels_api.overview}, True),
+    ("/api/channels/(telegram|imap)", {"POST": channels_api.connect_channel,
+                                       "DELETE": channels_api.disconnect}, True),
+    ("/api/channels/(telegram|imap)/test", {"POST": channels_api.check_channel}, True),
+    ("/api/channels/telegram/pair", {"POST": channels_api.pair}, True),
     ("/api/providers/detect", {"GET": lambda h, s, x, q: {"providers": settings.detect()}}, True),
     ("/api/models", {"GET": lambda h, s, x, q: {"models": settings.list_models(q.get("base_url"))}},
      True),
@@ -384,6 +389,7 @@ class DashboardServer(ThreadingHTTPServer):
         self.services, self.token, self.bind_host, self.index = services, token, host, _index_html()
         self.worker = _static("sw.js")
         self.listeners = []  # called with the new Registry after a settings or channel save
+        self.runs_channels = False  # set by `pith run` when it starts channel threads
         super().__init__((host, port), _Handler)
 
     def apply_config(self, new) -> None:

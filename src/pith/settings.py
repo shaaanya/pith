@@ -10,7 +10,9 @@ Safety rules:
 - Only UI_TYPES backends can be added or changed here. Types that name a program to execute (cli,
   tesseract, whisper_cpp) pass through untouched and can only be edited in the file, so a stolen
   dashboard token cannot turn into code execution.
-- API keys are never accepted: a backend names an environment variable (api_key_env)."""
+- API keys are never accepted: a backend names an environment variable (api_key_env). The one
+  exception is channel secrets (Telegram bot token, mail app password), taken by
+  dashboard.channels_api: write-only, stored in 0600 files in the Pith home, never in the config."""
 from __future__ import annotations
 
 import dataclasses

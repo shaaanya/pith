@@ -68,6 +68,9 @@ thing; it is written from the documentation of that tool and may not work.
 
 - The dashboard and the HTTP endpoint listen on `127.0.0.1` by default. A non-loopback address is refused unless a
   token is set. There are no user accounts: whoever has the token has everything.
+- The dashboard API accepts two secrets, the Telegram bot token and the mail app password (model API keys are
+  still never accepted). They are saved to files in the Pith home that only your user can read, and are never sent
+  back. If you serve the dashboard beyond `127.0.0.1`, they cross that network unencrypted when you save them.
 - Remote models are off until you set `allow_remote = true`. `pith egress` shows what was sent.
 - Saved pages and files are untrusted text. Pith delimits them and validates model output, which reduces prompt
   injection but is not proof against it: a hostile page may still sway a model. In host-agent mode the text goes to
