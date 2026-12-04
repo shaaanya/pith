@@ -62,3 +62,20 @@ def test_run_channel_logs_errors_so_a_foreground_run_shows_them(svc, caplog):
     with caplog.at_level("WARNING"):
         run_channel(Fake([RuntimeError("no token")], stop), st, stop, max_backoff=0.05)
     assert "fake" in caplog.text and "no token" in caplog.text
+
+
+def test_reset_shuts_out_writers_made_before_it(svc):
+    """A poll in flight during a disconnect cannot write its cursor back."""
+    stale = ChannelState(svc.conn, "a")
+    stale.set("offset", "5")
+    ChannelState(svc.conn, "a").reset()
+    stale.set("offset", "6")
+    assert stale.get("offset") is None
+    fresh = ChannelState(svc.conn, "a")
+    fresh.set("offset", "1")
+    assert fresh.get("offset") == "1"
+    fresh.reset()
+    stale.set("offset", "7")
+    assert fresh.get("offset") is None
+    fresh.set("offset", "2")
+    assert fresh.get("offset") == "2"

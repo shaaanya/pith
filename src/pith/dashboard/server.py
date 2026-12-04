@@ -383,16 +383,17 @@ class DashboardServer(ThreadingHTTPServer):
     def __init__(self, services, host: str, port: int, token: str):
         self.services, self.token, self.bind_host, self.index = services, token, host, _index_html()
         self.worker = _static("sw.js")
-        self.listeners = []  # called with the new Registry after a settings save
+        self.listeners = []  # called with the new Registry after a settings or channel save
         super().__init__((host, port), _Handler)
 
     def apply_config(self, new) -> None:
-        """Make a saved (already validated) config live: backends, task routing, allow_remote.
+        """Make a saved (already validated) config live: backends, task routing, allow_remote,
+        channels.
         In-flight calls finish on the old registry; the next call uses the new one."""
         reg = Registry.from_config(new)
         cfg = self.services.cfg
-        cfg.backends, cfg.tasks, cfg.allow_remote, cfg.source = (
-            new.backends, new.tasks, new.allow_remote, new.source)
+        cfg.backends, cfg.tasks, cfg.allow_remote, cfg.source, cfg.channels = (
+            new.backends, new.tasks, new.allow_remote, new.source, new.channels)
         self.services.registry = reg
         for fn in self.listeners:
             fn(reg)

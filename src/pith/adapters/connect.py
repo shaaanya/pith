@@ -209,7 +209,7 @@ def connect_imap(svc, values: Mapping | None = None, *, env: Mapping = os.enviro
     before = (old.get("host"), old.get("user"), old.get("folder", "Pith"))
     if before != (section["host"], section["user"], section["folder"]):
         # message numbers of another mailbox or folder mean nothing here
-        svc.conn.execute("DELETE FROM channel_state WHERE channel='imap'")
+        ChannelState(svc.conn, "imap").reset()
     return cfg
 
 
@@ -222,5 +222,5 @@ def disconnect(svc, name: str) -> Config:
     except OSError as e:
         raise ValueError(f"cannot delete the saved secret: {e}") from e
     cfg = settings.write_channel(svc.cfg, name, {"enabled": False})
-    svc.conn.execute("DELETE FROM channel_state WHERE channel=?", (name,))
+    ChannelState(svc.conn, name).reset()
     return cfg

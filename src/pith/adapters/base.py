@@ -11,6 +11,7 @@ import logging
 import os
 import sqlite3
 import threading
+import uuid
 from pathlib import Path
 from typing import Protocol
 
@@ -45,10 +46,13 @@ def write_secret(home: Path, filename: str, value: str) -> Path:
 
 
 class ChannelState:
-    """Small per-channel key/value store (cursors, status) in the `channel_state` table."""
+    """Small per-channel key/value store (cursors, status) in the `channel_state` table. After a
+    reset(), writes through instances made before it are dropped: a poll still in flight cannot
+    bring back the cursors or pairings of the old settings."""
 
     def __init__(self, conn: sqlite3.Connection, channel: str):
         self.conn, self.channel = conn, channel
+        self._epoch = self.get("epoch")
 
     def get(self, key: str, default: str | None = None) -> str | None:
         """The stored value, or `default`."""
@@ -59,9 +63,21 @@ class ChannelState:
     def set(self, key: str, value: str) -> None:
         """Store `value` (upsert)."""
         self.conn.execute(
-            "INSERT INTO channel_state(channel, key, value) VALUES (?,?,?)"
+            "INSERT INTO channel_state(channel, key, value) SELECT ?,?,?"
+            " WHERE (SELECT value FROM channel_state WHERE channel=? AND key='epoch') IS ?"
             " ON CONFLICT(channel, key) DO UPDATE SET value=excluded.value",
-            (self.channel, key, value))
+            (self.channel, key, value, self.channel, self._epoch))
+
+    def reset(self) -> None:
+        """Forget everything stored for this channel."""
+        self._epoch = uuid.uuid4().hex
+        # the epoch goes first: a stale writer is shut out before the delete
+        self.conn.execute(
+            "INSERT INTO channel_state(channel, key, value) VALUES (?,'epoch',?)"
+            " ON CONFLICT(channel, key) DO UPDATE SET value=excluded.value",
+            (self.channel, self._epoch))
+        self.conn.execute("DELETE FROM channel_state WHERE channel=? AND key<>'epoch'",
+                          (self.channel,))
 
 
 def run_channel(channel: Channel, state: ChannelState, stop: threading.Event, *,

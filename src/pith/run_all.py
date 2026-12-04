@@ -2,7 +2,8 @@
 
 One `run` per home: <home>/run.lock is held with flock (released by the OS if we die, so no
 stale-lock or PID-reuse races); metadata also identifies cooperative stop requests. Each thread owns
-its SQLite connection. A thread that crashes prints its traceback to stderr and stops the whole
+its SQLite connection. A settings save in the dashboard starts, reloads or stops channels without a
+restart. A thread that crashes prints its traceback to stderr and stops the whole
 run (RunError), so the dashboard never keeps serving a dead worker. Not included: http ingest
 (use `pith serve-http`)."""
 from __future__ import annotations
@@ -94,11 +95,60 @@ def _delivery_worker(cfg, stop, conns) -> None:
                    worker_id="run-connectors").run_forever(0.5, stop)
 
 
-def _channel(cfg, stop, conns, name) -> None:
-    """Thread body: run channel `name` with its own connection until `stop`."""
-    s = build(cfg)
-    conns.append(s.conn)
-    run_channel(build_channel(name, s), ChannelState(s.conn, name), stop)
+class _Channels:
+    """One thread per channel that was ever enabled in this run; the same thread serves every
+    reload, so a channel never polls twice at once."""
+
+    def __init__(self, cfg, stop: threading.Event, threads: _Threads):
+        self.cfg, self.stop, self.threads = cfg, stop, threads
+        self.changed: dict[str, threading.Event] = {}
+        self.lock = threading.Lock()  # saves arrive on dashboard request threads
+
+    def apply(self, *, at_start: bool = False) -> None:
+        """Make the config live: signal running channels and start newly enabled ones. Every
+        channel reloads, because a new secret leaves its config table unchanged."""
+        with self.lock:
+            if self.stop.is_set():
+                return
+            for event in self.changed.values():
+                event.set()
+            for name in enabled_channels(self.cfg):
+                if name in self.changed:
+                    continue
+                event = self.changed[name] = threading.Event()
+                self.threads.add(
+                    f"channel:{name}",
+                    lambda conns, n=name, e=event: self._serve(conns, n, e, at_start)).start()
+
+    def _serve(self, conns, name, changed, at_start) -> None:
+        """Thread body: run channel `name` with its own connection until `stop`. Setting
+        `changed` (a settings save, or shutdown) lets the current poll end, then the channel is
+        rebuilt from the config, or idles while disabled. A channel that cannot be built crashes
+        the run only when started with it; after a save the error is recorded for the next one."""
+        s = build(self.cfg)
+        conns.append(s.conn)
+        while True:
+            changed.clear()
+            if self.stop.is_set():
+                return
+            if name in enabled_channels(self.cfg):
+                state = ChannelState(s.conn, name)
+                try:
+                    channel = build_channel(name, s)
+                except (TypeError, ValueError) as e:
+                    if at_start:
+                        raise
+                    state.set("last_error", f"{type(e).__name__}: {e}"[:500])
+                else:
+                    run_channel(channel, state, changed)
+            changed.wait()
+            at_start = False
+
+    def close(self) -> None:
+        """Wake every channel so it sees `stop`, which must be set; none starts after this."""
+        with self.lock:
+            for event in self.changed.values():
+                event.set()
 
 
 def _make_dashboard(svc, port: int):
@@ -116,6 +166,7 @@ def run(cfg, port: int = 8777, *,  # pylint: disable=too-many-arguments  # publi
     stop = stop or threading.Event()
     lock = _Lock(Path(cfg.home))
     threads = _Threads(stop)
+    channels = _Channels(cfg, stop, threads)
     server = None
     serve_started = False
     main_svc = None
@@ -129,20 +180,20 @@ def run(cfg, port: int = 8777, *,  # pylint: disable=too-many-arguments  # publi
         live: list = []
         if server:  # a settings save swaps the model registry of the worker too, no restart
             server.listeners.append(lambda reg: [setattr(x, "registry", reg) for x in list(live)])
+            if watch:
+                server.listeners.append(lambda _: channels.apply())
         starts = [threads.add("worker", lambda conns: _worker(cfg, stop, conns, live)),
                   threads.add("model-watch", lambda conns: _model_watch(cfg, stop, conns, live))]
         if cfg.connectors:
             starts.append(threads.add("connectors", lambda conns: _delivery_worker(cfg, stop, conns)))
-        if watch:
-            for name in enabled_channels(cfg):
-                starts.append(threads.add(
-                    f"channel:{name}", lambda conns, n=name: _channel(cfg, stop, conns, n)))
         if server:
             starts.append(threads.add("dashboard", lambda conns: server.serve_forever()))
         for t in starts:
             t.start()
             if t.name == "dashboard":
                 serve_started = True
+        if watch:
+            channels.apply(at_start=True)
         if on_ready:
             on_ready(info)
         while not stop.wait(POLL_SECONDS):
@@ -150,6 +201,7 @@ def run(cfg, port: int = 8777, *,  # pylint: disable=too-many-arguments  # publi
                 stop.set()
     finally:
         stop.set()
+        channels.close()
         if server is not None:
             if serve_started:
                 server.shutdown()
