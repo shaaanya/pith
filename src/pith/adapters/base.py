@@ -8,8 +8,10 @@ exceptions are the Telegram pairing handshake and opt-in reminders (see telegram
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import threading
+from pathlib import Path
 from typing import Protocol
 
 from pith.ids import utcnow
@@ -25,6 +27,21 @@ class Channel(Protocol):  # pylint: disable=too-few-public-methods  # the protoc
 
     def poll(self) -> int:
         """One pass; submits through Inbox.submit() and returns the number submitted."""
+
+
+def write_secret(home: Path, filename: str, value: str) -> Path:
+    """Atomically write one secret to <home>/<filename> with mode 0600; returns the path."""
+    home = Path(home)
+    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path, tmp = home / filename, home / f".{filename}.tmp{os.getpid()}"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(value + "\n")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return path
 
 
 class ChannelState:

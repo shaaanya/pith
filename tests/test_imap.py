@@ -101,6 +101,9 @@ def test_tls_connection_verifies_the_server_certificate(svc, monkeypatch):
         def login(self, user, pw):
             raise imaplib.IMAP4.error("stop here")
 
+        def logout(self):
+            """Part of the imaplib surface the channel closes with."""
+
     monkeypatch.setattr(imaplib, "IMAP4_SSL", Rec)
     with pytest.raises(RuntimeError):
         ImapChannel(svc, {"host": "mail.example", "user": "me"}, password="pw").poll()

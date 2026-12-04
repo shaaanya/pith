@@ -149,9 +149,10 @@ def save(cfg: Config, body) -> Config:
         return _write(cfg, target, text)
 
 
-def enable_channel(cfg: Config, name: str) -> Config:
-    """Set `[channels.<name>] enabled = true` in the config file, keeping every other key. The
-    previous file is kept as config.toml.bak; a file already enabling it is not touched."""
+def write_channel(cfg: Config, name: str, values: dict) -> Config:
+    """Set `values` in the `[channels.<name>]` table of the config file, keeping every other key.
+    The previous file is kept as config.toml.bak; a file already holding them is not touched.
+    Returns the config as saved."""
     target = cfg.source or cfg.home / "config.toml"
     with _LOCK:
         try:
@@ -161,9 +162,9 @@ def enable_channel(cfg: Config, name: str) -> Config:
         chans = raw.setdefault("channels", {})
         if not isinstance(chans, dict) or not isinstance(chans.setdefault(name, {}), dict):
             raise ValueError(f"{target}: [channels.{name}] is not a table; edit the file by hand")
-        if chans[name].get("enabled") is True:
-            return cfg
-        chans[name]["enabled"] = True
+        if all(k in chans[name] and chans[name][k] == v for k, v in values.items()):
+            return dataclasses.replace(cfg, channels=chans)
+        chans[name].update(values)
         try:
             text = ("# Rewritten by pith (setup or dashboard Settings). Comments are not kept;\n"
                     "# the previous file is saved as config.toml.bak.\n" + dumps(raw) + "\n")
@@ -171,7 +172,7 @@ def enable_channel(cfg: Config, name: str) -> Config:
                 raise ValueError("round-trip mismatch")
         except (TypeError, ValueError) as e:
             raise ValueError(f"{target} uses TOML pith cannot rewrite ({e}); "
-                             f"add [channels.{name}] enabled = true by hand") from e
+                             f"edit [channels.{name}] by hand") from e
         return _write(cfg, target, text)
 
 

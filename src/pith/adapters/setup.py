@@ -10,10 +10,8 @@ from __future__ import annotations
 import getpass
 import sys
 
-from pith import settings
-from pith.adapters.base import ChannelState
-from pith.adapters.telegram_bot import (DEFAULT_API, check_token, load_token, new_pairing_code,
-                                        save_token)
+from pith.adapters import connect
+from pith.adapters.telegram_bot import DEFAULT_API, load_token
 
 MAX_TRIES = 3
 
@@ -39,55 +37,43 @@ def run_setup(svc, *, input_fn=input, secret_fn=_secret, out=print,
     return _telegram(svc, input_fn, secret_fn, out, api_base)
 
 
-def _ask_token(secret_fn, out, api_base: str) -> tuple[str, str | None] | None:
-    """(token, @username or None when Telegram was unreachable), or None after too many bad tries."""
+def _new_token(svc, secret_fn, out, api_base: str) -> str | None:
+    """Connect with a pasted token; the bot's name, or None after too many bad tries."""
     for _ in range(MAX_TRIES):
         token = secret_fn("Paste the bot token from @BotFather (input is hidden): ").strip()
         try:
-            return token, check_token(token, api_base)
-        except ValueError as e:
+            _, name = connect.connect_telegram(svc, token, api_base=api_base)
+        except connect.Rejected as e:
             out(f"That token was rejected: {e}. Try again.")
-        except RuntimeError:
+            continue
+        if name is None:
             out("Could not reach Telegram to check the token, so it is saved unchecked.")
-            return token, None
+        if connect.status(svc, "telegram")["secret"] == "file":
+            out(f"Saved the token to {svc.cfg.home / 'telegram_token'} (readable only by you).")
+        return name or "your bot"
     out(f"Giving up after {MAX_TRIES} attempts. Nothing was changed.")
     return None
 
 
 def _telegram(svc, input_fn, secret_fn, out, api_base: str) -> int:
-    cfg = svc.cfg
-    name = None
-    keep = False
     try:
-        existing = load_token(cfg, env={})
+        existing = load_token(svc.cfg, env={})
     except ValueError:
         existing = None
-    if existing:
-        keep = input_fn("A bot token is already saved. Replace it? [y/N] ").strip().lower() != "y"
-    if keep:
-        try:
-            name = check_token(existing, api_base)
-        except (ValueError, RuntimeError):
-            name = None
-    else:
-        got = _ask_token(secret_fn, out, api_base)
-        if got is None:
-            return 1
-        token, name = got
-        try:
-            path = save_token(cfg, token)
-        except OSError as e:
-            out(f"error: cannot save the token: {e}")
-            return 1
-        out(f"Saved the token to {path} (readable only by you).")
+    keep = bool(existing) and input_fn(
+        "A bot token is already saved. Replace it? [y/N] ").strip().lower() != "y"
     try:
-        settings.enable_channel(cfg, "telegram")
+        if keep:
+            bot = connect.connect_telegram(svc, api_base=api_base, env={})[1] or "your bot"
+        else:
+            bot = _new_token(svc, secret_fn, out, api_base)
+            if bot is None:
+                return 1
     except ValueError as e:
         out(f"error: {e}")
         return 1
     out("Telegram channel enabled in the config file.")
-    code = new_pairing_code(ChannelState(svc.conn, "telegram"))
-    bot = name or "your bot"
+    code = connect.pairing_code(svc)
     out("")
     out("Start Pith with:  pith run")
     out(f"Then open a private chat with {bot} on your phone, press Start, and when the bot asks,")

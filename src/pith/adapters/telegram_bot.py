@@ -28,7 +28,7 @@ import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
 
-from pith.adapters.base import ChannelState
+from pith.adapters.base import ChannelState, write_secret
 from pith.adapters.telegram_comments import Waiting, short_text
 from pith.adapters.telegram_reminders import Reminders
 from pith.domain.models import Status
@@ -76,14 +76,7 @@ def check_token(token: str, api_base: str = DEFAULT_API) -> str:
 
 def save_token(cfg, token: str) -> Path:
     """Write the token to <home>/telegram_token with mode 0600 (atomically)."""
-    home = Path(cfg.home)
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path, tmp = home / "telegram_token", home / f".telegram_token.tmp{os.getpid()}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(token + "\n")
-    os.replace(tmp, path)
-    return path
+    return write_secret(cfg.home, "telegram_token", token)
 
 
 class Refused(RuntimeError):

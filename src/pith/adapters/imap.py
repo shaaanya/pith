@@ -39,6 +39,30 @@ def load_password(cfg, env=os.environ) -> str:
     return pw
 
 
+def mailbox(folder: str) -> str:
+    """`folder` as an IMAP command argument: imaplib does not quote names that need it."""
+    if not re.search(r'[\s"\\(){%*\]]', folder):
+        return folder
+    return _quoted(folder, '"')
+
+
+def _quoted(text: str, around: str = "") -> str:
+    return around + text.replace("\\", "\\\\").replace('"', '\\"') + around
+
+
+def scrub(error: Exception, password: str) -> str:
+    """The error text, short and without the password, raw or as quoted on the wire."""
+    return str(error).replace(_quoted(password), "***").replace(password, "***")[:200]
+
+
+def close(conn) -> None:
+    """Log out; a connection that is already broken is not an error."""
+    try:
+        conn.logout()
+    except (imaplib.IMAP4.error, OSError):
+        pass
+
+
 class ImapChannel:
     """Polls one folder and submits messages newer than the last one seen."""
 
@@ -51,7 +75,8 @@ class ImapChannel:
         self.interval = float(section.get("interval", 60))
         self.state, self._connect, self._password = ChannelState(svc.conn, NAME), connect, password
 
-    def _open(self, password: str):
+    def open_connection(self, password: str):
+        """A logged-in connection to the configured server; plain text only to this machine."""
         sec = self.section
         host, tls = str(sec.get("host", "")), sec.get("ssl", True) is not False
         if not host or not sec.get("user"):
@@ -63,7 +88,11 @@ class ImapChannel:
         port = int(sec.get("port", 993 if tls else 143))
         conn = (imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=30) if tls
                 else imaplib.IMAP4(host, port, timeout=30))
-        conn.login(str(sec["user"]), password)
+        try:
+            conn.login(str(sec["user"]), password)
+        except (imaplib.IMAP4.error, OSError):
+            close(conn)
+            raise
         return conn
 
     def poll(self) -> int:
@@ -72,15 +101,16 @@ class ImapChannel:
         try:
             return self._poll(password)
         except (imaplib.IMAP4.error, OSError) as e:
-            raise RuntimeError(str(e).replace(password, "***")[:200]) from None
+            raise RuntimeError(scrub(e, password)) from None
 
     def _poll(self, password: str) -> int:
         sec = self.section
-        conn = self._open(password)
+        conn = self.open_connection(password)
         try:
-            typ, _ = conn.select(str(sec.get("folder", "Pith")), readonly=True)  # EXAMINE: flags untouched
+            folder = str(sec.get("folder", "Pith"))
+            typ, _ = conn.select(mailbox(folder), readonly=True)  # EXAMINE: flags untouched
             if typ != "OK":
-                raise RuntimeError(f"cannot open folder {sec.get('folder', 'Pith')!r}")
+                raise RuntimeError(f"cannot open folder {folder!r}")
             validity = (conn.response("UIDVALIDITY")[1] or [b"0"])[0].decode()
             _, found = conn.uid("SEARCH", None, "ALL")
             uids = sorted(int(x) for x in (found[0] or b"").split())
@@ -92,10 +122,7 @@ class ImapChannel:
             self.state.set("uidvalidity", validity)
             return self._take(conn, new, validity)
         finally:
-            try:
-                conn.logout()
-            except (imaplib.IMAP4.error, OSError):
-                pass
+            close(conn)
 
     def _take(self, conn, uids: list[int], validity: str) -> int:
         limit = int(self.section.get("max_size", self.svc.cfg.max_fetch_bytes))
