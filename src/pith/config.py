@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pith import subscriptions
 from pith.connectors.ports import EVENTS, KNOWN_ADAPTERS, MATCH_KEYS
 
 
@@ -62,6 +63,14 @@ def _strs(v, what: str) -> list[str]:
     if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
         raise ConfigError(f"{what} must be a list of strings, got {v!r}")
     return v
+
+
+def _subscriptions(data: dict) -> dict[str, dict]:
+    """[subscriptions.<name>] tables: extra vendor CLIs the dashboard may offer, validated."""
+    try:
+        return {n: subscriptions.check(n, v) for n, v in _table(data, "subscriptions").items()}
+    except ValueError as e:
+        raise ConfigError(str(e)) from e
 
 
 def _channels(data: dict) -> dict[str, dict]:
@@ -141,6 +150,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     watch_dirs: list[Path] = field(default_factory=list)
     channels: dict[str, dict] = field(default_factory=dict)  # [channels.<name>] tables, raw
     backends: dict[str, dict] = field(default_factory=dict)
+    subscriptions: dict[str, dict] = field(default_factory=dict)  # user-defined vendor CLIs
     tasks: dict[str, list[str]] = field(default_factory=dict)
     allow_remote: bool = False
     triage: bool = False  # [pipeline] triage: one short model call picks the content type, and so the note's shape
@@ -246,6 +256,7 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
         watch_dirs=[Path(d).expanduser() for d in _strs(watch, 'watch.dirs')],
         channels=channels,
         backends={k: dict(v) for k, v in _table(data, "backends").items()},
+        subscriptions=_subscriptions(data),
         tasks=tasks,
         allow_remote=allow_remote,
         triage=triage,

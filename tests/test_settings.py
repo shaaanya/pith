@@ -7,7 +7,7 @@ from test_dashboard import Client
 
 from pith import cli, settings
 from pith.adapters.http_ingest import load_token
-from pith.config import load_config
+from pith.config import ConfigError, load_config
 from pith.dashboard.server import make_server
 from pith.services import build
 
@@ -174,16 +174,58 @@ def test_detect_survives_broken_status(monkeypatch):
 def test_subscription_backend_is_server_authored(home):
     """The UI names a CLI + model; any command the client sends is discarded and rebuilt."""
     evil = {"type": "cli", "subscription": "codex", "model": "m-1", "command": ["sh", "-c", "x"]}
-    settings.save(load_config(), {**BODY, "tasks": {}, "backends": {"cx": evil, "cl": {"subscription": "claude"}}})
+    claude = {"subscription": "claude", "model": "m-2"}
+    settings.save(load_config(), {**BODY, "tasks": {}, "backends": {"cx": evil, "cl": claude}})
     b = load_config().backends
-    assert b["cx"]["command"][:4] == ["codex", "exec", "-m", "m-1"] and "sh" not in b["cx"]["command"]
-    assert b["cl"]["command"][:3] == ["claude", "-p", "--tools"] and b["cl"]["locality"] == "remote"
+    box = ["sbx", "exec", "-i", "--no-progress"]
+    assert b["cx"]["command"][:9] == [*box, "pith-codex", "codex", "exec", "-m", "m-1"]
+    assert {"--ignore-user-config", "--ignore-rules", "read-only"} <= set(b["cx"]["command"])
+    assert "sh" not in b["cx"]["command"]
+    assert b["cl"]["command"][:9] == [*box, "pith-claude", "claude", "-p", "--model", "m-2"]
+    assert "--safe-mode" in b["cl"]["command"]
+    assert b["cl"]["command"][-3:] == ["--tools", "", "--no-session-persistence"]
+    assert b["cl"]["locality"] == "remote" and b["cl"]["context_window"] == 32000
     assert b["cx"]["locality"] == "remote"  # allow_remote applies to it
     assert settings.view(load_config())["backends"]["cx"]["editable"] is True
 
 
+@pytest.mark.usefixtures("home")
+def test_antigravity_takes_the_prompt_as_an_argument():
+    """Google's CLI reads the prompt from the last argument, so `-p` ends the command."""
+    g = {"subscription": "antigravity", "model": "g-1"}
+    settings.save(load_config(), {**BODY, "tasks": {}, "backends": {"g": g}})
+    b = load_config().backends["g"]
+    assert b["prompt_via"] == "arg" and b["command"][-1] == "-p" and "pith-antigravity" in b["command"]
+
+
+def test_config_file_can_add_a_subscription_cli(home):
+    """A CLI defined in the user's file is offered, built into its own sandbox, and kept on save."""
+    home.mkdir()
+    (home / "config.toml").write_text('[subscriptions.mycli]\ncommand = ["mycli", "--model={model}"]\n')
+    mine = {"subscription": "mycli", "model": "x"}
+    new = settings.save(load_config(), {**BODY, "tasks": {}, "backends": {"m": mine}})
+    box = ["sbx", "exec", "-i", "--no-progress", "pith-mycli"]
+    assert new.backends["m"]["command"] == [*box, "mycli", "--model=x"]
+    assert "mycli" in settings.view(new)["subscriptions"] and "mycli" in new.subscriptions
+
+
+@pytest.mark.parametrize("table", [
+    'command = ["mycli"]',                              # a model could not be chosen
+    'command = "mycli {model}"',
+    'command = ["mycli", "{model}"]\nshell = true',
+    'command = ["mycli", "{model}"]\nprompt_via = "file"',
+])
+def test_bad_subscription_definition_is_a_config_error(home, table):
+    """A broken definition is reported when the config loads."""
+    home.mkdir()
+    (home / "config.toml").write_text(f"[subscriptions.mycli]\n{table}\n")
+    with pytest.raises(ConfigError, match="subscriptions.mycli"):
+        load_config()
+
+
 @pytest.mark.parametrize("sub", [
-    {"subscription": "codex"},                       # codex needs a model
+    {"subscription": "codex"},                       # a model is always chosen, never defaulted
+    {"subscription": "claude"},
     {"subscription": "codex", "model": "--yolo"},    # a model can never be read as a flag
     {"subscription": "claude", "model": "a b"},
     {"subscription": "gemini"},                      # not on the allowlist

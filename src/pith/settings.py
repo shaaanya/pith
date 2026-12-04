@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 from pith.config import Config, load_config
 from pith.inbox.ingest import LOOPBACK
 from pith.providers.registry import Registry
+from pith.subscriptions import BUILTIN, sub_spec
 
 _COMMON = {"type", "model", "timeout", "context_window", "base_url", "api_key_env"}
 # editable backend type -> the spec keys the dashboard may set
@@ -75,44 +76,19 @@ def dumps(table: dict, path: tuple = ()) -> str:
     return "\n\n".join(x for x in [body, *(dumps(v, (*path, k)) for k, v in subs)] if x)
 
 
-_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}")  # no leading "-": never read as a flag
-# subscription name -> (command builder, model required). The ONLY way the dashboard can create a
-# cli backend: the client names the CLI and a model, the server writes the command.
-SUBSCRIPTIONS = {
-    "claude": (lambda m: ["claude", "-p", "--tools", "", "--no-session-persistence",
-                          *(["--model", m] if m else [])], False),
-    "codex": (lambda m: ["codex", "exec", "-m", m, "-c", "model_reasoning_effort=low",
-                         "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check",
-                         "--color", "never"], True),
-}
-
-
-def sub_spec(kind, model) -> dict:
-    """Server-authored cli spec for a subscription CLI; ValueError on an unknown kind or bad model.
-    Always remote (the text goes to the vendor), so allow_remote applies."""
-    if kind not in SUBSCRIPTIONS:
-        raise ValueError(f"subscription {kind!r} is not supported (known: {sorted(SUBSCRIPTIONS)})")
-    build, needs_model = SUBSCRIPTIONS[kind]
-    model = model.strip() if isinstance(model, str) else ""
-    if (needs_model or model) and not _MODEL.fullmatch(model):
-        raise ValueError(f"{kind}: choose a model (letters, digits, . _ : / -)")
-    return {"type": "cli", "subscription": kind, "locality": "remote", "timeout": 300,
-            "command": build(model), **({"model": model} if model else {})}
-
-
 def view(cfg: Config) -> dict:
     """What the Settings tab shows and edits."""
     return {
         "path": str(cfg.source or cfg.home / "config.toml"),
         "allow_remote": cfg.allow_remote,
         "backends": {n: {"spec": s, "editable": s.get("type") in UI_TYPES
-                         or s.get("subscription") in SUBSCRIPTIONS}
+                         or s.get("subscription") in BUILTIN | cfg.subscriptions}
                      for n, s in cfg.backends.items()},
         "tasks": cfg.tasks,
         "types": {t: sorted(k) for t, k in UI_TYPES.items()},
         "task_names": list(TASKS),
         "presets": PRESETS,
-        "subscriptions": sorted(SUBSCRIPTIONS),
+        "subscriptions": sorted(BUILTIN | cfg.subscriptions),
     }
 
 
@@ -129,7 +105,7 @@ def _check(cfg: Config, body) -> tuple[dict, dict, bool]:
         if not isinstance(spec, dict):
             raise ValueError(f"backend {name!r} must be an object")
         if "subscription" in spec:  # the client's command (if any) is discarded and rebuilt
-            backends[name] = sub_spec(spec["subscription"], spec.get("model"))
+            backends[name] = sub_spec(spec["subscription"], spec.get("model"), cfg.subscriptions)
             continue
         allowed = UI_TYPES.get(spec.get("type"))
         if allowed is None:

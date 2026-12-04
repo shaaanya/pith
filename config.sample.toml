@@ -61,31 +61,47 @@ type = "heuristic"
 # timeout = 300
 # locality = "local"            # "remote" if the command sends text off this machine
 
-# Use your SUBSCRIPTION instead of an API key: run the vendor's own, already logged-in CLI as a text
-# backend (log in once in a terminal: `claude auth login` / `codex login` / `gemini`). These send your
-# text to the vendor, so they are "remote" and need [privacy] allow_remote = true. Tools are disabled
-# so the agent only answers. Do NOT add --bare to claude: it ignores the subscription login.
-# [backends.claude_sub]          # verified live
+# Use your SUBSCRIPTION instead of an API key: the vendor's own CLI runs as a text backend inside a
+# Docker Sandbox that has none of your files. One-time setup per vendor (needs `sbx`):
+#   sbx create --name pith-claude claude        then: sbx run --name pith-claude     (sign in)
+#   sbx create --name pith-codex codex          then: sbx exec -it pith-codex codex login --device-auth
+#   sbx create --name pith-antigravity "docker.io/sbx/antigravity:latest"    then: sbx run --name pith-antigravity
+# Do not pass a folder to `sbx create`: nothing on your machine should be mounted. Your text still
+# goes to the vendor, so these are "remote" and need [privacy] allow_remote = true. Pick a small
+# model: it is enough here and spends less quota. Do NOT add --bare to claude (ignores the login).
+# [backends.claude_sub]
 # type = "cli"
-# command = ["claude", "-p", "--tools", "", "--no-session-persistence"]
+# command = ["sbx", "exec", "-i", "--no-progress", "pith-claude", "claude", "-p",
+#            "--model", "REPLACE_WITH_CLAUDE_MODEL", "--safe-mode", "--effort", "low",
+#            "--tools", "", "--no-session-persistence"]
 # locality = "remote"
+# context_window = 32000
 # timeout = 300
 #
-# [backends.codex_sub]           # verified live; pick a model your plan supports (a cheap one is fine)
+# [backends.codex_sub]
 # type = "cli"
-# command = ["codex", "exec", "-m", "REPLACE_WITH_CODEX_MODEL", "-c", "model_reasoning_effort=low",
-#            "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--color", "never"]
+# command = ["sbx", "exec", "-i", "--no-progress", "pith-codex", "codex", "exec",
+#            "-m", "REPLACE_WITH_CODEX_MODEL", "-c", "model_reasoning_effort=low",
+#            "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--color", "never",
+#            "--ignore-user-config", "--ignore-rules"]
 # locality = "remote"
+# context_window = 32000
 # timeout = 300
 #
-# [backends.gemini_sub]          # NOT WORKING for personal Google accounts (gemini 0.67.0 answers
-#                                # "IneligibleTierError ... migrate to Antigravity"). May work with a
-#                                # Workspace/Code Assist licence or a newer CLI: UNVERIFIED. Headless
-#                                # runs also need GEMINI_CLI_TRUST_WORKSPACE=true in the environment.
+# [backends.antigravity_sub]
 # type = "cli"
-# command = ["gemini", "-p", "", "--approval-mode", "plan"]
+# command = ["sbx", "exec", "-i", "--no-progress", "pith-antigravity", "agy",
+#            "--model", "REPLACE_WITH_GOOGLE_MODEL", "--effort", "low", "--mode", "default",
+#            "--disable-slash-commands", "-p"]
+# prompt_via = "arg"
 # locality = "remote"
+# context_window = 16000
 # timeout = 300
+#
+# To offer another CLI in the dashboard (see docs/backends.md):
+# [subscriptions.mycli]
+# command = ["mycli", "--model", "{model}"]
+# setup = ["sbx create --name pith-mycli shell"]
 
 # Task routing: ordered fallback lists, "name" or "name:model".
 [tasks]

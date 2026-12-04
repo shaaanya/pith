@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pith.backup import _sha_file, latest_schema
+from pith.providers.health import sandbox_problem
 from pith.providers.locality import opener  # no redirects, no proxy
 from pith.providers.registry import Registry
 
@@ -247,6 +248,8 @@ def _probe(b) -> Check:
                                        if v is True}
     base = {"type": b.type, "locality": b.locality, "capabilities": sorted(caps)}
     head = f"{b.type}, {b.locality}, caps: {', '.join(sorted(caps)) or '-'}"
+    if b.type == "cli" and (why := sandbox_problem(b.command)):  # local `sbx ls`, even if remote
+        return Check(name, "WARN", f"{head}; {why}", base)
     if b.locality == "remote":
         return Check(name, "INFO", f"{head}; not probed "
                      "(remote backends are never contacted by doctor)", base)

@@ -46,11 +46,51 @@ A task name selects a chain of backends. The task names are exactly:
 - Unknown backend names in `[tasks]` or unknown `type` values fail when the config is loaded.
 - `ask` uses the `answer` chain minus `heuristic`.
 
+## Subscription models
+
+Besides a server URL or an API key, Pith can use your Claude, Codex or Google (Antigravity) subscription. The vendor's own CLI
+runs as a `cli` backend inside a [Docker Sandbox](https://docs.docker.com/ai/sandboxes/get-started/), and
+you sign in there once. Pith never reads or stores the login. `sbx` is needed only for these backends.
+The sandboxed commands below are UNVERIFIED: they are covered by tests with a stubbed `sbx`, not by a recorded live run.
+
+    sbx create --name pith-claude claude     # no folder argument: none of your files are mounted
+    sbx run --name pith-claude               # sign in, then exit
+
+    sbx create --name pith-codex codex
+    sbx exec -it pith-codex codex login --device-auth
+
+    sbx create --name pith-antigravity "docker.io/sbx/antigravity:latest"
+    sbx run --name pith-antigravity          # sign in, then exit
+
+Then copy the `claude_sub`, `codex_sub` or `antigravity_sub` block from [config.sample.toml](../config.sample.toml), set a
+model, and route a task to it.
+
+- Pith, your files and your database stay on your machine. The text being processed goes to the vendor,
+  so these backends are `remote` and need `[privacy] allow_remote = true`.
+- Text tasks only. Embeddings, OCR and transcription need a local backend.
+- Pick a small model: it is enough for these tasks and uses less of your plan's quota.
+- The sandbox login can expire or fail to persist; sign in again. Until then items fall back to the next
+  backend in the chain.
+
+### Adding another CLI
+
+Any command-line model tool that Docker Sandboxes can run may be added to your config file. It then
+appears next to the built-in vendors. The dashboard cannot create or change these definitions.
+
+    [subscriptions.mycli]                       # its sandbox is pith-mycli
+    command = ["mycli", "--model", "{model}"]   # `{model}` is required
+    setup = ["sbx create --name pith-mycli shell"]  # one-time commands to show
+    prompt_via = "stdin"                        # or "arg": the prompt is appended as the last argument
+    context_window = 32000
+
+Switch off the tool's own file, shell and web access if it has flags for that. The sandbox keeps it away
+from your files, but not away from its own login.
+
 ## Detection
 
 `pith doctor` reports each backend's declared capabilities and, for local `openai_compat` servers,
 probes reachability and the embeddings endpoint with canned strings (3 s timeout). It does not probe JSON
-mode, does not contact remote backends, and never executes `cli` backends (it only checks the command is on
-PATH). Capabilities are declared in config and only embeddings are probed; a declaration that the server
+mode, does not contact remote backends, and never executes `cli` backends: it checks the command is on
+PATH and, for `sbx exec` commands, that the named sandbox exists (the sign-in is not checked). Capabilities are declared in config and only embeddings are probed; a declaration that the server
 does not honour (a model without vision, a server without `/rerank`) is found at call time: a failed
 `rerank` is skipped with a warning, a failed `describe` fails the item.

@@ -2,11 +2,13 @@
 
 openai_compat (Ollama, llama.cpp, LM Studio, vLLM, hosted): GET {base_url}/models. When the server
 lists its models, the configured one must be among them ("server up, model not pulled" is down).
-anthropic: GET {base_url}/v1/models (free; needs the key). Command backends: the binary is on PATH.
+anthropic: GET {base_url}/v1/models (free; needs the key). Command backends: the binary is on PATH,
+and for `sbx exec` commands the named sandbox exists.
 Nothing is generated, so no tokens are spent and no saved text leaves the machine. Never raises."""
 import json
 import os
 import shutil
+import subprocess
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -76,6 +78,22 @@ def _anthropic(b, timeout) -> Health:
     return bad or Health(True, f"{b.name}: ok")
 
 
+def sandbox_problem(command, timeout: float = 3.0) -> str | None:
+    """For an `sbx exec` command, why its sandbox cannot be used; None when it exists or the
+    command is not sandboxed. Lists sandboxes only: nothing is started or sent."""
+    if list(command[:2]) != ["sbx", "exec"]:
+        return None
+    name = next((a for a in command[2:] if not a.startswith("-")), "")
+    try:
+        p = subprocess.run(["sbx", "ls", "--quiet"], capture_output=True, text=True,
+                           timeout=timeout, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return "could not list sandboxes (is `sbx` running and signed in?)"
+    if name in p.stdout.split():
+        return None
+    return f"sandbox {name!r} does not exist; create it with `sbx create --name {name} <agent>`"
+
+
 def probe(b, timeout: float = 3.0) -> Health:
     """Health of one backend. Never raises: a probe that breaks is reported as down."""
     try:
@@ -87,6 +105,8 @@ def probe(b, timeout: float = 3.0) -> Health:
         exe = (getattr(b, "command", None) or [None])[0] if kind == "cli" else getattr(b, "binary", None)
         if kind in ("cli", "tesseract", "whisper_cpp") and exe and not shutil.which(exe):
             return Health(False, f"{b.name}: {exe!r} is not installed")
+        if kind == "cli" and (why := sandbox_problem(getattr(b, "command", []), timeout)):
+            return Health(False, f"{b.name}: {why}")
         return Health(True, f"{b.name}: ok")
     except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001 - a probe never aborts the caller
         return Health(False, f"{b.name}: probe failed ({type(e).__name__}: {e})")

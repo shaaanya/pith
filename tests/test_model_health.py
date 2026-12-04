@@ -1,12 +1,15 @@
 """The notes model is down or unusable: the item is saved, flagged with the reason, and re-run later."""
 import json
+import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+from pith import settings
 from pith.domain.models import Status
 from pith.pipeline import heal, runner
+from pith.providers import health
 from pith.providers.health import Health, probe
 from pith.providers.heuristic import HeuristicBackend
 from pith.providers.ports import Capabilities, GenResult, ProviderError
@@ -226,3 +229,14 @@ def test_migration_011_flags_items_already_saved_by_a_fallback(tmp_path):
     migrate(conn)
     got = {r["id"]: r["model_state"] for r in conn.execute("SELECT id, model_state FROM inbox_items")}
     assert got == {"IA": "pending", "IB": None, "IC": "pending"}
+
+
+@pytest.mark.parametrize("listed, ok, hint", [("pith-claude\n", True, "ok"), ("other\n", False, "sbx create")])
+def test_sandboxed_command_needs_its_sandbox(monkeypatch, listed, ok, hint):
+    """A subscription backend is only ready when its sandbox exists; nothing is sent to the model."""
+    monkeypatch.setattr(health.shutil, "which", lambda exe: f"/bin/{exe}")
+    monkeypatch.setattr(health.subprocess, "run",
+                        lambda argv, **_: subprocess.CompletedProcess(argv, 0, listed, ""))
+    spec = settings.sub_spec("claude", "m")
+    got = probe(_build("sub", spec))
+    assert got.ok is ok and hint in got.detail
