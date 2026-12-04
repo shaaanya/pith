@@ -32,7 +32,9 @@ whisper.cpp (transcription).
 - PDF (including scanned pages), Word, PowerPoint, Excel and EPUB files, data tables, calendar, contact and
   email files, plain text and code.
 - Images and screenshots through OCR, or through a vision model (UNVERIFIED).
-- Video and audio: existing captions first, then transcription with whisper.cpp (UNVERIFIED).
+- Video and audio: existing captions first, then transcription with whisper.cpp (run with v1.9.6, the
+  `tiny.en` and `base.en` models and synthesised English speech; video links through `yt-dlp` into whisper.cpp are
+  UNVERIFIED).
 - Instagram, Threads and TikTok links, with an optional browser-cookie setting. UNVERIFIED.
 - When something cannot be read, Pith says so and lets you paste the text or attach a file.
 

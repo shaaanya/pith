@@ -1,5 +1,5 @@
-"""Transcription via whisper.cpp's CLI. UNVERIFIED against a real whisper-cli binary (none installed
-here); tested only with tests/stubs/fake_whisper.py, which mimics the documented flags and JSON.
+"""Transcription via whisper.cpp's CLI. Run against whisper-cli v1.9.6 by
+tests/e2e/test_live_whisper.py; default tests use tests/stubs/fake_whisper.py (same flags, JSON).
 
 Command: <binary> -m <model_path> -f <wav> -oj -of <tmpprefix> [-l <lang>] [-t <threads>]
 -oj writes <tmpprefix>.json: {"transcription": [{"offsets": {"from": ms, "to": ms}, "text": ...}]}

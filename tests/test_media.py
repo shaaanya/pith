@@ -222,6 +222,18 @@ def test_frames_only_with_vision_and_short_transcript(env, tmp_path):
 
 
 @needs_ffmpeg
+def test_local_audio_with_only_non_speech_markers_needs_clarification(env, tmp_path):  # pylint: disable=redefined-outer-name
+    """A file that is only sound markers asks for text; markers are dropped beside real speech."""
+    markers = Transcriber([TimedText(0.0, 5.0, "[BLANK_AUDIO]"),
+                           TimedText(5.0, 7.0, "(phone ringing)")])
+    with pytest.raises(NeedsClarificationError, match="no speech"):
+        media.extract(file_ctx(env, tmp_path, make_media(tmp_path, "wav"), transcribe=markers))
+    markers.items.append(TimedText(7.0, 9.0, "hello (laughs) there"))
+    ex = media.extract(file_ctx(env, tmp_path, make_media(tmp_path, "wav"), transcribe=markers))
+    assert ex.text == "hello (laughs) there"
+
+
+@needs_ffmpeg
 def test_silent_video_uses_frames_without_transcriber_or_needs_clarification(env, tmp_path):
     mp4 = make_media(tmp_path, "silent")
     v = Vision()

@@ -41,7 +41,7 @@ type = "heuristic"
 # type = "tesseract"            # keys: binary = "tesseract", lang = "eng"
 #
 # [backends.stt]
-# type = "whisper_cpp"          # UNVERIFIED against a real binary
+# type = "whisper_cpp"          # run with whisper.cpp v1.9.6 and ggml-tiny.en / ggml-base.en
 # binary = "whisper-cli"
 # model_path = "REPLACE_WITH_PATH_TO_GGML_MODEL"
 # language = "en"               # optional

@@ -62,8 +62,9 @@ To add a model or set up the Telegram bot, see [Getting started](docs/getting-st
 
 ## Status
 
-Early (v0.1): one user on one machine. Instagram/TikTok fetching and whisper transcription have not yet
-been checked against the real services.
+Early (v0.1): one user on one machine. Instagram/TikTok fetching has not yet been checked against the
+real services. Transcription has been run with whisper.cpp v1.9.6 on synthesised English speech only; see
+[known limitations](docs/limitations.md).
 
 ## License
 

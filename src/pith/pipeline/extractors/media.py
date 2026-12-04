@@ -15,8 +15,8 @@ Captions: the video's own language when it is not English (never translated by c
 the item falls back to transcription (or asks for clarification). Instagram/TikTok extraction
 usually needs cookies/login and is rate-limited; on such a failure we raise
 NeedsClarificationError carrying the page caption (og:description) if reachable. That path is
-tested only against a fake yt-dlp -- real Instagram/TikTok behaviour is UNVERIFIED here. Whisper is
-not installed here, so real transcription is unverified too (tests use stub transcribers).
+tested only against a fake yt-dlp -- real Instagram/TikTok behaviour is UNVERIFIED here.
+The default tests use stub transcribers; tests/e2e/test_live_whisper.py runs a real whisper.cpp.
 All subprocess calls use argument lists (no shell), timeouts, and the URL after `--`.
 """
 
@@ -332,7 +332,9 @@ def _wav16(cfg, src: Path, tmp: Path) -> Path:
 
 
 def _transcribe(ctx, src: Path, tmp: Path) -> list[TimedText]:
-    return list(ctx.registry.first("transcribe").transcribe(_wav16(ctx.cfg, src, tmp), None))
+    """Spoken segments only: a segment that is nothing but a sound marker is dropped."""
+    timed = ctx.registry.first("transcribe").transcribe(_wav16(ctx.cfg, src, tmp), None)
+    return [t for t in timed if _NON_SPEECH.sub("", t.text)]
 
 
 @register("video", "audio")

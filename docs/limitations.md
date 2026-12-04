@@ -35,8 +35,13 @@ thing; it is written from the documentation of that tool and may not work.
 
 ## Transcription and OCR
 
-- **whisper.cpp** has only been run as a test stand-in, never with a real binary and model. UNVERIFIED. Without it,
-  audio and video with no captions stop and ask for a transcript.
+- **whisper.cpp** was run for real with v1.9.6 built from source on Linux (arm64) and the `ggml-tiny.en` and
+  `ggml-base.en` models, on short synthesised English speech in WAV, MP3 and MP4 files. Real recordings, other
+  languages, multilingual models and `language = "auto"` are UNVERIFIED. Without it, audio and video with no
+  captions stop and ask for a transcript.
+- Audio with no speech can still produce invented words: `ggml-base.en` wrote "You" for eight seconds of silence.
+  Segments that are only a sound marker such as `[BLANK_AUDIO]` are dropped.
+- A timestamp in a citation covers a whole passage, which for a short clip is the entire clip.
 - Use a multilingual model with `language = "auto"` for non-English audio.
 - **Images** are read with tesseract (or a vision model if you configure one). Handwriting and low-quality photos
   read poorly.

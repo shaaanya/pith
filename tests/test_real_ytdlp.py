@@ -3,7 +3,7 @@
 Genuine evidence that the flags Pith passes are accepted by the installed yt-dlp, that the
 documented failure modes map to the documented outcomes, and that URLs are cited as submitted.
 Only yt-dlp's generic extractor is exercised; YouTube/Instagram/TikTok extractors are NOT.
-Transcriber/vision are scripted (whisper is not installed).
+Transcriber/vision are scripted.
 """
 import subprocess
 

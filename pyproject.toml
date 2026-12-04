@@ -44,6 +44,7 @@ where = ["src"]
 testpaths = ["tests"]
 markers = [
   "live_ollama: needs a running local Ollama (skipped by default)",
+  "live_whisper: needs whisper-cli, an English ggml model and espeak-ng (skipped without them)",
   "slow: slow tests",
 ]
 

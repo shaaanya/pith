@@ -1,7 +1,6 @@
 """Real `pith doctor` and a real media submit in an ISOLATED home, with whisper.cpp absent.
 
-Genuine for the degradation path only. Real transcription stays UNVERIFIED: there is no whisper-cli
-or model on this machine, and none is downloaded here.
+Covers the degradation path only; tests/e2e/test_live_whisper.py covers a real transcription.
 """
 import os
 import shutil
