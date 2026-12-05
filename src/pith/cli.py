@@ -474,7 +474,13 @@ def _serve_http(a):
     except ValueError as e:
         sys.exit(f"error: {e}")
     host, port = srv.server_address[:2]
-    print(f"listening on http://{host}:{port} (token in {s.cfg.home}/http_token)")
+    if os.environ.get("PITH_HTTP_TOKEN"):
+        source = "from PITH_HTTP_TOKEN"
+    elif s.cfg.http_token:
+        source = "from [http] token in the config file"
+    else:
+        source = f"in {s.cfg.home}/http_token"
+    print(f"listening on http://{host}:{port} (token {source})")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

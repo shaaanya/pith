@@ -619,9 +619,9 @@ a.sheet.last:hover {
   border-radius: 12px;
   box-shadow:
     0 1px 1px rgb(50 40 20 / 0.07),
-    0 6px 0 -2px #f7f3ec,
+    0 6px 0 -2px var(--pile-1),
     0 7px 1px -2px rgb(50 40 20 / 0.1),
-    0 12px 0 -4px #efeae0,
+    0 12px 0 -4px var(--pile-2),
     0 13px 1px -4px rgb(50 40 20 / 0.08);
   transition: transform 0.12s;
 }

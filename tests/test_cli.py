@@ -3,6 +3,9 @@ import json
 import os
 import subprocess
 import sys
+import threading
+
+import pytest
 
 QUOKKA = "Quokkas are small marsupials from Australia."
 
@@ -124,3 +127,36 @@ def test_cli_submit_existing_path_saves_the_file_and_cites_without_dashes(tmp_pa
     assert run(home, "worker", "--once").returncode == 0
     s = run(home, "search", "marsupials", "--mode", "fts").stdout
     assert "Quokkas" in s and str(f) not in s and "\u2014 -" not in s
+
+
+@pytest.mark.parametrize("toml_token, env_token, said", [
+    (None, None, "in {home}/http_token"),
+    ("cfg-secret", None, "from [http] token in the config file"),
+    ("cfg-secret", "env-secret", "from PITH_HTTP_TOKEN"),
+    ("cfg-secret", "", "from [http] token in the config file"),
+])
+def test_cli_serve_http_says_where_the_token_comes_from(tmp_path, toml_token, env_token, said):
+    """The startup line names the token's real source and never prints the token."""
+    home = tmp_path / "h"
+    home.mkdir()
+    line = f'token = "{toml_token}"\n' if toml_token else ""
+    (home / "config.toml").write_text(f"[http]\nport = 0\n{line}")
+    env = {**os.environ, "PITH_HOME": str(home), "HOME": str(home) + "-userhome",
+           "PYTHONUNBUFFERED": "1"}
+    env.pop("PITH_CONFIG", None)
+    env.pop("PITH_HTTP_TOKEN", None)
+    if env_token is not None:
+        env["PITH_HTTP_TOKEN"] = env_token
+    with subprocess.Popen([sys.executable, "-m", "pith.cli", "serve-http"], env=env,
+                          stdout=subprocess.PIPE, text=True) as proc:
+        guard = threading.Timer(30, proc.kill)
+        guard.start()
+        try:
+            out = proc.stdout.readline()
+        finally:
+            guard.cancel()
+            proc.kill()
+    assert out.startswith("listening on http://127.0.0.1:")
+    assert f"(token {said.format(home=home)})" in out
+    assert "secret" not in out
+    assert (home / "http_token").exists() == (toml_token is None)

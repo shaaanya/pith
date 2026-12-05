@@ -11,6 +11,8 @@
   --side: #f2eee8;
   --panel: #f2eee8;
   --raise: #fffefb;
+  --pile-1: #f7f3ec;
+  --pile-2: #efeae0;
   --hover: #ece8e1;
   --ink: #25221e;
   --soft: #5c554a;
@@ -37,6 +39,8 @@
   --side: oklch(14.5% 0.010 72);
   --panel: oklch(21% 0.011 72);
   --raise: oklch(24% 0.011 72);
+  --pile-1: oklch(29% 0.012 72);
+  --pile-2: oklch(23% 0.011 72);
   --ink: oklch(94% 0.010 85);
   --soft: oklch(81% 0.012 82);
   --mut: oklch(69% 0.014 80);
@@ -62,6 +66,8 @@
   --side: oklch(14.5% 0.010 72);
   --panel: oklch(21% 0.011 72);
   --raise: oklch(24% 0.011 72);
+  --pile-1: oklch(29% 0.012 72);
+  --pile-2: oklch(23% 0.011 72);
   --ink: oklch(94% 0.010 85);
   --soft: oklch(81% 0.012 82);
   --mut: oklch(69% 0.014 80);

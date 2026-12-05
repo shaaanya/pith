@@ -256,3 +256,19 @@ test("@mobile real groups, modal focus and light/dark accessibility", async ({ p
   await expect(dialog).toHaveCount(0);
   await expect(edit).toBeFocused();
 });
+
+test("the card pile under a Home group follows the theme", async ({ page }) => {
+  await open(page);
+  await create(page, "Databases");
+  await page.goto("/#/");
+  const stack = page.locator(".pile:not(.more) .stack").first();
+  const shadow = () => stack.evaluate((e) => getComputedStyle(e).boxShadow);
+  const cream = /rgb\(247, 243, 236\)|rgb\(239, 234, 224\)/;
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(await shadow()).toMatch(cream);
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await shadow()).not.toMatch(cream);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
+  expect(await shadow()).not.toMatch(cream);
+});
