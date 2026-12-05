@@ -20,9 +20,13 @@ whisper.cpp (transcription).
   the Shortcuts app are UNVERIFIED.
 - A [browser bookmarklet](docs/recipes/bookmarklet.md) opens the dashboard's save dialog with the current page
   filled in.
-- Telegram: your own bot, or an import of a chat export. A short comment sent with a link becomes its reason,
-  and the bot reacts when a save is processed or fails. UNVERIFIED.
+- Telegram: your own bot (the author uses bot capture for real), or an import of a chat export. A short comment
+  sent with a link becomes its reason, the bot reacts when a save is processed or fails, and a file sent in reply
+  can complete a save that needs one. Comments, reactions, attaching and export import are UNVERIFIED.
 - Email: read one folder of your own mailbox over IMAP, off unless you enable it. UNVERIFIED.
+- Set up Telegram or email from the dashboard (**Settings → Telegram and email**) or with `pith setup`, with presets
+  for Gmail, iCloud Mail and Fastmail, a connection test for email and one-time pairing for Telegram. Changes saved
+  in the dashboard apply without a restart. UNVERIFIED against real Telegram and mail servers.
 - The same link or file sent twice is saved once. Plain text notes are always kept as written, repeats included.
 
 #### Reading
@@ -67,6 +71,8 @@ whisper.cpp (transcription).
 - Works with no model at all: saving, storing, search and excerpts all work.
 - Local or API-key backends can be chosen per task; see [backends](docs/backends.md). Cloud backends are
   UNVERIFIED.
+- A Claude, Codex or Google subscription can serve text tasks, through the vendor's CLI in a Docker Sandbox; see
+  [backends](docs/backends.md#subscription-models). UNVERIFIED.
 - Items saved while the notes model was unavailable are flagged, and run again when it answers.
 - A host agent can do the model work instead, using the bundled [skill](skill/SKILL.md).
 

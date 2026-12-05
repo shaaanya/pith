@@ -5,6 +5,7 @@
 | Way | What it is | Good for |
 |---|---|---|
 | Telegram bot | A bot you create yourself; share a link or file to it from any device | Saving from your phone, away from your computer |
+| Email | One folder of your own mailbox, read over IMAP with an app password ([setup](getting-started.md#3-save-from-your-phone-or-mailbox)); UNVERIFIED against a real mail server | Keeping messages you move or label into that folder |
 | Drop folder | Put a file, `.url`, `.webloc` or a text file of links in `<home>/inbox` | Files, iCloud/Dropbox-synced folders |
 | Dashboard | Paste, drop or attach anywhere on the page (press `n`) | Saving from the laptop |
 | CLI | `pith submit "<url or text>" --why "..."` or `--file PATH` | Scripts and terminals |
@@ -12,9 +13,11 @@
 | Bookmarklet | Opens the dashboard's save dialog with the current page filled in ([recipe](recipes/bookmarklet.md)) | Saving from the browser on your computer |
 | Telegram export | `pith import-telegram result.json` | Backfilling an old chat |
 
-Every way goes through the same single entry point, the inbox, so they all behave alike: the same item is
-never saved twice, and a failed item keeps its original. Details in [inbox-contract.md](inbox-contract.md).
-Channels only receive: they never reply to what you send. The Telegram bot can also bring back a note on the day you asked to be reminded, if you turn on `reminders` ([configuration.md](configuration.md#channelsname)).
+Every way goes through the same single entry point, the inbox, so they all behave alike: the same link or file
+sent twice is saved once, plain text is kept each time, and a failed item keeps its original. Details in
+[inbox-contract.md](inbox-contract.md). Channels only receive: they never reply in words to what you save. The
+Telegram bot can also bring back a note on the day you asked to be reminded, if you turn on `reminders`
+([configuration.md](configuration.md#channelsname); UNVERIFIED).
 
 ## Read: what it understands
 
@@ -44,7 +47,8 @@ are assigned automatically; you can edit, reprocess or delete a note, and edits 
 - **Search**: full-text, plus meaning-based search when an embedding model is configured.
 - **Ask**: `pith ask "..."` or the Ask box answers from your notes only, with numbered citations; with no
   answer model it shows the matching excerpts instead.
-- **Library and Today**: browse by date and topic; near-duplicates are linked, never merged or deleted.
+- **Home and Library**: Home shows what is up next, what you saved recently, your groups and your intentions;
+  Library shows everything as groups, shelves or a list. Near-duplicates are linked, never merged or deleted.
 - **Digest**: `pith digest` writes a daily summary of what arrived.
 - **Export**: `pith export` writes a plain Markdown vault (frontmatter plus body) you can open anywhere.
 
@@ -56,14 +60,3 @@ are assigned automatically; you can edit, reprocess or delete a note, and edits 
   exactly what was sent.
 - **Yours.** One folder, SQLite plus plain files. `pith backup`, `pith verify` and `pith restore` protect it;
   `pith doctor` checks health.
-
-## V5 working desk
-
-`pith run` serves the V5 product dashboard. Create contextual groups from real saved notes, mix knowledge
-kinds, open several groups independently, keep chosen contexts in Focus, and change their order with
-Arrange. Undo reverses the last organization change. Groups persist in SQLite across browser and server
-restarts; removing a group keeps its knowledge. A new desk starts empty without illustrative content.
-
-Selecting a desk item opens complete extracted knowledge and evidence in a modal reader; related notes
-stay within the same reader. Capture, Inbox recovery, Search and Ask, purpose-based Shelves, the complete
-library, model settings and direct note links continue to use the real application APIs.

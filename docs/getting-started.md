@@ -46,6 +46,15 @@ Separately launched `pith worker`, `watch`, `dashboard`, `serve-http`, frontend 
 servers remain separate processes; stop them in their own terminals with Ctrl-C. Instances started
 with an older version without shutdown metadata need Ctrl-C once, then can use `pith stop` after restart.
 
+### Tools for video links and PDFs
+
+Pith does not install these. Without them such a save shows "Needs you".
+
+- **Video links** (YouTube and other video sites) need `yt-dlp` on your `PATH`, for example
+  `uv tool install yt-dlp`, or set `[media] yt_dlp` to where it is.
+- **PDFs** need poppler (`pdftotext` on your `PATH`) or pypdf installed with Pith: in the repo folder, run
+  `uv tool install --editable . --with pypdf`. Scanned PDFs also need tesseract and poppler.
+
 ## 2. Add a model (optional, recommended)
 
 A model is what turns a source into a good note. Pith is tuned for a small local model, `gemma4:e4b` via
@@ -64,19 +73,54 @@ model = "gemma4:e4b"
 embed_model = "nomic-embed-text"      # optional: meaning-based search
 ```
 
-Optional extras: `tesseract` for images and `whisper.cpp` for audio and video without captions
+Optional extras: `tesseract` for images, and `whisper.cpp` with `ffmpeg` for audio and video without captions
 (`[backends.ocr]`, `[backends.stt]`; see [configuration.md](configuration.md)). Cloud backends are refused
 until you set `[privacy] allow_remote = true`.
 
-## 3. Save from your phone (Telegram bot)
+## 3. Save from your phone or mailbox
 
-1. In Telegram, talk to @BotFather, create a bot, copy the token. You own the bot; nothing runs on anyone
-   else's server.
-2. `pith setup`: paste the token (hidden), it is checked and saved (`<home>/telegram_token`, never in
-   `config.toml`), and a one-time pairing code is printed.
-3. `pith` (or restart it), open your bot, press Start, send the code. From then on, share any link, note,
-   file, photo or voice message to the bot. It never replies in words; it reacts 👍 to your message when the item is processed and 😢 when it failed or needs input. The item appears in the
-   dashboard's Inbox and becomes a note.
+Both are optional. You use your own Telegram bot and your own mail app password; nothing runs on anyone else's
+server. Set them up in either place:
+
+- **Dashboard:** **Settings → Telegram and email** (an empty Home has a **Connect Telegram or email** button).
+  With `pith` running, what you save there takes effect without a restart, once the current check ends.
+- **Terminal:** `pith setup`, then pick Telegram or Email. If Pith is already running, restart it afterwards
+  (`pith stop`, then `pith`).
+
+Channels are checked only while `pith` (the same as `pith run`) is running, not under `pith dashboard` alone.
+The author uses Telegram bot capture for real, but these two setup paths have been tested against stand-ins only,
+and email has never been run against a real mail server. UNVERIFIED.
+
+### Telegram
+
+1. In Telegram, talk to @BotFather, send `/newbot` and copy the token.
+2. Paste the token in the dashboard and press **Connect Telegram**, or paste it into `pith setup` (hidden). It is
+   saved to `<home>/telegram_token`, never to `config.toml`.
+3. Get a one-time pairing code (**Get a pairing code** in the dashboard; `pith setup` prints one). Open your bot,
+   press Start and send the code.
+4. Share any link, note, file, photo or voice message to the bot. The item appears in the dashboard's Inbox and
+   becomes a note. The bot never replies to it in words; it is meant to react 👍 when the item is processed and
+   😢 when it failed or needs input (reactions are UNVERIFIED).
+
+### Email
+
+Pith reads one folder of your mailbox over IMAP and changes nothing in it.
+
+1. In your mail account, create that folder (`Pith` unless you choose another name). Pith does not create it.
+2. Make an app password; your usual password is not what to use here.
+   - [Gmail](https://support.google.com/accounts/answer/185833): needs 2-Step Verification, and may be unavailable
+     on work or school accounts or with Advanced Protection.
+   - [iCloud Mail](https://support.apple.com/en-us/102654): the IMAP username is usually the part of your address
+     before `@`; try the full address if that fails.
+   - [Fastmail](https://www.fastmail.help/hc/en-us/articles/360058752854): Basic plans have no IMAP and no app
+     passwords.
+   - Another provider: you need its IMAP server (TLS) and an app password. Outlook is not offered.
+3. In the dashboard, pick the provider, enter the address, app password and folder, press **Test connection**,
+   then **Save email**. `pith setup` asks for the same and saves only if the test passes.
+4. Move or label a message into the folder. On the first check only the newest 20 messages there are taken.
+
+**Disconnect** in the dashboard turns a channel off and deletes its saved token or password. All keys:
+[configuration.md](configuration.md#channelsname).
 
 Without Telegram: an [iOS Shortcut](recipes/ios-shortcut.md) from the phone, or a
 [bookmarklet](recipes/bookmarklet.md) in the browser on your computer. Every way to capture:

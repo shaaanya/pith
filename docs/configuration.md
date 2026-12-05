@@ -5,7 +5,7 @@ Configuration is one optional TOML file. Order: `--config PATH` (before or after
 The dashboard's Settings tab edits `[backends]`, `[tasks]` and `[privacy] allow_remote` in whichever file was
 loaded (creating `<home>/config.toml` if none), keeps all other keys, drops comments, keeps a `.bak`, and
 applies the change to the running process. It only adds/changes `openai_compat`, `anthropic` and `heuristic`
-backends; program-running types stay file-only. "Detect models" queries `<base_url>/models` on localhost only.
+backends; program-running types stay file-only. Its Telegram and email section writes `[channels.telegram]` and `[channels.imap]` the same way. "Detect models" queries `<base_url>/models` on localhost only.
 A save is validated before the file is replaced. UNVERIFIED: detection against a real Ollama/LM Studio. Without a file every default below applies, which
 means: home `~/Pith`, no model backends (the `heuristic` fallback only), nothing remote. Start from
 [config.sample.toml](../config.sample.toml); it loads as-is, and its model names are placeholders
@@ -72,8 +72,10 @@ no signatures or tiny logos) become their own items. App-password IMAP only: Gma
 OAuth needs a registered app (a third-party service) and is not supported. Mail items count as other people's
 content: links inside are fetched with public addresses only.
 
-Quickest setup: create a bot with @BotFather (you own it), then run `pith setup` (also offered at the end of
-`pith init` in a terminal). It asks for the token (hidden), checks it with Telegram, saves it, enables the channel and
+Quickest setup for Telegram or email: the dashboard's **Settings → Telegram and email**, or `pith setup` (also
+offered at the end of `pith init` in a terminal); see
+[getting-started.md](getting-started.md#3-save-from-your-phone-or-mailbox). For Telegram, create a bot with
+@BotFather (you own it); `pith setup` asks for the token (hidden), checks it with Telegram, saves it, enables the channel and
 prints a one-time pairing code to send to the bot; then `pith run`. Manual setup, which `pith setup` automates:
 put the token in `<home>/telegram_token` (mode 0600) or set
 `PITH_TELEGRAM_TOKEN`; the token is never read from `config.toml`. Run `pith adapters pair telegram` to get a

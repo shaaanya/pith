@@ -12,7 +12,7 @@ you saved.
   <img alt="The Pith dashboard: an Up next note, recently saved notes, groups and intentions" src="docs/assets/dashboard.png">
 </picture>
 
-- **Save from anywhere:** your own Telegram bot, a drop folder, the dashboard, the CLI or HTTP.
+- **Save from anywhere:** your own Telegram bot, your mailbox, a drop folder, the dashboard, the CLI or HTTP.
 - **Reads most things:** web pages, PDFs, Office files, images (OCR), video and audio (captions or transcription).
 - **Checks its notes:** a model pulls out the facts, then code drops any fact the source does not support.
 - **Stays local:** one folder of SQLite and plain files. No account and no cloud, unless you add a cloud model.
@@ -30,6 +30,9 @@ pith init
 
 If uv warns that its tool folder is not on your `PATH`, run `uv tool update-shell` and open a new terminal.
 
+Video links also need `yt-dlp`, and PDFs need poppler or pypdf; Pith installs neither. See
+[Getting started](docs/getting-started.md#tools-for-video-links-and-pdfs).
+
 ## Usage
 
 ```sh
@@ -42,11 +45,12 @@ pith stop                                      # shut down cleanly from another 
 
 `pith` prints the dashboard address. Open it and press `n` to save something.
 
-To add a model or set up the Telegram bot, see [Getting started](docs/getting-started.md).
+Set up Telegram or email in the dashboard (**Settings → Telegram and email**) or with `pith setup`. That, and
+adding a model, is covered in [Getting started](docs/getting-started.md).
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): install, add a model, save from your phone
+- [Getting started](docs/getting-started.md): install, add a model, save from your phone or mailbox
 - Save from your [browser](docs/recipes/bookmarklet.md) or [iPhone](docs/recipes/ios-shortcut.md): a bookmarklet and an iOS Shortcut
 - [What Pith can do](docs/capabilities.md): every input it reads and every way to use it
 - [How it works](docs/how-it-works.md): the pipeline from save to answer, and how a note is checked
@@ -62,9 +66,10 @@ To add a model or set up the Telegram bot, see [Getting started](docs/getting-st
 
 ## Status
 
-Early (v0.1): one user on one machine. Instagram/TikTok fetching has not yet been checked against the
-real services. Transcription has been run with whisper.cpp v1.9.6 on synthesised English speech only; see
-[known limitations](docs/limitations.md).
+Early (v0.1): one user on one machine. The author uses Telegram bot capture for real. Telegram comments,
+reactions, reminders, attaching a file to a stuck save, chat export import and email are UNVERIFIED, and so is
+Instagram/TikTok fetching. Transcription has been run with whisper.cpp v1.9.6 on synthesised English speech only;
+see [known limitations](docs/limitations.md).
 
 ## License
 

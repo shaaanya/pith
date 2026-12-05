@@ -31,6 +31,9 @@ thing; it is written from the documentation of that tool and may not work.
 - Vision (describing images and video frames) and reranking are accepted in config for `openai_compat` only.
   UNVERIFIED against a real vision model and a real rerank server ([backends.md](backends.md)).
 - Settings detection against a real Ollama or LM Studio is UNVERIFIED.
+- Subscription models (Claude, Codex or Google through their own CLI in a Docker Sandbox, which needs `sbx`) are
+  tested with a stubbed `sbx` only. UNVERIFIED. They do text tasks only, count as remote (`allow_remote = true`),
+  and a sandbox login can expire ([backends.md](backends.md#subscription-models)).
 - The `classify` task is accepted but no step uses it yet.
 
 ## Transcription and OCR
@@ -50,10 +53,20 @@ thing; it is written from the documentation of that tool and may not work.
 
 ## Capture channels
 
-- **Telegram** (bot, comments, reminders, export import) has never been run with a real token or a real export.
-  UNVERIFIED.
+- **Telegram:** the author uses bot capture for real. Comments sent with a link, reactions, reminders, attaching a
+  file to a save that needs it, and chat export import are UNVERIFIED. Setting the bot up from the dashboard or with
+  the current `pith setup` has been tested against a stand-in for Telegram only.
+- **Email** has never been run against a real mail server (tests use fakes). UNVERIFIED. It signs in with an app
+  password over IMAP: there is no OAuth sign-in, so no Outlook preset. It reads one folder by checking it every so
+  often (no push), changes nothing in the mailbox, and does not create the folder. The folder name, address and
+  password must be plain ASCII. The folder instructions for Gmail and iCloud are UNVERIFIED.
+- If `PITH_IMAP_PASSWORD` is set before any mailbox is saved, the dashboard cannot finish the first email setup;
+  use `pith setup`.
+- A running `pith` applies channel changes saved in the dashboard without a restart, once the current check ends.
+  After `pith setup` or a hand edit of the config file, restart it.
 - Telegram's own limit on bot downloads is 20 MB; larger files are skipped.
-- Channels only receive. They do not answer what you send, apart from the optional reminder message.
+- Channels only receive. They do not answer what you save; the Telegram bot only handles pairing, reacts to
+  messages and sends the optional reminder.
 - Phone capture over HTTP needs the phone to reach your computer; see [configuration.md](configuration.md#http).
 
 ## Search and Ask
