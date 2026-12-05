@@ -114,4 +114,4 @@ def test_cli_adapters_pair_prints_a_stored_code(tmp_path):
     code = conn.execute("SELECT value FROM channel_state WHERE channel='telegram'"
                         " AND key='pairing_code'").fetchone()[0]
     assert code and code in r.stdout
-    assert "[channels.telegram]\nenabled = true" in r.stdout  # pasteable, valid TOML
+    assert "`pith setup`" in r.stdout and "config.toml" not in r.stdout

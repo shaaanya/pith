@@ -437,11 +437,10 @@ def _adapters_pair(a):
     s = _services(a)
     code = new_pairing_code(ChannelState(s.conn, a.name))
     print(f"pairing code: {code}\n"
-          "1. Create a bot with @BotFather and save its token in "
-          f"{s.cfg.home}/telegram_token (or set PITH_TELEGRAM_TOKEN).\n"
-          "2. Add this to your config.toml:\n[channels.telegram]\nenabled = true\n"
-          "3. Run `pith run`, open a private chat with your bot, press Start and send it the code "
-          "above when it asks. The bot confirms and that chat is allowed.")
+          "Run `pith run`, open a private chat with your bot, press Start and send it the code "
+          "above when it asks. The bot confirms and that chat is allowed.\n"
+          "No bot set up yet? Run `pith setup`: it saves the token, enables Telegram and prints "
+          "its own code.")
 
 
 def _adapters_run(a):

@@ -47,7 +47,7 @@ def test_presets_cover_the_named_providers_only():
     assert list(connect.PRESETS) == ["gmail", "icloud", "fastmail", "other"]
     for name, p in connect.PRESETS.items():
         assert p["port"] == 993 and p["folder_help"]
-        assert bool(p["host"]) == bool(p["help"]) == (name != "other")
+        assert bool(p["host"]) == bool(p["help"]) == bool(p["password_help"]) == (name != "other")
 
 
 def test_imap_connect_saves_private_password_and_keeps_every_other_key(svc):
@@ -236,3 +236,14 @@ def test_disconnect_disables_removes_the_secret_and_forgets_state(svc, fake, nam
     assert svc.cfg.channels[name]["enabled"] is False
     assert connect.status(svc, name, env={})["secret"] is None
     assert ChannelState(svc.conn, name).get("paired") is None
+
+
+def test_another_bots_token_forgets_pairings_and_the_same_bots_new_token_keeps_them(svc, fake):
+    def offset_after(token):
+        ChannelState(svc.conn, "telegram").set("offset", "7")
+        connect.connect_telegram(svc, token, api_base="http://127.0.0.1:9", env={})
+        return ChannelState(svc.conn, "telegram").get("offset")
+    connect.connect_telegram(svc, fake.token, api_base=fake.url, env={})
+    bot = fake.token.split(":")[0]
+    assert offset_after(f"{bot}:renewed") == "7"
+    assert offset_after("555:other-bot") is None

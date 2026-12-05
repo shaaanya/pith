@@ -5,8 +5,7 @@ no `ssl`, no Telegram API base, and no mail port other than 993 or 143. Handlers
 (handler, services, match, query) arguments as the rest of the route table in server.py."""
 from __future__ import annotations
 
-from pith.adapters import connect, telegram_bot
-from pith.adapters.base import ChannelState
+from pith.adapters import connect
 
 NAMES = ("telegram", "imap")
 _PORTS = (993, 143)
@@ -47,27 +46,11 @@ def _applied(h, svc, cfg) -> dict:
     return overview(h, svc)
 
 
-def _saved_token(svc) -> str | None:
-    try:
-        return telegram_bot.load_token(svc.cfg)
-    except ValueError:
-        return None
-
-
-def _connect_telegram(h, svc) -> dict:
-    token, old = _token(h), _saved_token(svc)
-    cfg, bot = connect.connect_telegram(svc, token)
-    new = _saved_token(svc)
-    # update offsets and paired chats belong to one bot (the number before the colon)
-    if old and new and old.split(":")[0] != new.split(":")[0]:
-        ChannelState(svc.conn, "telegram").reset()
-    return _applied(h, svc, cfg) | {"bot": bot}
-
-
 def connect_channel(h, svc, x, _q) -> dict:
     """Save the settings of channel x[1] and enable it."""
     if x[1] == "telegram":
-        return _connect_telegram(h, svc)
+        cfg, bot = connect.connect_telegram(svc, _token(h))
+        return _applied(h, svc, cfg) | {"bot": bot}
     return _applied(h, svc, connect.connect_imap(svc, _mail(h)))
 
 

@@ -25,18 +25,23 @@ PRESETS = {
     "gmail": {
         "label": "Gmail", "host": "imap.gmail.com", "port": 993,
         "help": "https://support.google.com/accounts/answer/185833",
+        "password_help": "Gmail app passwords need 2-Step Verification and may be unavailable on "
+                         "work or school accounts or with Advanced Protection.",
         "folder_help": "In Gmail on the web, create a label with this name and keep it shown in "
                        "IMAP (Settings, Labels)."},
     "icloud": {
         "label": "iCloud Mail", "host": "imap.mail.me.com", "port": 993,
         "help": "https://support.apple.com/en-us/102654",
+        "password_help": "The iCloud IMAP username is usually the part of your address before @; "
+                         "try the full address if that fails.",
         "folder_help": "In Mail on iCloud.com or on your device, add a mailbox with this name."},
     "fastmail": {
         "label": "Fastmail", "host": "imap.fastmail.com", "port": 993,
         "help": "https://www.fastmail.help/hc/en-us/articles/360058752854",
+        "password_help": "Fastmail Basic plans have no IMAP and no app passwords.",
         "folder_help": "In Fastmail on the web, create a folder with this name."},
     "other": {
-        "label": "Other", "host": "", "port": 993, "help": "",
+        "label": "Other", "host": "", "port": 993, "help": "", "password_help": "",
         "folder_help": "In your mail app, create a folder with this name."},
 }
 
@@ -125,7 +130,12 @@ def connect_telegram(svc, token: str | None = None, *, api_base: str | None = No
                      env: Mapping = os.environ) -> tuple[Config, str | None]:
     """Check the token, save it and enable the channel; returns (config, bot name). An
     unreachable Telegram saves unchecked (name None). A rejected new token raises Rejected and
-    writes nothing; a saved one (`token` None) that is rejected enables the channel unchecked."""
+    writes nothing; a saved one (`token` None) that is rejected enables the channel unchecked.
+    A token of another bot forgets the pairings and update offset of the old one."""
+    try:
+        old = telegram_bot.load_token(svc.cfg, env)
+    except ValueError:
+        old = None
     try:
         value, bot = _check_telegram(svc, token, api_base, env)
     except Rejected:
@@ -134,6 +144,9 @@ def connect_telegram(svc, token: str | None = None, *, api_base: str | None = No
         value, bot = "", None
     if token is not None:
         _save_secret(svc.cfg, "telegram", value, env)
+        # update offsets and paired chats belong to one bot (the number before the colon)
+        if old and old.split(":")[0] != value.split(":")[0]:
+            ChannelState(svc.conn, "telegram").reset()
     return settings.write_channel(svc.cfg, "telegram", {"enabled": True}), bot
 
 
