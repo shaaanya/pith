@@ -5,38 +5,11 @@ import stat
 import tomllib
 
 import pytest
+from stubs.fake_imap import PW, FakeMail
 from stubs.fake_telegram import FakeTelegram
 
 from pith.adapters import connect
 from pith.adapters.base import ChannelState
-
-PW = 'app"pass\\word'
-
-
-class FakeMail:
-    """Stands in for imaplib.IMAP4_SSL; `create` must never be reached."""
-
-    folders = ("Pith", '"My Saves"')
-    calls: list = []
-
-    def __init__(self, host, port, **_kw):
-        self.calls.append(("open", host, port))
-
-    def login(self, user, password):
-        if password != PW:
-            quoted = password.replace("\\", "\\\\").replace('"', '\\"')
-            raise imaplib.IMAP4.error(f'bad LOGIN {user} "{quoted}" / {password}')
-
-    def select(self, folder, readonly=False):
-        self.calls.append(("select", folder, readonly))
-        return ("OK" if folder in self.folders else "NO"), [b""]
-
-    def create(self, *_a):
-        raise AssertionError("CREATE must never be sent")
-
-    def logout(self):
-        self.calls.append(("logout",))
-
 
 @pytest.fixture(name="mail")
 def mail_fixture(monkeypatch):

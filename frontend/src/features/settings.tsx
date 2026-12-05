@@ -1,15 +1,16 @@
 import { Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useToast } from "@/components/toast";
-import { Crumbs } from "@/components/page";
+import { Crumbs, Section } from "@/components/page";
 import { Button, Chip, ErrorState, Input, Label, Select, Skeleton, Switch } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { getTheme, setTheme, type Theme } from "@/lib/local";
-import { detectModels, useAppState, useConfig, usePrivacy, useSaveConfig } from "@/lib/queries";
+import { detectModels, useConfig, usePrivacy, useSaveConfig } from "@/lib/queries";
 import type { Config } from "@/lib/schemas";
+import { ChannelsSection } from "./settings-channels";
 
 const NUMERIC = new Set(["context_window", "timeout", "max_tokens"]);
 const NAME = /^[A-Za-z0-9_-]{1,32}$/;
@@ -88,19 +89,11 @@ export function Settings() {
       ) : (
         <ModelsForm cfg={cfg.data} />
       )}
-      <Capture />
+      <ChannelsSection />
       <Data path={cfg.data?.path} />
     </div>
   );
 }
-
-const Section = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => (
-  <section className="mt-10 border-t border-hair pt-6">
-    <h2 className="font-serif text-[22px] leading-tight font-normal">{title}</h2>
-    {hint && <p className="mt-0.5 mb-4 max-w-[60ch] text-[13.5px] text-mut">{hint}</p>}
-    {children}
-  </section>
-);
 
 function Appearance() {
   const [t, setT] = useState<Theme>(getTheme);
@@ -367,28 +360,6 @@ const TASK_LABEL: Record<string, string> = {
   transcribe: "Transcribing audio",
   describe: "Describing images",
 };
-
-function Capture() {
-  const s = useAppState();
-  const c = s.data?.capture;
-  return (
-    <Section
-      title="Capture"
-      hint="Where things come in from. These are set in the config file and need Pith to be restarted to change; they cannot be edited here."
-    >
-      <dl className="grid max-w-xl grid-cols-[9rem_1fr] gap-x-4 gap-y-2 text-[13.5px]">
-        <dt className="text-mut">Drop folder</dt>
-        <dd className="font-mono text-[12.5px] break-all">{c ? (c.watch.length ? c.watch.join("\n") : "none") : "…"}</dd>
-        <dt className="text-mut">Share endpoint</dt>
-        <dd className="font-mono text-[12.5px]">{c ? `http://${c.http}` : "…"}</dd>
-        <dt className="text-mut">This page</dt>
-        <dd>
-          Paste, drop or attach anywhere. Press <kbd className="rounded border border-line px-1 font-sans text-[11px]">n</kbd>.
-        </dd>
-      </dl>
-    </Section>
-  );
-}
 
 function Data({ path }: { path?: string }) {
   return (

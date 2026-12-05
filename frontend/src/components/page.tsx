@@ -106,3 +106,14 @@ export function Door({
     </Link>
   );
 }
+
+/** A titled block of a settings-like page. The title can take focus when a link lands on it. */
+export const Section = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => (
+  <section className="mt-10 border-t border-hair pt-6">
+    <h2 tabIndex={-1} className="font-serif text-[22px] leading-tight font-normal">
+      {title}
+    </h2>
+    {hint && <p className="mt-0.5 mb-4 max-w-[60ch] text-[13.5px] text-mut">{hint}</p>}
+    {children}
+  </section>
+);

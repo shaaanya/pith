@@ -4,8 +4,9 @@ import ssl
 import stat
 
 import pytest
+from stubs.fake_imap import PW, FakeMail
 from stubs.fake_telegram import FakeTelegram
-from test_connect import PW, FakeMail, mail_fixture  # noqa: F401  # pylint: disable=unused-import
+from test_connect import mail_fixture  # noqa: F401  # pylint: disable=unused-import
 from test_dashboard import client_fixture, srv_fixture  # noqa: F401  # pylint: disable=unused-import
 
 from pith.adapters.base import ChannelState

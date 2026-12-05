@@ -1,6 +1,7 @@
 // Starts a REAL Pith backend on a throwaway home (never ~/Pith), seeds it through the public API,
 // and stays alive for Playwright. Used as `webServer.command`; killed with the test run.
 //  - heuristic backend only: deterministic, no model needed
+//  - Telegram and the mail server are local stand-ins (stubbed_pith.py)
 //  - the watch folder lives inside the temp home, so nothing outside it is read or created
 //  - a .mp4 with no transcriber configured lands in "needs you" (a real attention state)
 import { spawn, spawnSync } from "node:child_process";
@@ -19,7 +20,7 @@ writeFileSync(
   `[backends.heuristic]\ntype = "heuristic"\n\n[tasks]\ndistill = ["heuristic"]\nclassify = ["heuristic"]\n\n[watch]\ndirs = ["${join(home, "inbox")}"]\n\n[http]\nport = ${PORT + 100}\n`,
 );
 
-const child = spawn("uv", ["run", "pith", "--home", home, "run", "--port", String(PORT), "--no-open"], {
+const child = spawn("uv", ["run", "python", "frontend/e2e/stubbed_pith.py", "--home", home, "run", "--port", String(PORT), "--no-open"], {
   cwd: repo,
   stdio: ["ignore", "inherit", "inherit"],
 });

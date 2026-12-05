@@ -1,15 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-
-const TOKEN = "e2e-token-0123456789";
-let errors: string[] = [];
-
-/** Open the app the way a user does: the token URL sets the cookie, then deep-link into a hash route. */
-async function open(page: Page, hash = "/") {
-  await page.goto(`/?token=${TOKEN}`);
-  await page.goto(`/#${hash}`);
-  await expect(page.locator("#main")).toBeVisible();
-}
+import { axeViolations, guardConsole, open, TOKEN } from "./app";
 
 /** Needs you shows one save at a time: step through them until the one we want is on the card. */
 async function showItem(page: Page, name: RegExp) {
@@ -18,13 +8,7 @@ async function showItem(page: Page, name: RegExp) {
   await expect(heading).toBeVisible();
 }
 
-test.beforeEach(({ page }) => {
-  errors = [];
-  // Any console error (CSP violations included) or uncaught exception fails the journey.
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  page.on("pageerror", (e) => errors.push(String(e)));
-});
-test.afterEach(() => expect(errors, "console errors / CSP violations").toEqual([]));
+guardConsole();
 
 test("1 · Home opens real knowledge and directs capture problems to Needs you", async ({ page }) => {
   await open(page);
@@ -253,12 +237,7 @@ test("10 · Accessibility: no serious or critical axe violations on the main scr
   ]) {
     await open(page, hash);
     await page.waitForTimeout(400);
-    const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-    const bad = res.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-    expect(
-      bad.map((v) => `${hash}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}: ${v.nodes[0]?.any[0]?.message}`),
-      `axe on ${hash}`,
-    ).toEqual([]);
+    expect(await axeViolations(page), `axe on ${hash}`).toEqual([]);
   }
   const now = await (await request.get("/api/desk", { headers })).json();
   await request.patch("/api/desk", { headers, data: { revision: now.revision, groups: [] } });

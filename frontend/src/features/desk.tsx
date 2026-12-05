@@ -79,8 +79,8 @@ export function Desk() {
           <li className="step">
             <i>1</i>
             <div>
-              <b>Connect Telegram</b>
-              <p>Pith runs on your computer, with your bot and your messages</p>
+              <b>Connect Telegram or email</b>
+              <p>Pith runs on your computer, with your own bot or mailbox</p>
             </div>
           </li>
           <li className="step">
@@ -99,8 +99,8 @@ export function Desk() {
           </li>
         </ol>
         <div className="acts">
-          <Link className="btn" to="/settings">
-            Connect Telegram
+          <Link className="btn" to="/settings?show=channels">
+            Connect Telegram or email
           </Link>
           <button type="button" className="btn ghost" onClick={() => capture.open()}>
             Paste a link here instead
