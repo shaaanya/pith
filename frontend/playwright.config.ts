@@ -11,7 +11,8 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [["list"]],
-  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "retain-on-failure", screenshot: "only-on-failure" },
+  // The service worker would answer requests before page.route mocks see them.
+  use: { baseURL: `http://127.0.0.1:${PORT}`, serviceWorkers: "block", trace: "retain-on-failure", screenshot: "only-on-failure" },
   webServer: {
     command: "node e2e/backend.mjs",
     // The port answers before seeding ends; wait for the script's own "ready" line instead.
