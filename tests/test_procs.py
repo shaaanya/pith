@@ -29,7 +29,7 @@ def test_child_sees_no_secrets_and_a_temp_home():
     for bad in ("API_KEY", "PITH_", "AWS_"):
         assert bad not in names
     home, cwd = r.stdout.splitlines()[1].split()
-    assert home == cwd and home != os.environ.get("HOME") and not os.path.exists(home)
+    assert os.path.realpath(home) == os.path.realpath(cwd) and home != os.environ.get("HOME") and not os.path.exists(home)
 
 
 def test_named_variables_are_kept():

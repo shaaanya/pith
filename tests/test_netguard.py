@@ -10,7 +10,7 @@ import pytest
 from stubs.http_fixture_server import FixtureServer, Route
 
 from pith import netguard
-from pith.pipeline.extractors import web
+from pith.pipeline.extractors import netopen, web
 
 PRIVATE = [
     "http://127.0.0.1/x",
@@ -172,7 +172,7 @@ def test_v4_compatible_and_siit_forms_are_refused(url):
 @pytest.mark.parametrize("final", ["http://169.254.169.254/x", "http://10.0.0.5/x"])
 def test_private_public_private_chain_is_refused(final):
     """Private access ends with the first public hop: private -> public -> private is refused."""
-    handler = web._Redirects(web._Policy(True))  # pylint: disable=protected-access
+    handler = netopen._Redirects(netopen.Policy(True))  # pylint: disable=protected-access
     req = urllib.request.Request("http://192.168.1.10/go")
 
     def hop(url):
