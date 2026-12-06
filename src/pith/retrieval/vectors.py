@@ -4,6 +4,7 @@ ponytail: brute force is fine to ~100k vectors; swap for an ANN index beyond tha
 import numpy as np
 
 from pith.ids import utcnow
+from pith.jobs import require_lease
 from pith.store.db import transaction
 
 
@@ -17,6 +18,7 @@ def put(conn, owner_type: str, owner_ids: list, model_id: str, vecs) -> None:
     """Upsert unit-normalised vectors for the owners under `model_id` in one transaction."""
     now = utcnow()
     with transaction(conn):
+        require_lease(conn)
         for oid, v in zip(owner_ids, vecs):
             a = _unit(v)
             conn.execute(

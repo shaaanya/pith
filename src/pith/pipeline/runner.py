@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from pith.domain.display import clip, plain, submitted_url
 from pith.domain.models import SegmentIn
 from pith.ids import utcnow
-from pith.jobs import require_lease
+from pith.jobs import LeaseLost, require_lease
 from pith.pipeline.chunk import chunk_text, chunk_timed
 from pith.pipeline.detect import detect
 from pith.pipeline import dedupe, entities, group, note, place, provenance, shapes, triage
@@ -286,6 +286,12 @@ def _model_flag(registry, by, tries):
     return "failed", "the model was reachable but gave no usable note", tries + 1
 
 
+def _shared_with_other(conn, sid, inbox_id) -> bool:
+    """True when another inbox item (a twin saved under a different URL) also feeds this source."""
+    return conn.execute("SELECT 1 FROM provenance_log WHERE source_id=? AND inbox_id<>?",
+                        (sid, inbox_id)).fetchone() is not None
+
+
 def _save(s, row, ex, ct, distilled, flag=(None, None, 0)):
     """One transaction: upsert the source (reprocess refreshes its url), segments and items.
     `flag` = _model_flag(): written in the same transaction as the note."""
@@ -302,7 +308,8 @@ def _save(s, row, ex, ct, distilled, flag=(None, None, 0)):
             s.conn.execute(
                 "UPDATE sources SET title=?, author=?, content_type=?, text_sha256=?, extractor=?,"
                 " fetched_at=?, url=COALESCE(?, url) WHERE id=?",
-                (ex.title, ex.author, ct, text_sha, ex.extractor or ct, utcnow(), ex.url, sid))
+                (ex.title, ex.author, ct, text_sha, ex.extractor or ct, utcnow(),
+                 None if _shared_with_other(s.conn, sid, inbox_id) else ex.url, sid))
         else:
             sid = knowledge.save_source(
                 s.conn, url=ex.url, title=ex.title, author=ex.author, platform=row["platform"],
@@ -321,13 +328,15 @@ def _save(s, row, ex, ct, distilled, flag=(None, None, 0)):
 def enrich(s, inbox_id, item_ids, cands):
     """Best-effort enrichment: a failure is logged, never fails the item."""
     steps = (("entities", lambda: entities.apply(s.conn, item_ids, cands) or len(item_ids)),
-             ("embed", lambda: index.embed_pending(s)),
+             ("embed", lambda: index.embed_pending(s, limit=index.RUN_LIMIT)),
              ("dedupe", lambda: dedupe.find_near_duplicates(s.conn, item_ids, s)))
     for stage, fn in steps:
         t0 = time.monotonic()
         try:
             r = fn()
             _stage(s.conn, inbox_id, stage, t0, str(r if isinstance(r, int) else len(r)))
+        except LeaseLost:  # another worker owns the item now: its run finishes the enrichment
+            return
         except Exception as e:  # pylint: disable=broad-exception-caught  # enrichment is optional
             try:
                 _stage(s.conn, inbox_id, stage, t0, f"{type(e).__name__}: {e}", level="error")

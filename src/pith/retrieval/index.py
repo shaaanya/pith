@@ -3,6 +3,8 @@
 from pith.retrieval import vectors
 from pith.store.db import transaction
 
+RUN_LIMIT = 500  # owners embedded per pipeline run; a larger backlog continues on the next
+
 
 def _model_id(embedder) -> str:
     """The port reports the model id only alongside vectors, so probe once per backend instance."""
@@ -65,14 +67,14 @@ def _unchanged(conn, mid, rows, computed, only_missing):
     return [c for c in computed if now.get(c[:2]) == sent[c[:2]]]
 
 
-def embed_pending(services, batch: int = 32) -> int:
-    """Embed segments and live items lacking a vector for the active model.
-    Returns the count embedded."""
+def embed_pending(services, batch: int = 32, limit: int | None = None) -> int:
+    """Embed segments and live items lacking a vector for the active model, at most `limit` per
+    call (the rest wait for the next one). Returns the count embedded."""
     emb = services.registry.first("embed")
     if emb is None:
         return 0
     mid = _model_id(emb)
-    rows = _owners(services.conn, mid, True)
+    rows = _owners(services.conn, mid, True)[:limit]
     computed = _compute(emb, rows, batch)
     with transaction(services.conn):
         computed = _unchanged(services.conn, mid, rows, computed, True)

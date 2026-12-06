@@ -6,8 +6,10 @@ ponytail: compares each new item against all live items (O(N)); add an ANN/LSH s
 gets large."""
 import re
 
+from pith.jobs import require_lease
 from pith.retrieval import vectors
 from pith.retrieval.index import _model_id
+from pith.store.db import transaction
 
 JACCARD = 0.8  # shingle Jaccard (no embeddings) for 'duplicate'
 DUPLICATE_COSINE = 0.92
@@ -82,13 +84,18 @@ def find_near_duplicates(conn, item_ids, services,
     vecs = _item_vectors(conn, services)
     rows = {r["id"]: r for r in conn.execute(
         "SELECT id, title, body, source_id FROM knowledge_items WHERE deleted_at IS NULL")}
-    sh, out = _ShingleCache(rows), []
+    sh, out, found = _ShingleCache(rows), [], []
     seen: set[tuple[str, str]] = set()
     for a in item_ids:
         if a not in rows:
             continue
         for b, key in _other_items(a, rows, seen):
             score, kind = _classify(a, b, vecs, sh, threshold)
-            if kind and _record(conn, key, kind, score):
+            if kind:
+                found.append((key, kind, score))
+    with transaction(conn):  # all relations of a run land together or not at all
+        require_lease(conn)
+        for key, kind, score in found:
+            if _record(conn, key, kind, score):
                 out.append((*key, score))
     return out

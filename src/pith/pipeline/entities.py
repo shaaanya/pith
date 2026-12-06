@@ -5,6 +5,7 @@ ponytail: no alias table; merge is by normalized name only. Entity type is '' (c
 carry plain names)."""
 from pith.domain.text import normalize
 from pith.ids import new_id
+from pith.jobs import require_lease
 from pith.store.db import transaction
 
 
@@ -25,6 +26,7 @@ def _names(values) -> set:
 def apply(conn, item_ids: list[str], candidates) -> None:
     """item_ids[i] corresponds to candidates[i]. Idempotent."""
     with transaction(conn):
+        require_lease(conn)
         for iid, c in zip(item_ids, candidates):
             for n in _names(c.topics):
                 conn.execute("INSERT OR IGNORE INTO topics(id, name) VALUES (?,?)", (new_id(), n))
