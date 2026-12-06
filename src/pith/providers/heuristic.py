@@ -13,6 +13,7 @@ from .ports import Capabilities, CapabilityError, GenResult
 
 _SENT = re.compile(r"(?<=[.!?])\s+|\n+")
 _WORD = re.compile(r"\w+")
+_SOURCE = re.compile(r"<source>\n(.*)\n</source>", re.S)
 
 
 class HeuristicBackend:
@@ -34,6 +35,8 @@ class HeuristicBackend:
         """Pick the top sentences by term frequency (max_tokens is part of the port, unused)."""
         del max_tokens
         text = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+        if wrapped := _SOURCE.search(text):  # only the source itself, not its title or reason
+            text = wrapped.group(1).replace("<\\/source", "</source")
         sents = [s.strip() for s in _SENT.split(text) if len(s.strip()) > 20]
         tf = Counter(w for w in _WORD.findall(text.lower()) if len(w) > 3)
         def score(s: str) -> float:

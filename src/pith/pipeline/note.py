@@ -19,7 +19,7 @@ from pith.domain.models import Candidate, SegmentIn
 from pith.providers.ports import ProviderError
 
 from . import shapes
-from .distill import _CHARS_PER_TOKEN, _OVERHEAD, _ask, _batches, _msgs
+from .distill import _CHARS_PER_TOKEN, _OVERHEAD, UNTRUSTED, _ask, _batches, _msgs, source_block
 
 VERSION = "note-v1"
 HEADINGS = {"field": "Details", "ingredient": "Ingredients", "step": "Steps", "fact": "Facts", "claim": "Claims", "definition": "Definitions",
@@ -37,7 +37,8 @@ SCHEMA = {"type": "object", "required": ["units"], "properties": {
     "entities": {"type": "array", "items": _STR}, "gaps": {"type": "array", "items": _STR}}}
 
 PROMPT = (
-    "You turn a saved source into notes the user will read INSTEAD of the original. Extract EVERY "
+    "You turn a saved source into notes the user will read INSTEAD of the original. "
+    f"{UNTRUSTED}Extract EVERY "
     "concrete piece of information as units, in source order. One unit = one self-contained "
     "sentence or step.\n"
     "Unit types: step (an action to take, in order), fact (a number, name, date, event or "
@@ -73,9 +74,9 @@ PROMPT = (
     '{{"title": str, "context": str, "units": [{{"type": str, "text": str}}], '
     '"entities": [str], "gaps": [str]}}')
 _INTENT = ("The user saved this because: \"{}\". Include everything relevant to that in full "
-           "detail (exact names, commands, numbers), then the rest.\n")
+           "detail (exact names, commands, numbers), then the rest.")
 _INTENT_ONLY = ("The user saved this for ONE reason: \"{}\". Extract only what the text says about "
-                "it, with exact names, commands and numbers.\n")
+                "it, with exact names, commands and numbers.")
 
 # ---------------------------------------------------------------------------------- repair
 
@@ -485,6 +486,12 @@ def _labelled(segs):
     return (f"DESCRIPTION:\n{d}\n\n" if d else "") + (f"TRANSCRIPT/TEXT:\n{b}" if b else "")
 
 
+def _user(segs, instruction=""):
+    """The user message: the instruction (the user's own words), then the source inside tags."""
+    block = source_block(_labelled(segs))
+    return f"{instruction}\n\n{block}" if instruction else block
+
+
 _THIS = re.compile(r"^(this|the) (source|video|reel|article|text|podcast|episode|talk|clip|post)\b"
                    r"( is| describes| provides| covers| lists| shows| contains| presents)?"
                    r"( an?| the)? ", re.I)
@@ -513,20 +520,21 @@ class _Run:  # pylint: disable=too-few-public-methods  # call accounting for one
         return obj
 
 
-def _extract_all(run, backend, system, segs):
+def _extract_all(run, backend, system, segs, instruction=""):
     """Unit objects from every batch (the map phase keeps units, never summaries). None if a
     batch fails."""
     desc = [s for s in segs if s.locator == "description"]
     body = [s for s in segs if s.locator != "description"]
     budget = (backend.capabilities.context_window * _CHARS_PER_TOKEN - _OVERHEAD - len(system)
+              - len(instruction)
               - sum(len(s.text) for s in desc))
     objs = []
     for batch in _batches(body, max(500, budget)):
-        obj = run.ask(backend, system, _labelled([*desc, *batch]))
+        obj = run.ask(backend, system, _user([*desc, *batch], instruction))
         if obj is None:
             return None
         objs.append(obj)
-    if not body and (obj := run.ask(backend, system, _labelled(desc))):
+    if not body and (obj := run.ask(backend, system, _user(desc, instruction))):
         objs.append(obj)
     return objs or None
 
@@ -545,7 +553,7 @@ def _focus_pass(run, backend, segs, intent, kw):
         top = [s for n, s in scored[:2] if n]
     if not top:
         return []
-    obj = run.ask(backend, PROMPT.format(intent=_INTENT_ONLY.format(intent)), _labelled(top))
+    obj = run.ask(backend, PROMPT.format(intent=""), _user(top, _INTENT_ONLY.format(intent)))
     return [_norm_unit(u) for u in (obj or {}).get("units", [])]
 
 
@@ -580,13 +588,14 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
                            {"calls": 0, "verbatim": True}, "verbatim")
     segs, repairs = repair_terms(segments, title)
     kw = intent_keywords(intent)
-    system = PROMPT.format(intent=shapes.prompt_rules(shape) + (_INTENT.format(intent) if intent else ""))
+    system = PROMPT.format(intent=shapes.prompt_rules(shape))
+    instruction = _INTENT.format(intent) if intent else ""
     if script := script_of(body):
         system = _LANG.format(script) + system
     for backend in backends:
         run, lim = _Run(), list(limits)
         try:
-            objs = _extract_all(run, backend, system, segs)
+            objs = _extract_all(run, backend, system, segs, instruction)
             if objs is None:
                 continue
             raw = [*({**u, **_norm_unit(u)} for u in pre),

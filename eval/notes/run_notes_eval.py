@@ -172,9 +172,9 @@ def main():
     if a.cases:
         cases = [c for c in cases if c["id"] in a.cases.split(",")]
     if a.head_prompt:
-        distill_mod.system_prompt = lambda profile, title, user_context: (
-            f"You distill a source titled {title!r} into knowledge items (profile: {profile}). "
-            f"User context: {user_context or 'none'}. Only state what the text says; quotes "
+        distill_mod.system_prompt = lambda profile: (
+            f"You distill a source into knowledge items (profile: {profile}). "
+            f"{distill_mod.UNTRUSTED}Only state what the text says; quotes "
             "must be copied verbatim from the text. Reply with ONLY JSON matching the given schema.")
     reg, proxy = make_registry(a.model, a.think, a.ctx, a.temperature)
     run = run_legacy if a.pipeline == "legacy" else run_note

@@ -20,6 +20,8 @@ _END = "Respond with ONLY a JSON object"
 def source_text(prompt: str) -> str:
     """The text being distilled: what sits between the system instruction and the schema."""
     body = prompt.split(_START, 1)[-1].split(_END, 1)[0]
+    if "<source>\n" in body:
+        body = body.split("<source>\n", 1)[1].rsplit("\n</source>", 1)[0]
     return body.replace("user:", "", 1).strip()
 
 
