@@ -18,14 +18,17 @@ async function serve(page: Page, body: object) {
 async function look(page: Page, name: string) {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow at ${width}`).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow at ${width}`).toBeLessThanOrEqual(
+      0,
+    );
     await page.screenshot({ path: test.info().outputPath(`${name}-${width}.png`), fullPage: true });
   }
 }
 
 test("local defaults: every Settings section is shown and there is no AI banner", async ({ page }) => {
   await open(page, "/settings");
-  for (const h of ["Models", "What each job uses", "Privacy", "Your data"]) await expect(page.getByRole("heading", { name: h })).toBeVisible();
+  for (const h of ["Models", "What each job uses", "Privacy", "Your data"])
+    await expect(page.getByRole("heading", { name: h })).toBeVisible();
   await expect(page.locator("#channels")).toBeVisible();
   await expect(page.getByTestId("ai-banner")).toHaveCount(0);
 });
