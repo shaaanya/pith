@@ -412,6 +412,11 @@ def _result(title, author, url, ctype, timed, sha=None, frames_error=None,
 
 
 def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
+    if ctx.cfg.public_only_fetch:
+        # yt-dlp resolves, redirects and honours proxies on its own, so the pinning guarantee
+        # cannot hold for it
+        raise NeedsClarificationError(
+            "video links are not fetched when public-only fetching is on; paste the text instead")
     if netguard.untrusted(ctx.row):
         # yt-dlp follows its own redirects outside the guard (a documented limitation): only hand
         # it a URL whose host resolves to public addresses.

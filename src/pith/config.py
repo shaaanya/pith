@@ -169,6 +169,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     digest_max_items: int = 20
     connectors: list[dict] = field(default_factory=list)  # [[connector]] tables, validated
     capabilities: dict = field(default_factory=dict)  # raw [capabilities] table
+    public_only_fetch: bool = False  # [security]: user URLs reach public hosts only
     source: Path | None = None  # the config file this was loaded from (None: defaults only)
 
 
@@ -248,6 +249,9 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
     triage = _table(data, "pipeline").get("triage", False)
     if not isinstance(triage, bool):
         raise ConfigError(f"pipeline.triage must be true or false, got {triage!r}")
+    public_only = _table(data, "security").get("public_only_fetch", False)
+    if not isinstance(public_only, bool):
+        raise ConfigError(f"security.public_only_fetch must be true or false, got {public_only!r}")
     bind = _str(data, "http", "bind", "127.0.0.1")
     return Config(
         home=home,
@@ -278,5 +282,6 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
         cookie_gap_seconds=_int(data, "media", "cookie_gap_seconds", 20),
         connectors=_connectors(data),
         capabilities=_table(data, "capabilities"),
+        public_only_fetch=public_only,
         source=Path(path).expanduser() if path else None,
     )

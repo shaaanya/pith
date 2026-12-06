@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import http.client
 import json
 import re
 import urllib.error
@@ -11,6 +10,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse, urlunparse
 
 from pith import netguard
+from pith.pipeline.extractors import netopen
 from pith.pipeline.extractors.base import (
     Extracted,
     ExtractCtx,
@@ -44,78 +44,6 @@ class FetchResult:
     final_url: str
 
 
-class _Redirects(urllib.request.HTTPRedirectHandler):
-    """Follow redirects only to http(s) targets the trust boundary allows, checked on every hop."""
-
-    def __init__(self, policy):
-        self.policy = policy
-
-    # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # urllib's signature
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if urlparse(newurl).scheme not in ("http", "https"):
-            raise urllib.error.URLError(f"refusing redirect to non-http(s) scheme: {newurl}")
-        if self.policy.allow_private and not netguard.private_target(newurl):
-            self.policy.allow_private = False  # one public hop ends private access for the chain
-        netguard.check_url(newurl, allow_private=self.policy.allow_private)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def _proxied(req) -> bool:
-    """True when a proxy carries the request (https goes through a CONNECT tunnel host)."""
-    return req.has_proxy() or bool(req._tunnel_host)  # pylint: disable=protected-access
-
-
-class _Policy:  # pylint: disable=too-few-public-methods  # shared mutable flag
-    """Whether private addresses are still allowed; only true while every hop so far was private."""
-
-    def __init__(self, allow_private: bool):
-        self.allow_private = allow_private
-
-
-def _peer_checked(base, policy, proxied: bool):
-    """A connection class that vets the address it really connected to (DNS rebinding).
-
-    ponytail: the TCP/TLS handshake happens before the check (no request is sent). Behind a
-    proxy the peer is the proxy, so the peer check is skipped and rebinding is the proxy's
-    concern; the pre-connect host check on the target and every hop still applies.
-    """
-    class Conn(base):  # pylint: disable=too-few-public-methods  # extends an http.client class
-        """Refuses to send a request over a connection to a non-public peer."""
-
-        def connect(self):
-            """Connect, then refuse a non-public peer before anything is sent."""
-            super().connect()
-            if proxied:
-                return
-            try:
-                netguard.check_peer(self.sock.getpeername()[0], allow_private=policy.allow_private)
-            except netguard.BlockedURL:
-                self.close()
-                raise
-
-    return Conn
-
-
-def _opener(policy):
-    class Http(urllib.request.HTTPHandler):
-        """HTTP over peer-checked connections."""
-
-        def http_open(self, req):
-            """Open over a connection that vets its peer."""
-            conn = _peer_checked(http.client.HTTPConnection, policy, _proxied(req))
-            return self.do_open(conn, req)
-
-    class Https(urllib.request.HTTPSHandler):
-        """HTTPS over peer-checked connections."""
-
-        def https_open(self, req):
-            """Open over a connection that vets its peer."""
-            conn = _peer_checked(http.client.HTTPSConnection, policy, _proxied(req))
-            return self.do_open(conn, req, context=self._context)  # pylint: disable=protected-access
-
-    return urllib.request.build_opener(_Redirects(policy), Http, Https)
-
-
 def _read_capped(resp, max_bytes: int) -> bytes:
     announced = resp.headers.get("Content-Length")
     if announced and announced.isdigit() and int(announced) > max_bytes:
@@ -127,19 +55,25 @@ def _read_capped(resp, max_bytes: int) -> bytes:
 
 
 def fetch(url: str, *, max_bytes: int, timeout: float | None = None,
-          untrusted: bool = False) -> FetchResult:
+          untrusted: bool = False, public_only: bool = False) -> FetchResult:
     """GET url (http/https only); the body is capped at max_bytes.
 
     untrusted (imported chat content): public addresses only. Otherwise a private target is
     allowed only when the submitted URL itself is private. Every redirect hop and the connected
     peer are re-checked, so a public host can never bounce the fetch into private space.
+    public_only is stricter still: untrusted, environment proxies ignored, and the connection goes
+    to the one validated address, so DNS rebinding between check and connect cannot succeed.
     """
     if urlparse(url).scheme not in ("http", "https"):
         raise ValueError(f"unsupported URL scheme: {url!r} (only http/https)")
-    allow_private = not untrusted and netguard.private_target(url)
-    netguard.check_url(url, allow_private=allow_private)
+    allow_private = not (untrusted or public_only) and netguard.private_target(url)
+    policy = netopen.Policy(allow_private, pinned=public_only)
+    if public_only:
+        policy.addresses(netguard.url_host(url))
+    else:
+        netguard.check_url(url, allow_private=allow_private)
     req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "*/*"})
-    opener = _opener(_Policy(allow_private))
+    opener = netopen.opener(policy)
     try:
         resp = opener.open(req, timeout=timeout or FETCH_TIMEOUT)
     except urllib.error.HTTPError as e:  # non-2xx: still hand back status + capped body
@@ -171,7 +105,8 @@ def _decode(res: FetchResult) -> str:
 def _reddit(url: str, ctx: ExtractCtx) -> Extracted:
     p = urlparse(url)
     jurl = urlunparse(p._replace(path=p.path.rstrip("/") + ".json", query="", fragment=""))
-    res = fetch(jurl, max_bytes=ctx.cfg.max_fetch_bytes, untrusted=netguard.untrusted(ctx.row))
+    res = fetch(jurl, max_bytes=ctx.cfg.max_fetch_bytes, untrusted=netguard.untrusted(ctx.row),
+                public_only=ctx.cfg.public_only_fetch)
     _check_status(res)
     data = json.loads(_decode(res))
     post = data[0]["data"]["children"][0]["data"]
@@ -223,7 +158,8 @@ def extract(ctx: ExtractCtx) -> Extracted:
         host == h or host.endswith("." + h) for h in REDDIT_HOSTS
     ):
         return _reddit(url, ctx)
-    res = fetch(url, max_bytes=ctx.cfg.max_fetch_bytes, untrusted=netguard.untrusted(ctx.row))
+    res = fetch(url, max_bytes=ctx.cfg.max_fetch_bytes, untrusted=netguard.untrusted(ctx.row),
+                public_only=ctx.cfg.public_only_fetch)
     _check_status(res)
     ct = res.content_type.split(";")[0].strip().lower()
     if ct == "application/pdf":

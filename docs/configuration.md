@@ -27,6 +27,12 @@ is resolved against your user home.
 |---|---|---|
 | `allow_remote` | `false` | Remote-tagged backends are removed from every task chain until this is `true`. Must be a real TOML boolean: `"false"` (a string) is a configuration error, not `true` |
 
+## `[security]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `public_only_fetch` | `false` | When `true`, every URL you submit is fetched as untrusted: private, loopback, link-local and metadata addresses are refused on the first request and on every redirect, `HTTP_PROXY`/`HTTPS_PROXY` are ignored, and the connection goes to the one address that was checked. Video links (yt-dlp) are not fetched in this mode. Must be a real TOML boolean |
+
 ## `[limits]`
 
 | Key | Default | Meaning |

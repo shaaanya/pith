@@ -51,7 +51,8 @@ def _plain(s: str) -> str:
 def _get(ctx: ExtractCtx, url: str):
     """(parsed JSON, raw bytes) or None when the API does not give a usable answer."""
     try:
-        res = web.fetch(url, max_bytes=ctx.cfg.max_fetch_bytes, untrusted=netguard.untrusted(ctx.row))
+        res = web.fetch(url, max_bytes=ctx.cfg.max_fetch_bytes, untrusted=netguard.untrusted(ctx.row),
+                        public_only=ctx.cfg.public_only_fetch)
         if res.status >= 400:
             return None
         return json.loads(res.body.decode("utf-8", "replace")), res.body

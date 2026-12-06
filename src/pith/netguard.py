@@ -92,14 +92,25 @@ def private_target(url: str) -> bool:
     return not any(is_public(a) for a in _addresses(_host(url, True)))
 
 
+def url_host(url: str) -> str:
+    """The host of an http(s) URL without credentials, else BlockedURL."""
+    return _host(url, False)
+
+
+def public_addresses(host: str) -> list[str]:
+    """Every address of host as text; BlockedURL when any of them is not public."""
+    found = _addresses(host)
+    for a in found:
+        if not is_public(a):
+            raise BlockedURL(f"refusing non-public address {a} for {host!r}")
+    return [str(a) for a in found]
+
+
 def check_url(url: str, *, allow_private: bool) -> None:
     """Raise BlockedURL unless the URL may be fetched (allow_private lifts the address test)."""
     host = _host(url, allow_private)
-    if allow_private:
-        return
-    for a in _addresses(host):
-        if not is_public(a):
-            raise BlockedURL(f"refusing non-public address {a} for {host!r}")
+    if not allow_private:
+        public_addresses(host)
 
 
 def check_peer(address: str, *, allow_private: bool) -> None:
