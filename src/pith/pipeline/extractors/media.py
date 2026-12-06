@@ -32,7 +32,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pith import netguard
+from pith import netguard, procs
 from pith.domain.display import submitted_url
 
 from pith.pipeline.extractors import web
@@ -81,12 +81,16 @@ def _throttle(host: str, gap: float) -> None:
         _sleep(start - now)
 
 
-def _run(cmd: list[str], timeout: float, what: str) -> subprocess.CompletedProcess:
+_KEEP = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy",
+         "all_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "TMPDIR")
+_PROFILE_ENV = ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "USER")  # cookies
+
+
+def _run(cmd: list[str], timeout: float, what: str, profile: bool = False) -> procs.ProcResult:
+    """Run a media tool in a minimal environment; `profile` adds the login variables a browser cookie
+    read needs."""
     try:
-        return subprocess.run(
-            cmd, capture_output=True, text=True, errors="replace", timeout=timeout, shell=False,
-            check=False
-        )
+        return procs.run(cmd, timeout=timeout, keep=_KEEP + (_PROFILE_ENV if profile else ()))
     except FileNotFoundError:
         raise NeedsClarificationError(
             f"{what} not found ({cmd[0]}); install it or set its path in config"
@@ -110,7 +114,7 @@ class YtDlp:
         self.size = ["--max-filesize", str(max_bytes)] if max_bytes else []
 
     def _ok(self, cmd, timeout):
-        r = _run(cmd, timeout, "yt-dlp")
+        r = _run(cmd, timeout, "yt-dlp", bool(self.auth))
         if r.returncode != 0:
             raise MediaToolError((r.stderr or r.stdout or "yt-dlp failed").strip()[-500:])
         return r

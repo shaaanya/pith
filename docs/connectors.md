@@ -35,7 +35,10 @@ The first connector in the file that matches wins. A message in Telegram is spli
 ## What your program receives
 
 The command gets `{text}`, `{url}` and `{id}` replaced inside each argument (plain text replacement, never
-through a shell), the environment variables `PITH_DELIVERY_ID` and `PITH_CONNECTOR`, and this JSON on stdin:
+through a shell), the environment variables `PITH_DELIVERY_ID` and `PITH_CONNECTOR`, and this JSON on stdin. The program runs with a
+minimal environment (`PATH`, `LANG`, a temporary `HOME` and working directory): none of your other variables, API keys
+included, reach it. List the ones it needs in `env = ["NAME", ...]` on the connector (add `"HOME"` for the real home).
+A program that writes more than 8 MB to stdout or stderr is stopped and the delivery fails:
 
 ```json
 {"v": 1, "event": "submitted", "delivery_id": "01M...", "connector": "job-search",

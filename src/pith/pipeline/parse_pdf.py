@@ -5,9 +5,9 @@ from __future__ import annotations
 import io
 import shutil
 import subprocess
-import threading
 from dataclasses import dataclass
 
+from pith import procs
 from pith.pipeline.parse_limits import ParseLimits
 
 NO_READER = "no PDF reader; install pypdf (pip install pypdf) or poppler (pdftotext)"
@@ -51,54 +51,14 @@ def pypdf_pages(data: bytes, limits: ParseLimits) -> PdfText | None:
 def _run_pdftotext(exe: str, data: bytes, limits: ParseLimits) -> tuple[bytes, bool]:
     """Run pdftotext on stdin -> (stdout cut at the byte cap, whether it was cut); the child is killed on
     overflow or timeout."""
-    p = subprocess.Popen(  # pylint: disable=consider-using-with
-        [exe, "-enc", "UTF-8", "-l", str(limits.max_pages), "-", "-"],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    timed_out = threading.Event()
-
-    def stop():
-        timed_out.set()
-        p.kill()
-
-    def feed():
-        try:
-            p.stdin.write(data)
-        except OSError:
-            pass
-        finally:
-            try:
-                p.stdin.close()
-            except OSError:
-                pass
-
-    err: list[bytes] = []
-
-    def drain():
-        err.append(p.stderr.read(2000))
-        while p.stderr.read(65536):
-            pass
-
-    timer = threading.Timer(limits.timeout, stop)
-    workers = [threading.Thread(target=feed, daemon=True), threading.Thread(target=drain, daemon=True)]
-    timer.start()
-    for w in workers:
-        w.start()
-    out = p.stdout.read(limits.max_output_bytes + 1)
-    cut = len(out) > limits.max_output_bytes
-    if cut:
-        p.kill()
-    code = p.wait()
-    timer.cancel()
-    for w in workers:
-        w.join(timeout=5)
-    p.stdout.close()
-    p.stderr.close()
-    if timed_out.is_set():
-        raise RuntimeError("pdftotext timed out")
-    if code != 0 and not cut:
-        head = (err[0] if err else b"").decode(errors="replace").strip()[:200]
-        raise RuntimeError(f"pdftotext failed: {head}")
-    return out[:limits.max_output_bytes], cut
+    try:
+        r = procs.run([exe, "-enc", "UTF-8", "-l", str(limits.max_pages), "-", "-"], stdin=data,
+                      timeout=limits.timeout, max_output=limits.max_output_bytes, text=False)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("pdftotext timed out") from None
+    if r.returncode != 0 and not r.truncated:
+        raise RuntimeError(f"pdftotext failed: {r.stderr[:2000].decode(errors='replace').strip()[:200]}")
+    return r.stdout, r.truncated
 
 
 def pdftotext_pages(data: bytes, limits: ParseLimits) -> PdfText | None:

@@ -1,23 +1,23 @@
 """Command transport: run the user's program, envelope on stdin, never through a shell.
 
 Config keys: `command` (argv list; `{text}`, `{url}`, `{id}` are replaced inside each argument),
-`timeout` (seconds). Exit 0 is ok. stdout may be one JSON object
+`timeout` (seconds), `env` (names of environment variables the program may see; it otherwise gets only
+PATH, LANG and a temporary HOME). Exit 0 is ok. stdout may be one JSON object
 `{"v":1,"status":"ok|failed","detail":"..","data":{..}}` that overrides status, detail and data.
 """
 from __future__ import annotations
 
 import json
-import os
-import signal
 import subprocess
-import tempfile
 
+from pith import procs
 from pith.config import ConfigError
 
 from .ports import Delivery, Envelope
 
 _DETAIL = 500  # characters of plugin output kept as the reason
-_READ = 1_000_000  # bytes read back from each stream, however much the program wrote
+_READ = 1_000_000  # bytes read back from stdout
+_MAX_OUTPUT = 8_000_000  # a program that writes more than this per stream is killed
 
 
 def _tail_line(raw: bytes) -> str:
@@ -28,8 +28,8 @@ def _tail_line(raw: bytes) -> str:
 class CommandTransport:
     """Runs `argv` as a child process in its own process group."""
 
-    def __init__(self, argv: list[str], timeout: int):
-        self.argv, self.timeout = argv, timeout
+    def __init__(self, argv: list[str], timeout: int, env: tuple[str, ...] = ()):
+        self.argv, self.timeout, self.env = argv, timeout, tuple(env)
 
     @classmethod
     def from_spec(cls, spec: dict) -> CommandTransport:
@@ -37,7 +37,10 @@ class CommandTransport:
         argv = spec.get("command")
         if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv):
             raise ConfigError(f"connector {spec.get('name')}: command must be a list of strings")
-        return cls(list(argv), int(spec.get("timeout", 900)))
+        env = spec.get("env", [])
+        if not isinstance(env, list) or not all(isinstance(n, str) for n in env):
+            raise ConfigError(f"connector {spec.get('name')}: env must be a list of variable names")
+        return cls(list(argv), int(spec.get("timeout", 900)), tuple(env))
 
     def _argv(self, env: Envelope) -> list[str]:
         subs = {"{text}": env.text or "", "{url}": env.url or "", "{id}": env.delivery_id}
@@ -50,32 +53,17 @@ class CommandTransport:
 
     def deliver(self, env: Envelope) -> Delivery:
         """Run the program; every ordinary failure is a `failed` Delivery, never an exception."""
-        environ = {**os.environ, "PITH_DELIVERY_ID": env.delivery_id, "PITH_CONNECTOR": env.connector}
-        # ponytail: output goes to temp files (read back capped), so a runaway program is bounded
-        # by disk only; add an RLIMIT_FSIZE wrapper if that ever matters
-        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-            try:
-                proc = subprocess.Popen(  # pylint: disable=consider-using-with  # killed on timeout
-                    self._argv(env), stdin=subprocess.PIPE, stdout=out, stderr=err, env=environ,
-                    start_new_session=True)
-            except OSError as e:
-                return Delivery("failed", f"cannot run {self.argv[0]}: {e}"[:_DETAIL])
-            try:
-                proc.communicate(env.to_json().encode(), timeout=self.timeout)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait()
-                return Delivery("failed", f"timed out after {self.timeout}s")
-            finally:
-                if proc.poll() is None:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait()
-            out.seek(0)
-            stdout = out.read(_READ)
-            err.seek(0, os.SEEK_END)
-            err.seek(max(0, err.tell() - 4096))
-            stderr = err.read()
-        return self._result(proc.returncode, stdout, stderr)
+        extra = {"PITH_DELIVERY_ID": env.delivery_id, "PITH_CONNECTOR": env.connector}
+        try:
+            r = procs.run(self._argv(env), timeout=self.timeout, stdin=env.to_json(), keep=self.env,
+                          extra=extra, max_output=_MAX_OUTPUT, text=False)
+        except OSError as e:
+            return Delivery("failed", f"cannot run {self.argv[0]}: {e}"[:_DETAIL])
+        except subprocess.TimeoutExpired:
+            return Delivery("failed", f"timed out after {self.timeout}s")
+        if r.truncated:
+            return Delivery("failed", "output too large")
+        return self._result(r.returncode, r.stdout[:_READ], r.stderr[-4096:])
 
     @staticmethod
     def _result(code: int, stdout: bytes, stderr: bytes) -> Delivery:

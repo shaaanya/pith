@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
+from pith import procs
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
 from pith.pipeline.parse_limits import ParseLimits
@@ -32,8 +32,8 @@ def _embedded_images(path, tmp: Path, total: int) -> list[Path] | None:
     if exe is None:
         return None
     last = min(total, MAX_OCR_PAGES)
-    r = subprocess.run([exe, "-all", "-p", "-f", "1", "-l", str(last), str(path), str(Path(tmp) / "i")],
-                       capture_output=True, timeout=300, check=False)
+    r = procs.run([exe, "-all", "-p", "-f", "1", "-l", str(last), str(path), str(Path(tmp) / "i")],
+                  timeout=300, text=False)
     if r.returncode != 0:
         return None
     best: dict[int, Path] = {}
@@ -63,8 +63,8 @@ def _ocr_pages(ctx: ExtractCtx, path, total: int) -> tuple[list[str], str] | str
         if images is None:
             if exe is None:
                 return "PDF has no text layer (scanned?) and pdftoppm (poppler) is not installed for OCR"
-            r = subprocess.run([exe, "-r", str(OCR_DPI), "-png", "-l", str(MAX_OCR_PAGES), str(path),
-                                str(Path(tmp) / "p")], capture_output=True, timeout=300, check=False)
+            r = procs.run([exe, "-r", str(OCR_DPI), "-png", "-l", str(MAX_OCR_PAGES), str(path),
+                           str(Path(tmp) / "p")], timeout=300, text=False)
             if r.returncode != 0:
                 raise RuntimeError(f"pdftoppm failed: {r.stderr.decode(errors='replace').strip()[:200]}")
             images = sorted(Path(tmp).glob("p-*.png"))

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
+from pith import procs
+
 
 @dataclass(frozen=True)
 class Capabilities:  # pylint: disable=too-many-instance-attributes  # one flag per capability
@@ -149,13 +151,16 @@ def rate_limited(name: str, headers, detail: str) -> RateLimited:
     return RateLimited(f"{name}: HTTP 429 {detail}", after)
 
 
-def run_cli(name: str, argv: list[str], timeout: float, stdin: str | None = None):
-    """Run a local command to completion; ProviderError on spawn failure, timeout or bad exit."""
+def run_cli(name: str, argv: list[str], timeout: float, stdin: str | None = None,
+            keep: tuple[str, ...] = ()):
+    """Run a local command to completion in a minimal environment (plus the `keep` variables);
+    ProviderError on spawn failure, timeout or bad exit."""
     try:
-        p = subprocess.run(argv, input=stdin, capture_output=True, text=True, errors="replace",
-                           timeout=timeout, check=False)
+        p = procs.run(argv, timeout=timeout, stdin=stdin, keep=keep)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ProviderError(f"{name}: {e}") from e
+    if p.truncated:
+        raise ProviderError(f"{name}: output too large")
     if p.returncode != 0:
         raise ProviderError(f"{name}: exit {p.returncode}: {p.stderr.strip()[:300]}")
     return p

@@ -3,7 +3,9 @@
 Spec keys: type = "cli"; command (list[str], required); prompt_via ("stdin"|"arg",
 default "stdin"; "arg" appends the prompt as the last argv item); locality
 ("local"|"remote", default "local"); timeout (seconds, default 300);
-capabilities (list of Capabilities field names, default ["text"]); context_window.
+capabilities (list of Capabilities field names, default ["text"]); context_window; env (names of
+environment variables the command may see, besides PATH, LANG, the login variables below).
+The command otherwise runs with a minimal environment, so API keys of other tools are not inherited.
 The JSON schema is embedded in the prompt text.
 
 Some CLIs write terminal control sequences even when stdout is a pipe (word-wrap
@@ -14,6 +16,9 @@ import re
 from .locality import resolve
 from .ports import (Capabilities, CapabilityError, GenResult, flatten_messages, run_cli,
                     schema_instruction)
+
+LOGIN_ENV = ("HOME", "USER", "LOGNAME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+             "XDG_RUNTIME_DIR")  # a CLI keeps its login under HOME
 
 _ESC = re.compile(r"\x1b(?:\[([0-9;?]*)([ -/]*[@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 
@@ -70,11 +75,12 @@ class CliBackend:
 
     # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # mirrors the spec keys
     def __init__(self, name, command, prompt_via="stdin", locality="local", timeout=300,
-                 capabilities: Capabilities | None = None):
+                 capabilities: Capabilities | None = None, env: tuple[str, ...] = ()):
         if prompt_via not in ("stdin", "arg"):
             raise ValueError(f"prompt_via must be stdin|arg, got {prompt_via!r}")
         self.name, self.command, self.prompt_via = name, list(command), prompt_via
         self.locality, self.timeout = locality, timeout
+        self.env = LOGIN_ENV + tuple(env)
         self.capabilities = capabilities or Capabilities(text=True)
 
     @classmethod
@@ -83,10 +89,14 @@ class CliBackend:
         caps = {c: True for c in spec.get("capabilities", ["text"])}
         if extra := set(caps) - {"text", "json_mode"}:
             raise ValueError(f"a cli backend can only serve text/json_mode, not {sorted(extra)}")
+        env = spec.get("env", ())
+        if not isinstance(env, (list, tuple)) or not all(isinstance(n, str) for n in env):
+            raise ValueError("a cli backend's env must be a list of variable names")
         if "context_window" in spec:
             caps["context_window"] = spec["context_window"]
         return cls(name, spec["command"], spec.get("prompt_via", "stdin"),
-                   resolve(spec), spec.get("timeout", 300), Capabilities(**caps))
+                   resolve(spec), spec.get("timeout", 300), Capabilities(**caps),
+                   tuple(env))
 
     def generate(self, messages, *, json_schema=None, max_tokens=None) -> GenResult:
         """Run the command with the flattened prompt; `max_tokens` is not expressible here."""
@@ -95,7 +105,8 @@ class CliBackend:
         if json_schema is not None:
             prompt += "\n\n" + schema_instruction(json_schema)
         argv = self.command + ([prompt] if self.prompt_via == "arg" else [])
-        p = run_cli(self.name, argv, self.timeout, prompt if self.prompt_via == "stdin" else None)
+        p = run_cli(self.name, argv, self.timeout, prompt if self.prompt_via == "stdin" else None,
+                    self.env)
         return GenResult(clean_terminal_output(p.stdout).strip(), " ".join(self.command[:1]),
                          self.name)
 

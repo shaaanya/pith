@@ -53,3 +53,11 @@ def client_fixture(svc):
     yield Client(s, token=s.token)
     s.shutdown()
     s.server_close()
+
+
+@pytest.fixture(autouse=True)
+def fake_ytdlp_env(monkeypatch):
+    """The fake yt-dlp is steered by FAKE_YTDLP_* variables, which media tools no longer inherit."""
+    from pith.pipeline.extractors import media  # pylint: disable=import-outside-toplevel
+    names = ("FAKE_YTDLP_INFO", "FAKE_YTDLP_LOG", "FAKE_YTDLP_MODE", "FAKE_YTDLP_SUBS", "FAKE_YTDLP_VIDEO")
+    monkeypatch.setattr(media, "_KEEP", media._KEEP + names)  # pylint: disable=protected-access
