@@ -103,11 +103,14 @@ def parse_reply(text, schema, lenient=False, profile=None):
     return obj, err
 
 
+REPLY_TOKENS = 8192  # upper bound on one structured reply, so no caller leaves output unbounded
+
+
 def _ask(backend, msgs, schema, lenient=False, profile=None):
     """One generate + one repair retry. Returns (obj, GenResult) or (None, None).
     ProviderError propagates."""
     for _ in range(2):
-        res = backend.generate(msgs, json_schema=schema)
+        res = backend.generate(msgs, json_schema=schema, max_tokens=REPLY_TOKENS)
         obj, err = parse_reply(res.text, schema, lenient, profile)
         if err is None:
             return obj, res

@@ -41,7 +41,7 @@ def test_image_extractor_cleans_ocr_text_but_not_vision_text(tmp_path):
             return "the quick brown fox jumps over the lazy\ndog\n|\nand more"
 
     class Vision:
-        def describe(self, paths, prompt):
+        def describe(self, paths, prompt, **_):
             return "the quick brown fox jumps over the lazy\ndog"
 
     reg = lambda **kw: SimpleNamespace(first=lambda cap: kw.get(cap))  # noqa: E731
@@ -133,7 +133,7 @@ def test_image_extractor_adds_vision_brief_beside_ocr(tmp_path):
     img.write_bytes(b"x")
     row = {"blob_sha256": "abc", "original_filename": "photo.jpg", "canonical_url": None}
     ocr = SimpleNamespace(read=lambda p: "hello world")
-    vis = SimpleNamespace(describe=lambda ps, pr: "A chat comment listing links.")
+    vis = SimpleNamespace(describe=lambda ps, pr, **_: "A chat comment listing links.")
     reg = SimpleNamespace(first=lambda cap: {"ocr": ocr, "describe": vis}.get(cap))
     out = image.extract(ExtractCtx(row, SimpleNamespace(path=lambda s: img), reg, None))
     assert out.title is None and out.text == "hello world"

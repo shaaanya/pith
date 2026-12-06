@@ -20,6 +20,25 @@ class Capabilities:  # pylint: disable=too-many-instance-attributes  # one flag 
     context_window: int = 8192
 
 
+@dataclass(frozen=True)
+class Usage:
+    """Token counts a provider reported; a field is None when the response did not carry it."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+
+
+def _count(v) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def usage_from(input_tokens, output_tokens, reasoning_tokens=None) -> Usage | None:
+    """A Usage from raw response values; None when none of them is a usable count."""
+    u = Usage(_count(input_tokens), _count(output_tokens), _count(reasoning_tokens))
+    return u if u != Usage() else None
+
+
 @dataclass
 class GenResult:
     """Text generation output."""
@@ -27,6 +46,7 @@ class GenResult:
     text: str
     model: str
     backend: str
+    usage: Usage | None = None
 
 
 @dataclass
@@ -35,6 +55,7 @@ class EmbedResult:
 
     model_id: str
     vectors: list[list[float]]
+    usage: Usage | None = None
 
 
 @dataclass
@@ -86,8 +107,8 @@ class Transcriber(Backend, Protocol):  # pylint: disable=too-few-public-methods 
 class VisionDescriber(Backend, Protocol):  # pylint: disable=too-few-public-methods  # one-method port
     """Image description port."""
 
-    def describe(self, images: list[Path], prompt: str) -> str:
-        """Describe the images following the prompt."""
+    def describe(self, images: list[Path], prompt: str, *, max_tokens: int | None = None) -> str:
+        """Describe the images following the prompt, bounding the reply when max_tokens is set."""
 
 
 class OCR(Backend, Protocol):  # pylint: disable=too-few-public-methods  # one-method port
@@ -107,6 +128,25 @@ class RemoteBlocked(Exception):
 
 class ProviderError(Exception):
     """Backend call failed (HTTP error, timeout, bad output, non-zero exit)."""
+
+
+class RateLimited(ProviderError):
+    """The provider answered HTTP 429; retry later (`retry_after` seconds when it said how long)."""
+
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def rate_limited(name: str, headers, detail: str) -> RateLimited:
+    """The RateLimited for a 429 reply, reading a numeric Retry-After header when present."""
+    try:
+        after = float((headers or {}).get("Retry-After"))
+    except (TypeError, ValueError):
+        after = None
+    if after is not None and after < 0:
+        after = None
+    return RateLimited(f"{name}: HTTP 429 {detail}", after)
 
 
 def run_cli(name: str, argv: list[str], timeout: float, stdin: str | None = None):

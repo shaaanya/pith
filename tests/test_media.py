@@ -43,7 +43,7 @@ class Vision:
     def __init__(self):
         self.calls = []
 
-    def describe(self, images, prompt):
+    def describe(self, images, prompt, **_):
         self.calls.append(list(images))
         return "a test pattern"
 
@@ -263,7 +263,7 @@ def test_ffmpeg_missing_needs_clarification(env, tmp_path):
 
 # ---- fix round 1 ----
 class FlakyVision(Vision):
-    def describe(self, images, prompt):
+    def describe(self, images, prompt, **_):
         raise ProviderError("vision down")
 
 

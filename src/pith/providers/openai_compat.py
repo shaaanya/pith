@@ -31,7 +31,9 @@ from .ports import (
     GenResult,
     ProviderError,
     TimedText,
+    rate_limited,
     schema_instruction,
+    usage_from,
 )
 
 
@@ -90,9 +92,27 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
             with opener(self.locality == "local").open(req, timeout=self.timeout) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
-            raise ProviderError(f"{self.name}: HTTP {e.code} {e.read()[:200]!r}") from e
+            raise self._http_error(e) from e
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as e:
             raise ProviderError(f"{self.name}: {e}") from e
+
+    def _http_error(self, e: urllib.error.HTTPError) -> ProviderError:
+        """RateLimited for HTTP 429, otherwise a ProviderError carrying the status and a body excerpt."""
+        detail = repr(e.read()[:200])
+        if e.code == 429:
+            return rate_limited(self.name, e.headers, detail)
+        return ProviderError(f"{self.name}: HTTP {e.code} {detail}")
+
+    @staticmethod
+    def _usage(data):
+        """Usage from an OpenAI-style `usage` object (prompt/completion tokens), else None."""
+        u = data.get("usage") if isinstance(data, dict) else None
+        if not isinstance(u, dict):
+            return None
+        details = u.get("completion_tokens_details")
+        reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
+        return usage_from(u.get("prompt_tokens", u.get("input_tokens")),
+                          u.get("completion_tokens", u.get("output_tokens")), reasoning)
 
     def _content(self, data) -> str:
         """The reply text; a refusal (content null), a parts list or a missing field is an error."""
@@ -121,7 +141,8 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
                 body["messages"] = [
                     *messages, {"role": "user", "content": schema_instruction(json_schema)}]
         data = self._call("/chat/completions", json.dumps(body).encode())
-        return GenResult(self._content(data), data.get("model", self.model), self.name)
+        return GenResult(self._content(data), data.get("model", self.model), self.name,
+                         self._usage(data))
 
     def _generate_ollama(self, messages, json_schema, max_tokens) -> GenResult:
         """Ollama's native /api/chat, used when the spec sets `think` and/or `num_ctx`.
@@ -147,10 +168,11 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
                 data = json.loads(r.read())
             text = data["message"]["content"]
         except urllib.error.HTTPError as e:
-            raise ProviderError(f"{self.name}: HTTP {e.code} {e.read()[:200]!r}") from e
+            raise self._http_error(e) from e
         except (urllib.error.URLError, OSError, TimeoutError, ValueError, KeyError, TypeError) as e:
             raise ProviderError(f"{self.name}: {e}") from e
-        return GenResult(text, data.get("model", self.model), self.name)
+        usage = usage_from(data.get("prompt_eval_count"), data.get("eval_count"))
+        return GenResult(text, data.get("model", self.model), self.name, usage)
 
     def embed(self, texts) -> EmbedResult:
         """Embed texts with embed_model."""
@@ -164,7 +186,7 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
             raise ProviderError(f"{self.name}: malformed response") from e
         if not all(isinstance(v, list) for v in vecs):
             raise ProviderError(f"{self.name}: malformed response (embedding is not a list)")
-        return EmbedResult(f"{self.name}:{self.embed_model}", vecs)
+        return EmbedResult(f"{self.name}:{self.embed_model}", vecs, self._usage(data))
 
     def transcribe(self, path: Path, language=None) -> list[TimedText]:
         """Timed transcript through /audio/transcriptions (UNVERIFIED against a real server)."""
@@ -185,7 +207,7 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         segs = data.get("segments") or [{"start": 0.0, "end": 0.0, "text": data.get("text", "")}]
         return [TimedText(float(s["start"]), float(s["end"]), s["text"].strip()) for s in segs]
 
-    def describe(self, images: list[Path], prompt: str) -> str:
+    def describe(self, images: list[Path], prompt: str, *, max_tokens: int | None = None) -> str:
         """Describe images through a chat message with `image_url` parts (UNVERIFIED live)."""
         if not self.capabilities.vision:
             raise CapabilityError(f"{self.name}: vision not declared")
@@ -195,6 +217,8 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
             b64 = base64.b64encode(Path(img).read_bytes()).decode()
             parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
         body = {"model": self.vision_model, "messages": [{"role": "user", "content": parts}]}
+        if max_tokens:
+            body["max_tokens"] = max_tokens
         data = self._call("/chat/completions", json.dumps(body).encode())
         return self._content(data)
 

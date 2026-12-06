@@ -23,7 +23,7 @@ def extract(ctx: ExtractCtx) -> Extracted:
     if ocr is not None:
         text, how = ocr.read(path), "ocr"
     elif (vision := ctx.registry.first("describe")) is not None:
-        text, how = vision.describe([path], _PROMPT), "vision"
+        text, how = vision.describe([path], _PROMPT, max_tokens=4096), "vision"
     else:
         raise NeedsClarificationError(NO_OCR)
     text = (text or "").replace("\x00", "").strip()
@@ -35,7 +35,7 @@ def extract(ctx: ExtractCtx) -> Extracted:
     sections, vision = None, ctx.registry.first("describe") if how == "ocr" else None
     if vision is not None:  # a brief of what the picture is, next to the exact text
         try:
-            brief = (vision.describe([path], _BRIEF) or "").replace("\x00", "").strip()
+            brief = (vision.describe([path], _BRIEF, max_tokens=400) or "").replace("\x00", "").strip()
         except ProviderError:  # the brief is a bonus; the text is already in hand
             brief = ""
         if brief:

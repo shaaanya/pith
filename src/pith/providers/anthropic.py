@@ -20,7 +20,15 @@ import urllib.parse
 import urllib.request
 
 from .locality import opener
-from .ports import Capabilities, CapabilityError, GenResult, ProviderError, schema_instruction
+from .ports import (
+    Capabilities,
+    CapabilityError,
+    GenResult,
+    ProviderError,
+    rate_limited,
+    schema_instruction,
+    usage_from,
+)
 
 
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
@@ -76,6 +84,8 @@ class AnthropicBackend:  # pylint: disable=too-many-instance-attributes  # one a
             if 300 <= e.code < 400:
                 raise ProviderError(
                     f"{self.name}: refusing to follow HTTP {e.code} redirect") from None
+            if e.code == 429:
+                raise rate_limited(self.name, e.headers, self._api_message(e)) from None
             raise ProviderError(f"{self.name}: HTTP {e.code} {self._api_message(e)}") from None
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as e:
             raise ProviderError(f"{self.name}: {type(e).__name__}: {e}") from None
@@ -85,7 +95,9 @@ class AnthropicBackend:  # pylint: disable=too-many-instance-attributes  # one a
             raise ProviderError(f"{self.name}: malformed response") from e
         if not text.strip():  # e.g. a refusal: no text block at all
             raise ProviderError(f"{self.name}: reply has no text content")
-        return GenResult(text, data.get("model", self.model), self.name)
+        u = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        return GenResult(text, data.get("model", self.model), self.name,
+                         usage_from(u.get("input_tokens"), u.get("output_tokens")))
 
     @staticmethod
     def _api_message(e: urllib.error.HTTPError) -> str:

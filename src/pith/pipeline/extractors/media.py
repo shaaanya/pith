@@ -310,7 +310,8 @@ def _add_frames(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: f
             return timed, None
         desc = (
             vision.describe(
-                frames, "Describe what is shown in these video frames, including any visible text."
+                frames, "Describe what is shown in these video frames, including any visible text.",
+                max_tokens=1000,
             )
             or ""
         ).strip()

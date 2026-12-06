@@ -131,7 +131,7 @@ class Vision:  # pylint: disable=too-few-public-methods  # one-method port stand
     def __init__(self):
         self.frames = []
 
-    def describe(self, images, _prompt):
+    def describe(self, images, _prompt, **_):
         """Record each frame's JPEG magic and its dominant colour (1x1 raw RGB via ffmpeg)."""
         for img in images:
             raw = run("ffmpeg", "-i", img, "-vf", "scale=1:1", "-f", "rawvideo",
