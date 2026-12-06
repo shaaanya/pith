@@ -1,5 +1,6 @@
 """Embedding index maintenance. Best-effort: no embedder configured -> everything is a no-op
 (FTS still works)."""
+from pith import memo
 from pith.retrieval import vectors
 from pith.store.db import transaction
 
@@ -47,7 +48,7 @@ def _compute(embedder, rows, batch):
     out = []
     for i in range(0, len(rows), batch):
         part = rows[i:i + batch]
-        res = embedder.embed([r["text"] for r in part])
+        res = memo.embed(embedder, [r["text"] for r in part])
         out += [(r["t"], r["id"], res.model_id, v) for r, v in zip(part, res.vectors)]
     return out
 

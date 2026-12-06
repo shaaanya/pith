@@ -32,7 +32,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pith import netguard, procs
+from pith import memo, netguard, procs
 from pith.domain.display import submitted_url
 
 from pith.pipeline.extractors import web
@@ -313,8 +313,8 @@ def _add_frames(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: f
         if not frames:
             return timed, None
         desc = (
-            vision.describe(
-                frames, "Describe what is shown in these video frames, including any visible text.",
+            memo.describe(
+                vision, frames, "Describe what is shown in these video frames, including any visible text.",
                 max_tokens=1000,
             )
             or ""

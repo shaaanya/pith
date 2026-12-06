@@ -9,6 +9,7 @@ the generator's context window are map-reduced.
 import json
 import re
 
+from pith import memo
 from pith.domain.display import clip
 from pith.domain.models import Candidate, SegmentIn
 from pith.providers.ports import ProviderError
@@ -110,7 +111,7 @@ def _ask(backend, msgs, schema, lenient=False, profile=None):
     """One generate + one repair retry. Returns (obj, GenResult) or (None, None).
     ProviderError propagates."""
     for _ in range(2):
-        res = backend.generate(msgs, json_schema=schema, max_tokens=REPLY_TOKENS)
+        res = memo.generate(backend, msgs, json_schema=schema, max_tokens=REPLY_TOKENS)
         obj, err = parse_reply(res.text, schema, lenient, profile)
         if err is None:
             return obj, res

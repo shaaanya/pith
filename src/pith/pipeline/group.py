@@ -17,6 +17,7 @@ from collections import Counter
 
 import numpy as np
 
+from pith import memo
 from pith.ids import new_id
 from pith.providers.ports import ProviderError
 from pith.retrieval import index, vectors
@@ -105,7 +106,7 @@ def _name(backend, titles: list[str]) -> tuple[str, str, str, str] | None:
     if backend is None:
         return None
     try:
-        got = parse_name(backend.generate(_prompt(titles[:TITLES]), max_tokens=60).text)
+        got = parse_name(memo.generate(backend, _prompt(titles[:TITLES]), max_tokens=60).text)
     except ProviderError:
         return None
     return (*got, "model") if got else None

@@ -45,6 +45,13 @@ Every stage writes a row to `processing_events` (stage, status, detail, duration
 text left the machine). `pith show <inbox id>` prints the status, error, context, stored items and
 events.
 
+While a job runs, each paid model reply (distill, place, group, image and frame descriptions,
+embeddings) is kept in the `job_memo` table (`job_id`, `key`, `value`, `created_at`; the key is the
+call kind plus a SHA-256 of the backend and the exact input). If the same job is retried after a
+crash, the stored reply is reused instead of calling the model again. The rows are deleted when the job
+finishes for good, and rows older than 7 days are dropped when the worker starts. `retry`, `reprocess`
+and heal start a new job, so they call the model again.
+
 ## Retry and clarification
 
 - `pith retry <inbox id>` re-queues an item (attempts reset to 0, error cleared). A job is only

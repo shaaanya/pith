@@ -17,8 +17,8 @@ TABLES = {
 def test_migrate_fresh_creates_all_tables(tmp_path):
     """A fresh migrate creates every table and the FTS indexes work."""
     conn = connect(tmp_path / "t.db")
-    assert migrate(conn) == 12
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
+    assert migrate(conn) == 13
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 13
     names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert TABLES <= names
     conn.execute("INSERT INTO segments_fts(rowid, text) VALUES (1, 'hello world')")
@@ -32,8 +32,8 @@ def test_migrate_fresh_creates_all_tables(tmp_path):
 def test_migrate_idempotent(tmp_path):
     """Migrating twice changes nothing."""
     conn = connect(tmp_path / "t.db")
-    assert migrate(conn) == 12
-    assert migrate(conn) == 12
+    assert migrate(conn) == 13
+    assert migrate(conn) == 13
 
 
 def test_wal_enabled(tmp_path):
@@ -75,7 +75,7 @@ def test_migrate_concurrent_fresh_db(tmp_path):
         t.start()
     for t in ts:
         t.join()
-    assert not errs and out == [12, 12]
+    assert not errs and out == [13, 13]
 
 
 def test_knowledge_items_source_id_is_indexed(tmp_path):

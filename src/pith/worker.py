@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pith import locks
+from pith import locks, memo
 from pith.domain.models import Status
 from pith.inbox.service import Inbox
 from pith.jobs import JobQueue, current, log_event
@@ -126,6 +126,7 @@ class Worker:  # pylint: disable=too-many-instance-attributes  # wiring record
                 if not self.queue.complete(job.id, wid):
                     self._stale(job)
                     return
+                memo.forget(self.conn, job.id)
                 if isinstance(out, Processed):
                     self.inbox.set_status(iid, Status.PROCESSED)
                     log_event(self.conn, iid, job.id, "processed")
@@ -138,6 +139,8 @@ class Worker:  # pylint: disable=too-many-instance-attributes  # wiring record
                     self._stale(job)
                     return
                 dead = verdict == "dead"
+                if dead:
+                    memo.forget(self.conn, job.id)
                 self.inbox.set_status(iid, Status.FAILED if dead else Status.PENDING, out.error)
                 log_event(self.conn, iid, job.id, verdict, "error" if dead else "warning",
                           out.error)
@@ -152,6 +155,7 @@ class Worker:  # pylint: disable=too-many-instance-attributes  # wiring record
         is called from the heartbeat thread when a job outlives max_runtime, so a supervisor can
         exit the process after a grace period."""
         stop = stop or threading.Event()
+        memo.prune(self.conn)
         self.watchdog = watchdog or self.watchdog
         while not stop.is_set():
             try:

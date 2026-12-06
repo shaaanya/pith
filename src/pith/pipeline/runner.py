@@ -7,6 +7,7 @@ import sqlite3
 import time
 from urllib.parse import urlparse
 
+from pith import memo
 from pith.domain.display import clip, plain, submitted_url
 from pith.domain.models import SegmentIn
 from pith.ids import utcnow
@@ -134,7 +135,7 @@ def audited(s, inbox_id: str):
 
 def process(services, inbox_id: str):
     """Run one inbox item through the pipeline, auditing remote calls against it."""
-    with audited(services, inbox_id):
+    with audited(services, inbox_id), memo.scope(services.conn):
         return _process(services, inbox_id)
 
 

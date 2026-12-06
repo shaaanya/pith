@@ -7,6 +7,7 @@ a known host) > Reference when there is something to go on, else Other. Content 
 not a signal: a saved reel is already distilled, so "video" says nothing about what it is for."""
 import re
 
+from pith import memo
 from pith.providers.ports import ProviderError
 
 # Ported verbatim from frontend/src/lib/shelves.ts (INTENT, HOSTS).
@@ -95,8 +96,8 @@ def parse(text: str, shelves) -> tuple[str, str] | None:
 def ask(backend, title, body, intent, host, shelves, hint=None) -> tuple[str, str, str] | None:
     """(shelf id, reason, "backend:model") or None when the call fails or the answer is not a shelf."""
     try:
-        res = backend.generate(build_prompt(title, body, intent, host, shelves, hint),
-                               max_tokens=40)
+        res = memo.generate(backend, build_prompt(title, body, intent, host, shelves, hint),
+                            max_tokens=40)
     except ProviderError:
         return None
     got = parse(res.text, shelves)
