@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -37,7 +38,7 @@ Outcome = Processed | NeedsClarification | Failed
 Processor = Callable[[str], Outcome]
 
 
-class Worker:
+class Worker:  # pylint: disable=too-many-instance-attributes  # wiring record
     """Runs one job at a time from the queue, keeping its lease alive meanwhile.
 
     A worker serves one lane: the job kinds in `kinds`. `connectors.deliver.DeliveryWorker` serves
@@ -51,17 +52,36 @@ class Worker:
         self.conn, self.inbox, self.queue = conn, inbox, queue
         self.processor, self.worker_id = processor, worker_id or locks.new_worker_id()
         self.heartbeat_seconds = queue.cfg.lease_seconds / 3
+        self.max_runtime: float = queue.cfg.max_runtime
+        self.watchdog: Callable[[str], None] | None = None
 
     def _heartbeat_loop(self, job_id: str, done: threading.Event) -> None:
         # own connection: a sqlite connection must not be shared with an in-flight
         # transaction on another thread
         q = JobQueue(connect(self.queue.cfg.db_path), self.queue.cfg)
+        start = time.monotonic()
         while not done.wait(self.heartbeat_seconds):
+            if self.max_runtime and time.monotonic() - start > self.max_runtime:
+                self._timed_out(q, job_id)
+                break
             try:
                 q.heartbeat(job_id, self.worker_id)
             except sqlite3.OperationalError:
                 log.warning("heartbeat failed for %s", job_id, exc_info=True)
         q.conn.close()
+
+    def _timed_out(self, q: JobQueue, job_id: str) -> None:
+        """Past max_runtime: stop extending the lease (recovery requeues the job), record the
+        attempt as timed out once, and tell the supervisor's watchdog."""
+        try:
+            row = q.conn.execute("SELECT inbox_id FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if row:
+                log_event(q.conn, row["inbox_id"], job_id, "timed_out", "warning",
+                          f"{self.worker_id} exceeded max_runtime of {self.max_runtime}s")
+        except sqlite3.OperationalError:
+            log.warning("could not record timeout for %s", job_id, exc_info=True)
+        if self.watchdog:
+            self.watchdog(job_id)
 
     def run_once(self) -> bool:
         """Claim and process one job. -> False when the queue is empty."""
@@ -126,9 +146,13 @@ class Worker:
         log_event(self.conn, job.inbox_id, job.id, "stale_completion", "warning",
                   f"{self.worker_id} lost its lease; result discarded")
 
-    def run_forever(self, poll_seconds: float = 2.0, stop: threading.Event | None = None) -> None:
-        """Poll the queue until `stop` is set, sleeping poll_seconds when idle."""
+    def run_forever(self, poll_seconds: float = 2.0, stop: threading.Event | None = None,
+                    watchdog: Callable[[str], None] | None = None) -> None:
+        """Poll the queue until `stop` is set, sleeping poll_seconds when idle. `watchdog(job_id)`
+        is called from the heartbeat thread when a job outlives max_runtime, so a supervisor can
+        exit the process after a grace period."""
         stop = stop or threading.Event()
+        self.watchdog = watchdog or self.watchdog
         while not stop.is_set():
             try:
                 busy = self.run_once()

@@ -30,6 +30,14 @@ def _str(data: dict, section: str, key: str, default):
     return v
 
 
+def _bool(data: dict, section: str, key: str, default: bool) -> bool:
+    """data[section][key] as a bool, else ConfigError."""
+    v = _table(data, section).get(key, default)
+    if not isinstance(v, bool):
+        raise ConfigError(f"{section}.{key} must be true or false, got {v!r}")
+    return v
+
+
 def _int(data: dict, section: str, key: str, default: int, minimum: int = 0) -> int:
     """data[section][key] as an int >= minimum (a quoted integer is coerced), else ConfigError."""
     v = _table(data, section).get(key, default)
@@ -156,6 +164,8 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     triage: bool = False  # [pipeline] triage: one short model call picks the content type, and so the note's shape
     max_attempts: int = 5
     lease_seconds: int = 300
+    max_runtime: int = 0  # [limits] seconds before a job's lease stops extending; 0 = off
+    heuristic_fallback: bool = True  # [models]: false = wait for a model, never a heuristic note
     max_fetch_bytes: int = 50_000_000
     yt_dlp_binary: str = "yt-dlp"
     ffmpeg_binary: str = "ffmpeg"
@@ -267,6 +277,8 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
         triage=triage,
         max_attempts=_int(data, "limits", "max_attempts", 5, 1),
         lease_seconds=_int(data, "limits", "lease_seconds", 300, 1),
+        max_runtime=_int(data, "limits", "max_runtime", 0),
+        heuristic_fallback=_bool(data, "models", "heuristic_fallback", True),
         http_bind=bind,
         http_port=_int(data, "http", "port", 8787),
         http_token=env.get("PITH_HTTP_TOKEN") or _str(data, "http", "token", None),

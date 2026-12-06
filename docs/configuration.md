@@ -27,6 +27,12 @@ is resolved against your user home.
 |---|---|---|
 | `allow_remote` | `false` | Remote-tagged backends are removed from every task chain until this is `true`. Must be a real TOML boolean: `"false"` (a string) is a configuration error, not `true` |
 
+## `[models]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `heuristic_fallback` | `true` | When `false`, a note is never made without a model: if every model fails or is rate limited, the item waits (error starts with "waiting for AI") and is retried, up to `max_attempts`. Must be a real TOML boolean |
+
 ## `[security]`
 
 | Key | Default | Meaning |
@@ -39,6 +45,7 @@ is resolved against your user home.
 |---|---|---|
 | `max_attempts` | `5` | Processing attempts before an item is `failed` |
 | `lease_seconds` | `300` | Job lease; the heartbeat renews it every third of this |
+| `max_runtime` | `0` (off) | Seconds a job may run. After that its lease is no longer renewed, so the job goes back to the queue when the lease runs out; the attempt shows as `timed_out` in its events |
 | `max_fetch_bytes` | `50000000` | Cap for fetched pages, uploaded/dropped files and HTTP ingest bodies |
 
 ## `[watch]`

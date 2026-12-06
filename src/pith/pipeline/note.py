@@ -549,7 +549,8 @@ def _focus_pass(run, backend, segs, intent, kw):
     return [_norm_unit(u) for u in (obj or {}).get("units", [])]
 
 
-def build(registry, segments, *, title="", intent=None, limits=(), kind="", shape=None, structured=None):
+def build(registry, segments, *, title="", intent=None, limits=(), kind="", shape=None, structured=None,
+          fallback=True):
     """(candidates, "backend:model") for one source, or None when no model backend can run
     (the caller falls back to the legacy distiller).
 
@@ -557,7 +558,7 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
     `shape` (shapes.py) adds a few prompt rules and picks the layout; None = the generic note.
     `structured` = {"units", "complete", "label"}: units read from the page's own data. They are verified
     against the stored text like model units; when `complete` no model is called at all
-    (otherwise they only add to what the model reads)."""
+    (otherwise they only add to what the model reads). With `fallback` False no links-only note is made."""
     backends = [b for b in registry.chain("distill") if getattr(b, "type", "") != "heuristic"]
     layout = shapes.layout_of(shape)
     pre = (structured or {}).get("units") or []
@@ -569,7 +570,7 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
                                intent, [], list(limits), dropped, [], {"calls": 0, "structured": True},
                                "structured:json-ld", [], "", "full", shape, read_as)
     if not backends:
-        return _links_only(title, segments, intent, limits) if kind == "image" else None
+        return _links_only(title, segments, intent, limits) if kind == "image" and fallback else None
     body ="\n".join(s.text for s in segments if s.locator != "description")
     if kind == "note" and len(segments) == 1 and len(body) < 400 and "\n\n" not in body:
         # already a short note: keep it as it is, no model call and nothing leaves the machine
@@ -632,7 +633,7 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
                            dropped, repairs, stats, f"{run.res.backend}:{run.res.model}",
                            mentions(seen, names), ctx, scope, shape, read_as,
                            model_title(objs[0].get("title")))
-    return _links_only(title, segments, intent, limits) if kind == "image" else None
+    return _links_only(title, segments, intent, limits) if kind == "image" and fallback else None
 
 
 def _links_only(title, segments, intent, limits):

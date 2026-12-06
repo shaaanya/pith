@@ -245,11 +245,19 @@ def normalize(obj: dict, profile: str, segments: list[SegmentIn],
     return out
 
 
-def distill(registry, segments, *, profile, title, user_context):
+class WaitingForAI(ProviderError):
+    """No model produced a note and the heuristic fallback is switched off: retry later."""
+
+
+def distill(registry, segments, *, profile, title, user_context,  # pylint: disable=too-many-arguments
+            fallback=True):
     """Distil `segments` through the first backend in chain("distill") that yields valid output.
 
-    Returns (candidates, "backend:model"); raises ProviderError only if even the heuristic fails."""
+    Returns (candidates, "backend:model"); raises ProviderError only if even the heuristic fails.
+    With `fallback` False the heuristic backend is skipped and WaitingForAI is raised instead."""
     for backend in registry.chain("distill"):
+        if not fallback and getattr(backend, "type", "") == "heuristic":
+            continue
         try:
             obj, res = _run_backend(backend, segments, profile, title, user_context)
         except ProviderError:
@@ -261,4 +269,6 @@ def distill(registry, segments, *, profile, title, user_context):
         except (KeyError, TypeError, AttributeError):
             continue
         return check(cands, segments), f"{res.backend}:{res.model}"
+    if not fallback:
+        raise WaitingForAI("no model produced a note")
     raise ProviderError("no backend produced valid distillation output")

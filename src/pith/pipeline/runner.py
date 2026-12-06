@@ -15,7 +15,7 @@ from pith.pipeline.chunk import chunk_text, chunk_timed
 from pith.pipeline.detect import detect
 from pith.pipeline import dedupe, entities, group, note, place, provenance, shapes, triage
 from pith.providers import egress
-from pith.pipeline.distill import distill
+from pith.pipeline.distill import WaitingForAI, distill
 from pith.pipeline.schemas import profile_for
 from pith.pipeline.extractors.base import (
     EXTRACTORS,
@@ -392,9 +392,11 @@ def _process(services, inbox_id: str):
                 _stage(s.conn, inbox_id, "triage", t0, f"{typed[0]} ({typed[1]})", model=typed[2])
             t0 = time.monotonic()
         made = note.build(s.registry, segs, title=title, intent=intent_of(row),
-                          limits=_limits(ex, ct), kind=ct, shape=shape, structured=structured)
+                          limits=_limits(ex, ct), kind=ct, shape=shape, structured=structured,
+                          fallback=s.cfg.heuristic_fallback)
         cands, by = made or distill(s.registry, segs, profile=profile_of(ct, row["user_context"]),
-                                    title=title, user_context=intent_of(row))
+                                    title=title, user_context=intent_of(row),
+                                    fallback=s.cfg.heuristic_fallback)
         _stage(s.conn, inbox_id, "distill", t0, f"{len(cands)} items", model=by)
         flag = _model_flag(s.registry, by, row["model_tries"])
         if flag[0]:
@@ -412,6 +414,9 @@ def _process(services, inbox_id: str):
         why = e.reason if e.pasteable or "cannot fix this" in e.reason else \
             f"{e.reason} (adding text cannot fix this)"
         return NeedsClarification(why)
+    except WaitingForAI as e:
+        _stage(s.conn, inbox_id, "waiting_for_ai", t0, str(e), level="warning")
+        return Failed(f"waiting for AI: {e}")
     except Exception as e:  # pylint: disable=broad-exception-caught  # original kept; worker retries
         msg = f"{type(e).__name__}: {e}"
         try:
