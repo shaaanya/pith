@@ -16,6 +16,7 @@ from . import ports
 
 sink: ContextVar = ContextVar("egress_sink", default=None)
 _warned = False  # pylint: disable=invalid-name  # mutable module state (tests reset it)
+guard = None  # pylint: disable=invalid-name  # process-wide call guard, see install_guard
 _MARK = "_egress_wrapped"  # attribute set on wrapped methods so they are never wrapped twice
 
 
@@ -60,6 +61,14 @@ def size_of(o) -> int:
     return len(str(o)) if o is not None else 0
 
 
+def install_guard(fn) -> None:
+    """Route every call of every remote backend through `fn(backend, method, call, args, kwargs)`,
+    where `call()` performs the real call. The guard may refuse by raising and sees the result and
+    any error. None removes it. Applies to backends already built and to those built later."""
+    global guard  # pylint: disable=global-statement  # process-wide hook
+    guard = fn
+
+
 def wrap_remote(b):
     """Wrap each public port method of backend `b` in place to report bytes to the sink."""
     for m in METHODS:
@@ -67,15 +76,17 @@ def wrap_remote(b):
         if not callable(fn) or getattr(fn, _MARK, False):  # never double-wrap
             continue
 
-        def make(fn):
+        def make(fn, m):
             @functools.wraps(fn)
             def inner(*a, **k):
                 if (s := sink.get()) is not None:
                     s(b.name, size_of(a) + size_of(k))
+                if guard is not None:
+                    return guard(b, m, lambda: fn(*a, **k), a, k)
                 return fn(*a, **k)
             setattr(inner, _MARK, True)
             return inner
-        setattr(b, m, make(fn))
+        setattr(b, m, make(fn, m))
     return b
 
 
