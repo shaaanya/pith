@@ -118,3 +118,27 @@ def test_knowledge_readable_with_all_backends_removed(svc):
     export.export_vault(svc)  # needs no model of any kind
     text = " ".join(p.read_text() for p in files(svc))
     assert "Quokkas" in text and "Sourdough" in text
+
+
+def test_symlinks_leaving_the_vault_are_not_written_through(svc, tmp_path):
+    """A symlinked year folder or note file never writes outside the vault."""
+    load(svc)
+    export.export_vault(svc)
+    exported = files(svc)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    victim = outside / "victim.md"
+    victim.write_text("keep me")
+    for p in exported:
+        p.unlink()
+    exported[0].symlink_to(victim)
+    export.export_vault(svc)
+    assert victim.read_text() == "keep me"
+    year = exported[1].parent
+    for p in year.iterdir():
+        p.unlink()
+    year.rmdir()
+    year.symlink_to(outside, target_is_directory=True)
+    export.export_vault(svc)
+    assert sorted(x.name for x in outside.iterdir()) == ["victim.md"]
+    assert victim.read_text() == "keep me"

@@ -7,6 +7,7 @@ and a hostile title can never inject keys or break out of the block). Filenames 
 content changed; files for deleted or renamed items are removed unless keep=True; only files
 matching *-<26-char id>.md are ever deleted."""
 import json
+import logging
 import re
 import unicodedata
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 _ID_FILE = re.compile(r"-([0-9A-Z]{26})\.md$")
 _YEAR = re.compile(r"\d{4}")
 SLUG_MAX = 60
+log = logging.getLogger(__name__)
 
 
 def slugify(title) -> str:
@@ -59,6 +61,12 @@ def _render(c, r) -> tuple[str, str]:
     return head + body, f"{slugify(r['title'])}-{iid}.md"
 
 
+def _inside(path: Path, root: Path) -> bool:
+    """True when path and its parent both resolve under the resolved vault root."""
+    base = root.resolve()
+    return all(p.resolve().is_relative_to(base) for p in (path, path.parent))
+
+
 def export_vault(services, keep: bool = False) -> int:
     """-> number of live items represented in the vault."""
     c, root = services.conn, Path(services.cfg.vault_dir)
@@ -68,6 +76,9 @@ def export_vault(services, keep: bool = False) -> int:
         text, name = _render(c, r)
         year = r["created_at"][:4] if _YEAR.fullmatch(r["created_at"][:4]) else "0000"
         path = root / year / name
+        if not _inside(path, root):
+            log.warning("export skipped %s: path leaves the vault", r["id"])
+            continue
         want[r["id"]] = path
         if not path.is_file() or path.read_text(encoding="utf-8") != text:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +86,7 @@ def export_vault(services, keep: bool = False) -> int:
     if not keep and root.is_dir():
         for p in root.glob("*/*.md"):
             m = _ID_FILE.search(p.name)
-            if m and want.get(m[1]) != p and p.is_file() and not p.is_symlink():
+            if (m and want.get(m[1]) != p and p.is_file() and not p.is_symlink()
+                    and not p.parent.is_symlink()):
                 p.unlink()
     return len(want)
