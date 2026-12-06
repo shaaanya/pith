@@ -17,18 +17,12 @@ from pith.pipeline.extractors.base import (
     NeedsClarificationError,
     register,
 )
-from pith.pipeline import structured
-from pith.pipeline.htmltext import extract_main
+from pith.pipeline.parse_html import decode, parse_html
+from pith.pipeline.parse_limits import ParseLimits
 
+LIMITS = ParseLimits()
 FETCH_TIMEOUT = 20  # seconds; module-level so tests can shorten it
 _UA = "Mozilla/5.0 (compatible; Pith/0.1; +local personal knowledge tool)"
-_WALL = re.compile(
-    r"log ?in to (continue|read|view)|sign ?in to (continue|read|view)|"
-    r"subscribe to (continue|read)|subscribers only|"
-    r"create (a free )?account to (continue|read)|enable javascript|"
-    r"verify you are (a )?human",
-    re.I,
-)
 _REDDIT_PATH = re.compile(r"^/r/[^/]+/comments/")
 REDDIT_HOSTS = ("reddit.com",)  # module-level so tests can point it at the fixture server
 PASTE = "login or paywall; paste the text"
@@ -96,10 +90,7 @@ def fetch(url: str, *, max_bytes: int, timeout: float | None = None,
 
 def _decode(res: FetchResult) -> str:
     m = re.search(r"charset=([\w-]+)", res.content_type)
-    try:
-        return res.body.decode(m.group(1) if m else "utf-8", errors="replace")
-    except LookupError:
-        return res.body.decode("utf-8", errors="replace")
+    return decode(res.body, m.group(1) if m else None)
 
 
 def _reddit(url: str, ctx: ExtractCtx) -> Extracted:
@@ -138,11 +129,6 @@ def _check_status(res: FetchResult) -> None:
         raise RuntimeError(f"HTTP {res.status} fetching {res.final_url}")
 
 
-def _heading(text: str) -> str:
-    """The page's first line without its markdown marker (its main heading)."""
-    return (text.lstrip().splitlines() or [""])[0].lstrip("# ").strip()
-
-
 @register("web")
 def extract(ctx: ExtractCtx) -> Extracted:
     """Fetch the URL exactly as submitted; cite the URL that actually served the content.
@@ -169,32 +155,17 @@ def extract(ctx: ExtractCtx) -> Extracted:
             f"URL serves {ct}, not a web page; download it and submit the file instead"
         )
     sha = ctx.blobs.put_bytes(res.body)
-    html = _decode(res)
-    title, text, links, meta = extract_main(html, res.final_url)
-    rec = structured.best_record(structured.json_ld(html) + structured.microdata(html))
-    if rec and rec.kind != "article" and rec.name.lower() not in f"{title} {_heading(text)}".lower():
-        rec = None  # site-wide markup (every page says "LocalBusiness"): only the page's own subject counts
-    walled = len(text) < 200 or (len(text) < 1500 and _WALL.search(text))
-    if walled and rec and rec.kind == "article" and len(rec.body) >= 200:
-        text, walled = rec.body, False  # a paywalled page often still ships its article body as data
-    if walled and not (rec and rec.kind != "article" and (rec.fields or rec.ingredients)):
+    m = re.search(r"charset=([\w-]+)", res.content_type)
+    page = parse_html(res.body, res.final_url, LIMITS, m.group(1) if m else None)
+    if page.walled:
         raise NeedsClarificationError(PASTE, pasteable=True)
-    extra, sections = {}, None
-    if rec and rec.kind != "article":
-        # the page's own data, stored as its own citable segment; units are verified against it later
-        block = structured.render(rec)
-        sections = [("structured", block), ("body", text)] if text else [("structured", block)]
-        text = f"{block}\n\n{text}" if text else block
-        extra = {"shape": rec.shape, "structured": {
-            "units": structured.units(rec), "label": rec.label,
-            "complete": rec.complete() and (rec.kind == "recipe" or len(text) < 1500)}}
     return Extracted(
-        title or (rec.name if rec else "") or res.final_url,
-        meta.get("author"),
+        page.title,
+        page.author,
         res.final_url,
         "web",
-        text,
-        sections=sections,
-        metadata={**meta, "links": links[:200], **extra},
+        page.text,
+        sections=page.sections,
+        metadata=page.metadata,
         original_sha=sha,
     )

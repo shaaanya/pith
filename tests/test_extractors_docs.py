@@ -5,6 +5,7 @@ import zipfile
 import pytest
 
 from pith.pipeline import runner
+from pith.pipeline import parse_pdf
 from pith.pipeline.extractors import pdf
 from pith.worker import Failed, NeedsClarification, Processed
 from stubs.http_fixture_server import FIXTURES
@@ -30,7 +31,7 @@ def test_pdf_pages_locators(svc):
 
 
 def test_pdf_without_any_reader_needs_clarification(svc, monkeypatch):
-    monkeypatch.setattr(pdf, "_pypdf_pages", lambda p: None)
+    monkeypatch.setattr(parse_pdf, "pypdf_pages", lambda d, lim: None)
     monkeypatch.setattr(shutil, "which", lambda n: None)
     out = runner.process(svc, submit_file(svc, "sample.pdf"))
     assert isinstance(out, NeedsClarification) and "pypdf" in out.reason and "pdftotext" in out.reason

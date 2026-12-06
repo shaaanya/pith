@@ -11,6 +11,7 @@ from realtools import image_pdf, make_pdf, needs, pdf_page_png
 pypdf = pytest.importorskip("pypdf")
 
 from pith.pipeline import runner  # noqa: E402  # pylint: disable=wrong-import-position
+from pith.pipeline import parse_pdf  # noqa: E402
 from pith.pipeline.extractors import pdf  # noqa: E402  # pylint: disable=wrong-import-position
 from pith.worker import NeedsClarification, Processed  # noqa: E402  # pylint: disable=wrong-import-position
 
@@ -25,9 +26,9 @@ def _segments(svc):
 
 def test_pypdf_is_the_branch_that_runs(svc, monkeypatch):
     """pdftotext is made to explode: a Processed result proves pypdf produced the text."""
-    def boom(_path):
+    def boom(_data, _limits):
         raise AssertionError("pdftotext branch must not run when pypdf is installed")
-    monkeypatch.setattr(pdf, "_pdftotext_pages", boom)
+    monkeypatch.setattr(parse_pdf, "pdftotext_pages", boom)
     iid = svc.inbox.submit(adapter="t", file=make_pdf(PAGES), filename="d.pdf").id
     assert isinstance(runner.process(svc, iid), Processed)
     assert [loc for loc, _ in _segments(svc)] == ["page=1", "page=2", "page=3"]
@@ -39,7 +40,8 @@ def test_pypdf_and_pdftotext_agree_on_text_and_locators(tmp_path):
     """Same PDF through both readers: same page count and the same text modulo whitespace."""
     path = tmp_path / "d.pdf"
     path.write_bytes(make_pdf(PAGES))
-    via_pypdf, via_poppler = pdf._pypdf_pages(path), pdf._pdftotext_pages(path)  # pylint: disable=protected-access
+    data, lim = path.read_bytes(), pdf.LIMITS
+    via_pypdf, via_poppler = parse_pdf.pypdf_pages(data, lim).pages, parse_pdf.pdftotext_pages(data, lim).pages
     assert len(via_pypdf) == len(via_poppler) == 3
     assert [" ".join(p.split()) for p in via_pypdf] == [" ".join(p.split()) for p in via_poppler]
     assert " ".join(via_pypdf[0].split()) == "Hello Sourdough World second line here"

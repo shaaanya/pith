@@ -9,29 +9,12 @@ from pathlib import Path
 
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
+from pith.pipeline.parse_limits import ParseLimits
+from pith.pipeline.parse_pdf import (  # pylint: disable=unused-import
+    NO_READER, parse_pdf_pages, parse_pdf_text)
 
-HINT = "no PDF reader; install pypdf (pip install pypdf) or poppler (pdftotext)"
-
-
-def _pypdf_pages(path) -> list[str] | None:
-    try:
-        # optional extra, never imported at module top level
-        from pypdf import PdfReader  # pylint: disable=import-outside-toplevel
-    except ImportError:
-        return None
-    return [(pg.extract_text() or "") for pg in PdfReader(str(path)).pages]
-
-
-def _pdftotext_pages(path) -> list[str] | None:
-    exe = shutil.which("pdftotext")
-    if not exe:
-        return None
-    r = subprocess.run([exe, "-enc", "UTF-8", str(path), "-"], capture_output=True, timeout=120,
-                       check=False)
-    if r.returncode != 0:
-        raise RuntimeError(f"pdftotext failed: {r.stderr.decode(errors='replace').strip()[:200]}")
-    pages = r.stdout.decode("utf-8", errors="replace").split("\f")
-    return pages[:-1] if pages and not pages[-1].strip() else pages
+HINT = NO_READER
+LIMITS = ParseLimits()
 
 
 MAX_OCR_PAGES = 30   # tesseract is ~2-5 s a page; the job heartbeat keeps the lease alive meanwhile
@@ -108,14 +91,13 @@ def extract(ctx: ExtractCtx) -> Extracted:
     if path.stat().st_size > ctx.cfg.max_fetch_bytes:
         raise NeedsClarificationError(
             f"file larger than max_fetch_bytes ({ctx.cfg.max_fetch_bytes})")
-    pages = _pypdf_pages(path)
-    if pages is None:
-        pages = _pdftotext_pages(path)
-    if pages is None:
+    got = parse_pdf_pages(path.read_bytes(), LIMITS)
+    if got is None:
         raise NeedsClarificationError(HINT)
+    pages = got.pages
     sections = [(f"page={i}", t.replace("\x00", "").strip())
                 for i, t in enumerate(pages, 1) if t.strip()]
-    meta = {"pages": len(pages)}
+    meta = {"pages": len(pages)} | ({"truncated": True} if got.truncated else {})
     if not sections:
         got = _ocr_pages(ctx, path, len(pages))
         if isinstance(got, str):

@@ -6,8 +6,7 @@ is checked in tests/optional/pypdf_checks.py (needs `uv run --with pypdf`).
 import pytest
 from realtools import ffmpeg, image_pdf, make_pdf, needs, pdf_page_png
 
-from pith.pipeline import runner
-from pith.pipeline.extractors import pdf
+from pith.pipeline import parse_pdf, runner
 from pith.providers.registry import Registry
 from pith.providers.tesseract import TesseractBackend
 from pith.worker import NeedsClarification, Processed
@@ -34,7 +33,7 @@ def _ocr(svc):
 @needs("pdftotext")
 def test_pdftotext_path_on_real_multipage_pdf(svc, monkeypatch):
     """pypdf forced absent: the real pdftotext yields one locator per page with the exact text."""
-    monkeypatch.setattr(pdf, "_pypdf_pages", lambda p: None)
+    monkeypatch.setattr(parse_pdf, "pypdf_pages", lambda d, lim: None)
     iid = _submit(svc, "doc.pdf", make_pdf(PAGES))
     assert isinstance(runner.process(svc, iid), Processed)
     assert _segments(svc) == [
@@ -45,7 +44,7 @@ def test_pdftotext_path_on_real_multipage_pdf(svc, monkeypatch):
 
 @needs("pdftotext", "pdftoppm", "ffmpeg")
 def test_pdf_without_text_layer_and_no_ocr_backend_says_what_is_missing(svc, tmp_path, monkeypatch):
-    monkeypatch.setattr(pdf, "_pypdf_pages", lambda p: None)
+    monkeypatch.setattr(parse_pdf, "pypdf_pages", lambda d, lim: None)
     page = tmp_path / "page.pdf"
     page.write_bytes(make_pdf([PAGES[0]]))
     scan = image_pdf(pdf_page_png(page, tmp_path / "p.png"), tmp_path / "scan.pdf")
@@ -57,7 +56,7 @@ def test_pdf_without_text_layer_and_no_ocr_backend_says_what_is_missing(svc, tmp
 @needs("pdftotext", "pdftoppm", "tesseract", "ffmpeg")
 def test_scanned_pdf_is_read_by_real_pdftoppm_and_tesseract(svc, tmp_path, monkeypatch):
     """A rendered image-only PDF goes through the real binaries end to end."""
-    monkeypatch.setattr(pdf, "_pypdf_pages", lambda p: None)
+    monkeypatch.setattr(parse_pdf, "pypdf_pages", lambda d, lim: None)
     _ocr(svc)
     page = tmp_path / "page.pdf"
     page.write_bytes(make_pdf([PAGES[0]]))

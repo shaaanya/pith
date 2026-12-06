@@ -3,6 +3,7 @@ import os
 import stat
 
 from pith.pipeline import runner
+from pith.pipeline import parse_pdf
 from pith.pipeline.extractors import pdf
 from pith.worker import NeedsClarification, Processed
 
@@ -27,7 +28,7 @@ def fake_pdftoppm(tmp_path, monkeypatch, pages=3):
 
 
 def scanned(monkeypatch, n=3):
-    monkeypatch.setattr(pdf, "_pypdf_pages", lambda path: [""] * n)
+    monkeypatch.setattr(parse_pdf, "pypdf_pages", lambda data, lim: parse_pdf.PdfText([""] * n))
 
 
 def submit(svc):
