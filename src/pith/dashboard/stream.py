@@ -71,3 +71,20 @@ def ask(h, svc, q) -> None:
     except Exception as e:  # noqa: BLE001  # pylint: disable=broad-exception-caught
         print(f"dashboard: ask stream: {type(e).__name__}: {e}", file=sys.stderr)
         out.send({"type": "error", "message": "Pith could not finish this answer."})
+
+
+def send_blob(h, svc, sha: str) -> None:
+    """Stream a stored blob (inline only for safe image types)."""
+    path, ctype, inline = api.blob(svc, sha)
+    h.send_response(200)
+    h.send_header("Content-Type", ctype)
+    h.send_header("Content-Length", str(path.stat().st_size))
+    disposition = "inline" if inline else "attachment"
+    h.send_header("Content-Disposition", f'{disposition}; filename="{sha[:16]}"')
+    h.security_headers()
+    h.end_headers()
+    if h.command == "HEAD":
+        return
+    with path.open("rb") as f:
+        while chunk := f.read(65536):
+            h.wfile.write(chunk)

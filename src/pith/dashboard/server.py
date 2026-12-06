@@ -26,8 +26,7 @@ from http.server import ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from pith import settings
-from pith.dashboard import api, channels_api, stream
+from pith.dashboard.routes import RESPONDED, ROUTES
 from pith.inbox.ingest import LOOPBACK, QuietHandler, load_token
 from pith.inbox.service import Inbox
 from pith.jobs import JobQueue
@@ -36,8 +35,6 @@ from pith.store.db import connect
 from pith.store.desk import ConflictError
 
 MAX_JSON = 1_000_000
-_ID = r"([0-9A-Za-z]{1,64})"
-_SHELF = r"([0-9a-z-]{1,64})"
 _LOOP_NAMES = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -54,7 +51,7 @@ class _Handler(QuietHandler):
     """Routing, auth and browser-security checks; the logic lives in dashboard.api."""
 
     # ---- output
-    def _headers(self, nonce: str | None = None, csp: str | None = None) -> None:
+    def security_headers(self, nonce: str | None = None, csp: str | None = None) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -74,7 +71,7 @@ class _Handler(QuietHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self._headers(nonce, csp)
+        self.security_headers(nonce, csp)
         for k, v in extra:
             self.send_header(k, v)
         if close or status in (400, 401, 403, 411, 413):
@@ -88,7 +85,7 @@ class _Handler(QuietHandler):
         """Send 200 headers for a streamed body of unknown length; the connection then closes."""
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        self._headers()
+        self.security_headers()
         self.send_header("Connection", "close")
         self.close_connection = True  # pylint: disable=attribute-defined-outside-init  # stdlib handler flag
         self.end_headers()
@@ -229,19 +226,21 @@ class _Handler(QuietHandler):
 
     def _dispatch(self, svc, path: str, q: dict) -> None:
         method = "GET" if self.command == "HEAD" else self.command
-        for pattern, handlers, strict in _ROUTES:
-            x = re.fullmatch(pattern, path)
+        known = False
+        for route in ROUTES:
+            x = re.fullmatch(route.pattern, path)
             if not x:
                 continue
-            if fn := handlers.get(method):
-                out = fn(self, svc, x, q)
+            if route.method == method:
+                out = route.handler(self, svc, x, q)
                 if out is not RESPONDED:
                     self._json(200, out)
                 return
-            if strict:  # a known resource with an unsupported method
-                self._err(405, "method not allowed")
-                return
-        self._err(404, "not found")
+            known = known or route.strict
+        if known:  # a known resource with an unsupported method
+            self._err(405, "method not allowed")
+        else:
+            self._err(404, "not found")
 
     def submission(self) -> dict:
         """The submission dict from the JSON, multipart or raw upload body."""
@@ -255,129 +254,12 @@ class _Handler(QuietHandler):
         raw = self._body(cap=self.server.services.cfg.max_fetch_bytes)
         return self.upload_body(ctype, raw)
 
-    def send_blob(self, svc, sha: str) -> None:
-        """Stream a stored blob (inline only for safe image types)."""
-        path, ctype, inline = api.blob(svc, sha)
-        size = path.stat().st_size
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(size))
-        disposition = "inline" if inline else "attachment"
-        self.send_header("Content-Disposition", f'{disposition}; filename="{sha[:16]}"')
-        self._headers()
-        self.end_headers()
-        if self.command == "HEAD":
-            return
-        with path.open("rb") as f:
-            while chunk := f.read(65536):
-                self.wfile.write(chunk)
-
 
 class _Reject(Exception):
     """An early, expected HTTP error (status + message), not a failure."""
 
     def __init__(self, status: int, msg: str):
         self.status, self.msg = status, msg
-
-
-def _inbox_item(_h, svc, x, _q):
-    return api.inbox_get(svc, x[1])
-
-
-def _retry(h, svc, x, _q):
-    h.json_body()
-    return api.retry(svc, x[1])
-
-
-def _clarify(h, svc, x, _q):
-    body = h.json_body()
-    return api.clarify(svc, x[1], body.get("text") if isinstance(body, dict) else None)
-
-
-def _ask(h, svc, _x, _q):
-    body = h.json_body()
-    q = body.get("q") if isinstance(body, dict) else None
-    if not stream.wants_stream(h):
-        return api.ask(svc, q)
-    stream.ask(h, svc, q)
-    return RESPONDED
-
-
-def _reprocess(h, svc, x, _q):
-    h.json_body()
-    return api.item_reprocess(svc, x[1])
-
-
-def _viewed(h, svc, x, _q):
-    h.json_body()  # drain the request body so the connection stays in sync
-    return api.item_viewed(svc, x[1])
-
-
-def _note(h, svc, x, _q):
-    return api.item_note(svc, x[1], h.json_body())
-
-
-def _config_save(h, svc, _x, _q):
-    new = settings.save(svc.cfg, h.json_body())
-    h.server.apply_config(new)
-    return settings.view(new)
-
-
-RESPONDED = object()  # sentinel: the handler already sent its own response
-
-
-def _blob(h, svc, x, _q):
-    h.send_blob(svc, unquote(x[1]))
-    return RESPONDED
-
-
-# (path regex, {method: handler(h, svc, match, query)}, 405 vs 404 for an unsupported method).
-# A handler returns the JSON body (None is JSON null), or RESPONDED once it wrote the response.
-_ROUTES = (
-    ("/api/desk", {"GET": lambda h, s, x, q: api.desk(s),
-                   "PATCH": lambda h, s, x, q: api.desk_update(s, h.json_body())}, True),
-    ("/api/desk/organize", {"POST": lambda h, s, x, q: (h.json_body(), api.desk_organize(s))[1]}, True),
-    ("/api/desk/undo-auto", {"POST": lambda h, s, x, q: api.desk_undo_auto(s, h.json_body())}, True),
-    ("/api/inbox", {"GET": lambda h, s, x, q: api.inbox_list(s, q.get("status")),
-                    "POST": lambda h, s, x, q: api.inbox_submit(s, h.submission())}, True),
-    (rf"/api/inbox/{_ID}", {"GET": _inbox_item,
-                            "DELETE": lambda h, s, x, q: api.inbox_remove(s, x[1])}, True),
-    (rf"/api/inbox/{_ID}/retry", {"POST": _retry}, True),
-    (rf"/api/inbox/{_ID}/clarify", {"POST": _clarify}, True),
-    (rf"/api/inbox/{_ID}/attach", {"POST": lambda h, s, x, q: api.attach(s, x[1], h.submission())},
-     True),
-    ("/api/search", {"GET": lambda h, s, x, q: api.search(
-        s, q.get("q", ""), {k: q.get(k) for k in ("kind", "topic", "provenance")})}, False),
-    ("/api/library", {"GET": lambda h, s, x, q: api.library(
-        s, q, int(q["limit"]) if q.get("limit", "").isdigit() else 40)}, False),
-    ("/api/ask", {"POST": _ask}, False),
-    ("/api/shelves", {"GET": lambda h, s, x, q: api.shelves(s),
-                      "POST": lambda h, s, x, q: api.shelf_create(s, h.json_body())}, True),
-    (rf"/api/shelves/{_SHELF}", {"PATCH": lambda h, s, x, q: api.shelf_update(s, x[1], h.json_body()),
-                                 "DELETE": lambda h, s, x, q: api.shelf_delete(s, x[1])}, True),
-    (rf"/api/items/{_ID}", {"GET": lambda h, s, x, q: api.item_detail(s, x[1]),
-                            "PATCH": lambda h, s, x, q: api.item_update(s, x[1], h.json_body()),
-                            "DELETE": lambda h, s, x, q: api.item_delete(s, x[1])}, True),
-    (rf"/api/items/{_ID}/reprocess", {"POST": _reprocess}, True),
-    (rf"/api/items/{_ID}/note", {"POST": _note}, True),
-    (rf"/api/items/{_ID}/viewed", {"POST": _viewed}, True),
-    ("/api/resurface", {"GET": lambda h, s, x, q: api.resurface(s)}, False),
-    ("/api/entries", {"GET": lambda h, s, x, q: api.entries(s, q)}, False),
-    (rf"/api/entries/{_ID}", {"PATCH": lambda h, s, x, q: api.entry_update(s, x[1], h.json_body())},
-     True),
-    ("/api/(topics|duplicates|digest|privacy|state)",
-     {"GET": lambda h, s, x, q: getattr(api, x[1])(s)}, False),
-    ("/api/blob/([^/]+)", {"GET": _blob}, True),
-    ("/api/config", {"GET": lambda h, s, x, q: settings.view(s.cfg), "POST": _config_save}, True),
-    ("/api/channels", {"GET": channels_api.overview}, True),
-    ("/api/channels/(telegram|imap)", {"POST": channels_api.connect_channel,
-                                       "DELETE": channels_api.disconnect}, True),
-    ("/api/channels/(telegram|imap)/test", {"POST": channels_api.check_channel}, True),
-    ("/api/channels/telegram/pair", {"POST": channels_api.pair}, True),
-    ("/api/providers/detect", {"GET": lambda h, s, x, q: {"providers": settings.detect()}}, True),
-    ("/api/models", {"GET": lambda h, s, x, q: {"models": settings.list_models(q.get("base_url"))}},
-     True),
-)
 
 
 class DashboardServer(ThreadingHTTPServer):
