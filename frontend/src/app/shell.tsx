@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/overlay";
 import { Button, EmptyState } from "@/components/ui";
 import { ApiError, offlineStore } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
-import { useAppState } from "@/lib/queries";
+import { useAppState, useCapabilities } from "@/lib/queries";
 import { CaptureProvider, useCapture } from "./capture";
 import "@/v5-shell.css";
 import "@/pith.css";
@@ -51,6 +51,7 @@ function Frame() {
       return !v;
     });
   const state = useAppState();
+  const caps = useCapabilities();
   const offline = useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
   const attention = (state.data?.counts.failed ?? 0) + (state.data?.counts.needs_clarification ?? 0);
   const working = (state.data?.counts.pending ?? 0) + (state.data?.counts.processing ?? 0) + (state.data?.counts.new ?? 0);
@@ -160,6 +161,12 @@ function Frame() {
               {offline && (
                 <p role="status" className="v5-shell-offline">
                   Pith is not running. Showing your last saved copy. Saving and editing are paused.
+                </p>
+              )}
+              {(caps.ai.paused || caps.ai.quota) && (
+                <p role="status" className="v5-shell-offline" data-testid="ai-banner">
+                  {caps.ai.paused ? (caps.ai.message ?? "AI is paused. Saving, reading and search still work.") : (caps.ai.message ?? "")}
+                  {caps.ai.quota && ` ${caps.ai.quota.used} of ${caps.ai.quota.limit} AI notes used.`}
                 </p>
               )}
               <Outlet />

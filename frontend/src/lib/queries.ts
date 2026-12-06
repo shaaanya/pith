@@ -16,9 +16,22 @@ export const keys = {
   digest: ["digest"] as const,
   config: ["config"] as const,
   privacy: ["privacy"] as const,
+  capabilities: ["capabilities"] as const,
 };
 
 const busy = (s?: S.AppState) => !!s && (s.counts.pending ?? 0) + (s.counts.processing ?? 0) + (s.counts.new ?? 0) > 0;
+
+/** Presentation flags from the server. A missing or failed answer means the local defaults, so nothing is hidden. */
+export function useCapabilities() {
+  const q = useQuery({
+    queryKey: keys.capabilities,
+    queryFn: ({ signal }) => request(S.Capabilities, "GET", "/api/capabilities", undefined, signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const caps = q.data ?? S.LOCAL_CAPABILITIES;
+  return { ...caps, shows: (f: S.Feature) => caps.features[f] !== false };
+}
 
 export function useAppState() {
   return useQuery({
@@ -159,11 +172,14 @@ export const useClarify = () =>
   useInvalidating((v: { id: string; text: string }) => request(S.Ok, "POST", `/api/inbox/${v.id}/clarify`, { text: v.text }), ...refresh);
 
 export const useAttach = () =>
-  useInvalidating((v: { id: string; file: File }) => {
-    const f = new FormData();
-    f.set("file", v.file, v.file.name || "attached-file");
-    return request(S.Ok, "POST", `/api/inbox/${v.id}/attach`, f);
-  }, ...refresh);
+  useInvalidating(
+    (v: { id: string; file: File }) => {
+      const f = new FormData();
+      f.set("file", v.file, v.file.name || "attached-file");
+      return request(S.Ok, "POST", `/api/inbox/${v.id}/attach`, f);
+    },
+    ...refresh,
+  );
 
 export const useReprocess = () => useInvalidating((id: string) => request(S.Ok, "POST", `/api/items/${id}/reprocess`, {}), ...refresh);
 

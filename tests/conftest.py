@@ -1,8 +1,13 @@
 """Shared fixtures: a throwaway service, a queue drain and an embedder router."""
+import threading
+
 import pytest
 from stubs.hash_embedder import HashEmbedder
 
+from test_dashboard import Client
+
 from pith.config import load_config
+from pith.dashboard.server import make_server
 from pith.pipeline import runner
 from pith.services import build
 from pith.worker import Worker
@@ -38,3 +43,13 @@ def use_embedder(monkeypatch):
         monkeypatch.setattr(registry, "first", lambda task: emb if task == "embed" else orig(task))
         return emb
     return go
+
+
+@pytest.fixture(name="client")
+def client_fixture(svc):
+    """A token client on an ephemeral dashboard server."""
+    s = make_server(svc, port=0)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield Client(s, token=s.token)
+    s.shutdown()
+    s.server_close()

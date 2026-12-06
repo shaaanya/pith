@@ -168,6 +168,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     digest_interval_days: int = 7
     digest_max_items: int = 20
     connectors: list[dict] = field(default_factory=list)  # [[connector]] tables, validated
+    capabilities: dict = field(default_factory=dict)  # raw [capabilities] table
     source: Path | None = None  # the config file this was loaded from (None: defaults only)
 
 
@@ -276,5 +277,6 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
             "media.cookie_domains")],
         cookie_gap_seconds=_int(data, "media", "cookie_gap_seconds", 20),
         connectors=_connectors(data),
+        capabilities=_table(data, "capabilities"),
         source=Path(path).expanduser() if path else None,
     )

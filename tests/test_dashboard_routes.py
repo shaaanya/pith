@@ -1,22 +1,7 @@
 """The dashboard route table: unique ids, and the local server serves exactly what it lists."""
 import re
-import threading
-
-import pytest
-from test_dashboard import Client
 
 from pith.dashboard.routes import ROUTES
-from pith.dashboard.server import make_server
-
-
-@pytest.fixture(name="client")
-def client_fixture(svc):
-    """A token client on an ephemeral dashboard server."""
-    s = make_server(svc, port=0)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    yield Client(s, token=s.token)
-    s.shutdown()
-    s.server_close()
 
 
 def _sample(pattern: str) -> str:

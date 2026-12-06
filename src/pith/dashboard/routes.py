@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from urllib.parse import unquote
 
 from pith import settings
-from pith.dashboard import api, channels_api, stream
+from pith.dashboard import api, capabilities, channels_api, stream
 
 RESPONDED = object()  # sentinel: the handler already sent its own response
 _ID = r"([0-9A-Za-z]{1,64})"
@@ -124,6 +124,8 @@ ROUTES: tuple[Route, ...] = (
     Route("channels.test", "POST", "/api/channels/(telegram|imap)/test",
           channels_api.check_channel),
     Route("channels.pair", "POST", "/api/channels/telegram/pair", channels_api.pair),
+    Route("capabilities.get", "GET", "/api/capabilities",
+          lambda h, s, x, q: capabilities.view(s.cfg)),
     Route("providers.detect", "GET", "/api/providers/detect",
           lambda h, s, x, q: {"providers": settings.detect()}),
     Route("models.list", "GET", "/api/models",

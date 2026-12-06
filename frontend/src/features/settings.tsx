@@ -8,8 +8,8 @@ import { Crumbs, Section } from "@/components/page";
 import { Button, Chip, ErrorState, Input, Label, Select, Skeleton, Switch } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { getTheme, setTheme, type Theme } from "@/lib/local";
-import { detectModels, useConfig, usePrivacy, useSaveConfig } from "@/lib/queries";
-import type { Config } from "@/lib/schemas";
+import { detectModels, useCapabilities, useConfig, usePrivacy, useSaveConfig } from "@/lib/queries";
+import type { Config, Feature } from "@/lib/schemas";
 import { ChannelsSection } from "./settings-channels";
 
 const NUMERIC = new Set(["context_window", "timeout", "max_tokens"]);
@@ -70,6 +70,7 @@ const toForm = (c: Config): FormValues => ({
 
 export function Settings() {
   const cfg = useConfig();
+  const caps = useCapabilities();
   useEffect(() => {
     document.title = "Settings · Pith";
   }, []);
@@ -77,7 +78,7 @@ export function Settings() {
     <div className="enter">
       <Crumbs trail={[{ label: "Home", to: "/" }]} title="Settings" sub="How Pith reads what you save, and where your data lives" />
       <Appearance />
-      {cfg.isPending ? (
+      {!(caps.shows("models") || caps.shows("tasks") || caps.shows("privacy")) ? null : cfg.isPending ? (
         <div aria-busy className="mt-8 space-y-3">
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
@@ -87,10 +88,10 @@ export function Settings() {
           <ErrorState error={cfg.error} retry={() => void cfg.refetch()} />
         </div>
       ) : (
-        <ModelsForm cfg={cfg.data} />
+        <ModelsForm cfg={cfg.data} show={caps.shows} />
       )}
-      <ChannelsSection />
-      <Data path={cfg.data?.path} />
+      {caps.shows("channels") && <ChannelsSection />}
+      {caps.shows("data") && <Data path={cfg.data?.path} />}
     </div>
   );
 }
@@ -120,7 +121,7 @@ function Appearance() {
   );
 }
 
-function ModelsForm({ cfg }: { cfg: Config }) {
+function ModelsForm({ cfg, show }: { cfg: Config; show: (f: Feature) => boolean }) {
   const save = useSaveConfig();
   const toast = useToast();
   const privacy = usePrivacy();
@@ -192,134 +193,143 @@ function ModelsForm({ cfg }: { cfg: Config }) {
   const errors = form.formState.errors;
   return (
     <form onSubmit={onSubmit} noValidate>
-      <Section
-        title="Models"
-        hint="Pith uses a model to pull the facts out of what you save. With none, it still stores and searches your text. Keys are read from environment variables, never stored here."
-      >
-        <div className="space-y-4">
-          {fields.map((f, i) => {
-            const editable = form.watch(`backends.${i}.editable`);
-            const type = form.watch(`backends.${i}.type`);
-            const keys = Object.keys(f.fields);
-            return (
-              <fieldset key={f.id} className="rounded-xl border border-line bg-raise p-4">
-                <legend className="sr-only">Model {f.name}</legend>
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <Input
-                    aria-label="Model name"
-                    className="h-8 w-40 font-medium"
-                    disabled={!editable || Object.keys(cfg.backends).includes(f.name)}
-                    {...form.register(`backends.${i}.name`)}
-                  />
-                  <Chip tone="neutral">{TYPE_LABEL[type] ?? type}</Chip>
-                  {String(f.raw.locality ?? "") === "remote" || type === "anthropic" ? (
-                    <Chip tone="warn">sends text off this device</Chip>
-                  ) : (
-                    <Chip tone="ok">on this device</Chip>
-                  )}
-                  {editable && !Object.keys(cfg.backends).includes(f.name) && (
-                    <Button size="iconSm" variant="ghost" className="ml-auto" aria-label={`Remove ${f.name}`} onClick={() => remove(i)}>
-                      <Trash2 className="size-4" />
-                    </Button>
-                  )}
-                </div>
-                {!editable ? (
-                  <p className="text-[13.5px] text-mut">This model is set up in the config file and kept as it is.</p>
-                ) : keys.length === 0 ? (
-                  <p className="text-[13.5px] text-mut">Nothing to configure.</p>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {keys.map((k) => (
-                      <div key={k}>
-                        <Label htmlFor={`f-${f.id}-${k}`}>{FIELD_LABEL[k] ?? k.replaceAll("_", " ")}</Label>
-                        <Input
-                          id={`f-${f.id}-${k}`}
-                          list={k === "model" ? `models-${i}` : undefined}
-                          autoComplete="off"
-                          spellCheck={false}
-                          {...form.register(`backends.${i}.fields.${k}`)}
-                        />
-                        {errors.backends?.[i]?.fields?.[k] && (
-                          <p className="mt-1 text-[13px] text-bad">{errors.backends[i]?.fields?.[k]?.message}</p>
-                        )}
-                      </div>
-                    ))}
-                    {keys.includes("base_url") && (
-                      <div className="flex items-end">
-                        <Button onClick={() => void detect(i)}>Find installed models</Button>
-                        <datalist id={`models-${i}`}>
-                          {models[i]?.map((m) => (
-                            <option key={m} value={m} />
-                          ))}
-                        </datalist>
-                      </div>
+      {show("models") && (
+        <Section
+          title="Models"
+          hint="Pith uses a model to pull the facts out of what you save. With none, it still stores and searches your text. Keys are read from environment variables, never stored here."
+        >
+          <div className="space-y-4">
+            {fields.map((f, i) => {
+              const editable = form.watch(`backends.${i}.editable`);
+              const type = form.watch(`backends.${i}.type`);
+              const keys = Object.keys(f.fields);
+              return (
+                <fieldset key={f.id} className="rounded-xl border border-line bg-raise p-4">
+                  <legend className="sr-only">Model {f.name}</legend>
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <Input
+                      aria-label="Model name"
+                      className="h-8 w-40 font-medium"
+                      disabled={!editable || Object.keys(cfg.backends).includes(f.name)}
+                      {...form.register(`backends.${i}.name`)}
+                    />
+                    <Chip tone="neutral">{TYPE_LABEL[type] ?? type}</Chip>
+                    {String(f.raw.locality ?? "") === "remote" || type === "anthropic" ? (
+                      <Chip tone="warn">sends text off this device</Chip>
+                    ) : (
+                      <Chip tone="ok">on this device</Chip>
+                    )}
+                    {editable && !Object.keys(cfg.backends).includes(f.name) && (
+                      <Button size="iconSm" variant="ghost" className="ml-auto" aria-label={`Remove ${f.name}`} onClick={() => remove(i)}>
+                        <Trash2 className="size-4" />
+                      </Button>
                     )}
                   </div>
-                )}
-                {errors.backends?.[i]?.name && <p className="mt-2 text-[13px] text-bad">{errors.backends[i]?.name?.message}</p>}
-              </fieldset>
-            );
-          })}
-          {errors.backends && "message" in errors.backends && <p className="text-[13px] text-bad">{String(errors.backends.message)}</p>}
-          <div className="flex flex-wrap gap-2">
-            {Object.keys(cfg.presets).map((p) => (
-              <Button key={p} size="sm" onClick={() => addBackend(p)}>
-                <Plus className="size-3.5" aria-hidden /> Add a {p === "local" ? "local" : p === "cloud" ? "cloud (API key)" : p} model
-              </Button>
+                  {!editable ? (
+                    <p className="text-[13.5px] text-mut">This model is set up in the config file and kept as it is.</p>
+                  ) : keys.length === 0 ? (
+                    <p className="text-[13.5px] text-mut">Nothing to configure.</p>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {keys.map((k) => (
+                        <div key={k}>
+                          <Label htmlFor={`f-${f.id}-${k}`}>{FIELD_LABEL[k] ?? k.replaceAll("_", " ")}</Label>
+                          <Input
+                            id={`f-${f.id}-${k}`}
+                            list={k === "model" ? `models-${i}` : undefined}
+                            autoComplete="off"
+                            spellCheck={false}
+                            {...form.register(`backends.${i}.fields.${k}`)}
+                          />
+                          {errors.backends?.[i]?.fields?.[k] && (
+                            <p className="mt-1 text-[13px] text-bad">{errors.backends[i]?.fields?.[k]?.message}</p>
+                          )}
+                        </div>
+                      ))}
+                      {keys.includes("base_url") && (
+                        <div className="flex items-end">
+                          <Button onClick={() => void detect(i)}>Find installed models</Button>
+                          <datalist id={`models-${i}`}>
+                            {models[i]?.map((m) => (
+                              <option key={m} value={m} />
+                            ))}
+                          </datalist>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {errors.backends?.[i]?.name && <p className="mt-2 text-[13px] text-bad">{errors.backends[i]?.name?.message}</p>}
+                </fieldset>
+              );
+            })}
+            {errors.backends && "message" in errors.backends && <p className="text-[13px] text-bad">{String(errors.backends.message)}</p>}
+            <div className="flex flex-wrap gap-2">
+              {Object.keys(cfg.presets).map((p) => (
+                <Button key={p} size="sm" onClick={() => addBackend(p)}>
+                  <Plus className="size-3.5" aria-hidden /> Add a {p === "local" ? "local" : p === "cloud" ? "cloud (API key)" : p} model
+                </Button>
+              ))}
+            </div>
+          </div>
+        </Section>
+      )}
+
+      {show("tasks") && (
+        <Section
+          title="What each job uses"
+          hint="Name the models for each job, separated by commas. Pith tries them in order and uses the first that works. A job left empty is skipped."
+        >
+          <div className="space-y-3">
+            {cfg.task_names.map((t) => (
+              <div key={t} className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr]">
+                <Label htmlFor={`t-${t}`}>{TASK_LABEL[t] ?? t}</Label>
+                <div>
+                  <Input id={`t-${t}`} placeholder="Not used" autoComplete="off" {...form.register(`tasks.${t}`)} />
+                  {errors.tasks?.[t] && <p className="mt-1 text-[13px] text-bad">{errors.tasks[t]?.message}</p>}
+                </div>
+              </div>
             ))}
           </div>
-        </div>
-      </Section>
+        </Section>
+      )}
 
-      <Section title="What each job uses" hint="Name the models for each job, separated by commas. Pith tries them in order and uses the first that works. A job left empty is skipped.">
-        <div className="space-y-3">
-          {cfg.task_names.map((t) => (
-            <div key={t} className="grid items-start gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr]">
-              <Label htmlFor={`t-${t}`}>{TASK_LABEL[t] ?? t}</Label>
-              <div>
-                <Input id={`t-${t}`} placeholder="Not used" autoComplete="off" {...form.register(`tasks.${t}`)} />
-                {errors.tasks?.[t] && <p className="mt-1 text-[13px] text-bad">{errors.tasks[t]?.message}</p>}
+      {show("privacy") && (
+        <Section title="Privacy" hint="Text only leaves this device when you allow it and a remote model is in use.">
+          <Controller
+            control={form.control}
+            name="allow_remote"
+            render={({ field }) => (
+              <div className="flex max-w-xl items-start gap-3">
+                <Switch id="allow-remote" checked={field.value} onCheckedChange={field.onChange} />
+                <label htmlFor="allow-remote">
+                  <span className="block font-medium">Allow remote models</span>
+                  <span className="block text-[13.5px] text-mut">When off, remote models are ignored and nothing leaves your machine.</span>
+                </label>
               </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      <Section title="Privacy" hint="Text only leaves this device when you allow it and a remote model is in use.">
-        <Controller
-          control={form.control}
-          name="allow_remote"
-          render={({ field }) => (
-            <div className="flex max-w-xl items-start gap-3">
-              <Switch id="allow-remote" checked={field.value} onCheckedChange={field.onChange} />
-              <label htmlFor="allow-remote">
-                <span className="block font-medium">Allow remote models</span>
-                <span className="block text-[13.5px] text-mut">When off, remote models are ignored and nothing leaves your machine.</span>
-              </label>
-            </div>
+            )}
+          />
+          {privacy.data?.egress?.routes && (
+            <dl className="mt-4 grid max-w-xl grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 text-[13.5px]">
+              {Object.entries(privacy.data.egress.routes)
+                .filter(([, r]) => r.local.length + r.remote.length > 0)
+                .map(([t, r]) => (
+                  <div key={t} className="contents">
+                    <dt className="text-mut">{TASK_LABEL[t] ?? t}</dt>
+                    <dd>
+                      {r.blocked ? (
+                        <span className="text-bad">blocked: remote only, remote is off</span>
+                      ) : r.remote.length ? (
+                        <span className="text-warn">may send text to {r.remote.join(", ")}</span>
+                      ) : (
+                        <span className="text-ok">stays on this device</span>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+            </dl>
           )}
-        />
-        {privacy.data?.egress?.routes && (
-          <dl className="mt-4 grid max-w-xl grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 text-[13.5px]">
-            {Object.entries(privacy.data.egress.routes)
-              .filter(([, r]) => r.local.length + r.remote.length > 0)
-              .map(([t, r]) => (
-                <div key={t} className="contents">
-                  <dt className="text-mut">{TASK_LABEL[t] ?? t}</dt>
-                  <dd>
-                    {r.blocked ? (
-                      <span className="text-bad">blocked: remote only, remote is off</span>
-                    ) : r.remote.length ? (
-                      <span className="text-warn">may send text to {r.remote.join(", ")}</span>
-                    ) : (
-                      <span className="text-ok">stays on this device</span>
-                    )}
-                  </dd>
-                </div>
-              ))}
-          </dl>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <div className="mt-10 flex flex-wrap items-center gap-3 border-t border-hair pt-6">
         <Button variant="primary" type="submit" loading={save.isPending} disabled={!form.formState.isDirty}>

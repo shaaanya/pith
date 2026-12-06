@@ -308,3 +308,26 @@ export const Desk = z.object({
 export type Desk = z.infer<typeof Desk>;
 export const OrganizeResult = z.object({ desk: Desk, created: z.number(), added: z.number(), skipped: z.boolean() });
 export type OrganizeResult = z.infer<typeof OrganizeResult>;
+
+const FEATURE_KEYS = ["channels", "models", "tasks", "privacy", "data"] as const;
+export type Feature = (typeof FEATURE_KEYS)[number];
+
+export const Capabilities = z.object({
+  hosted: z.boolean(),
+  demo: z.boolean(),
+  features: z.record(z.string(), z.boolean()),
+  ai: z.object({
+    paused: z.boolean(),
+    message: z.string().nullable(),
+    quota: z.object({ used: z.number(), limit: z.number() }).nullable(),
+  }),
+});
+export type Capabilities = z.infer<typeof Capabilities>;
+
+/** What a local Pith shows: everything on, no banner. Used until the server answers, and if it never does. */
+export const LOCAL_CAPABILITIES: Capabilities = {
+  hosted: false,
+  demo: false,
+  features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, true])),
+  ai: { paused: false, message: null, quota: null },
+};
