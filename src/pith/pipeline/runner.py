@@ -103,7 +103,7 @@ def _limits(ex, ct):
         out.append(ex.metadata["partial"])
     elif ex.metadata.get("frames_error"):
         out.append("Video frames could not be analysed")
-    elif ct == "video" and not any("[visual]" in t.text for t in ex.timed or []):
+    elif ct == "video" and not ex.sections and not any("[visual]" in t.text for t in ex.timed or []):
         out.append("Only speech and the caption were read; on-screen content was not analysed")
     if ex.metadata.get("ocr"):
         out.append(ex.metadata.get("ocr_note") or "Text was read by OCR and may contain mistakes")
@@ -257,10 +257,11 @@ def _share_twin(s, row, ex, ct, t0):
 
 def _pieces(ex):
     """Chunk the extracted content, keeping timestamp/page/post-level locators."""
+    sections = [(t, loc) for loc, body in ex.sections or [] for t, _ in chunk_text(body)]
     if ex.timed:
-        out = chunk_timed(ex.timed)
-    elif ex.sections:
-        out = [(t, loc) for loc, body in ex.sections for t, _ in chunk_text(body)]
+        out = [*chunk_timed(ex.timed), *sections]
+    elif sections:
+        out = sections
     else:
         out = chunk_text(ex.text)
     desc = (ex.metadata.get("description") or "").strip()  # author's caption: often the densest part

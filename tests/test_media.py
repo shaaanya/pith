@@ -286,7 +286,7 @@ def test_local_vision_failure_keeps_transcript(env, tmp_path):
 
 @needs_ffmpeg
 def test_ffmpeg_frame_failure_contained(env, tmp_path, monkeypatch):
-    monkeypatch.setattr(media, "_frames", lambda *a: (_ for _ in ()).throw(RuntimeError("ffmpeg failed: x")))
+    monkeypatch.setattr(media.visual, "find", lambda *a: (_ for _ in ()).throw(RuntimeError("ffmpeg failed: x")))
     ex = media.extract(file_ctx(env, tmp_path, make_media(tmp_path, "mp4"), transcribe=Transcriber(),
                                 describe=Vision()))
     assert ex.timed and "ffmpeg failed" in ex.metadata["frames_error"]
@@ -297,7 +297,7 @@ def test_visual_item_has_real_range_locator(env, tmp_path):
     from pith.pipeline.chunk import chunk_timed
     ex = media.extract(file_ctx(env, tmp_path, make_media(tmp_path, "silent"), describe=Vision()))
     v = ex.timed[0]
-    assert v.start == 0 and v.end == 6.0 and v.text.startswith("[visual]")
+    assert v.start == 0 and v.end == 7.0 and v.text.startswith("[visual]")
     loc = chunk_timed(ex.timed)[0][1]
     assert loc != "t=0-0" and loc.startswith("t=0-")
     ex2 = media.extract(file_ctx(env, tmp_path, make_media(tmp_path, "mp4"), transcribe=Transcriber(), describe=Vision()))
