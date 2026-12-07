@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse, urlunparse
 
 from pith import netguard
+from pith.pipeline import parsers
 from pith.pipeline.extractors import netopen
 from pith.pipeline.extractors.base import (
     Extracted,
@@ -17,7 +18,7 @@ from pith.pipeline.extractors.base import (
     NeedsClarificationError,
     register,
 )
-from pith.pipeline.parse_html import decode, parse_html
+from pith.pipeline.parse_html import decode, parse_html  # pylint: disable=unused-import
 from pith.pipeline.parse_limits import ParseLimits
 
 LIMITS = ParseLimits()
@@ -156,7 +157,7 @@ def extract(ctx: ExtractCtx) -> Extracted:
         )
     sha = ctx.blobs.put_bytes(res.body)
     m = re.search(r"charset=([\w-]+)", res.content_type)
-    page = parse_html(res.body, res.final_url, LIMITS, m.group(1) if m else None)
+    page = parsers.html(res.body, res.final_url, LIMITS, m.group(1) if m else None)
     if page.walled:
         raise NeedsClarificationError(PASTE, pasteable=True)
     return Extracted(

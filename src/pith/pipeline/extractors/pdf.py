@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from pith import procs
+from pith.pipeline import parsers
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
 from pith.pipeline.parse_limits import ParseLimits
@@ -91,7 +92,7 @@ def extract(ctx: ExtractCtx) -> Extracted:
     if path.stat().st_size > ctx.cfg.max_fetch_bytes:
         raise NeedsClarificationError(
             f"file larger than max_fetch_bytes ({ctx.cfg.max_fetch_bytes})")
-    got = parse_pdf_pages(path.read_bytes(), LIMITS)
+    got = parsers.pdf_pages(path.read_bytes(), LIMITS)
     if got is None:
         raise NeedsClarificationError(HINT)
     pages = got.pages

@@ -3,12 +3,14 @@ import os
 import stat
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 from stubs.http_fixture_server import FIXTURES
 
-from pith.pipeline import parse_pdf
+from pith.pipeline import parse_pdf, parsers
 from pith.pipeline.extractors import pdf, web
+from pith.pipeline.extractors.base import ExtractCtx
 from pith.pipeline.parse_html import parse_html
 from pith.pipeline.parse_limits import ParseLimits
 LIM = ParseLimits()
@@ -113,3 +115,53 @@ def test_page_limit_passed_to_pdftotext(tmp_path, monkeypatch):
     fake_pdftotext(tmp_path, monkeypatch, 'cat >/dev/null; echo "$@" | tr " " "\\n" | grep -A1 -x -e -l | tail -1\n')
     got = parse_pdf.pdftotext_pages(b"%PDF-1.4", ParseLimits(max_pages=7))
     assert got.pages[0].strip() == "7"
+
+
+class Recorder:
+    """A reader that notes each call instead of parsing the bytes it gets."""
+
+    def __init__(self):
+        self.calls = []
+
+    def html(self, _data, url_hint, limits, charset):
+        self.calls.append(("html", url_hint))
+        body = b"<title>From reader</title><p>" + b"word " * 60 + b"</p>"
+        return parse_html(body, url_hint, limits, charset)
+
+    def pdf_pages(self, data, _limits):
+        self.calls.append(("pdf", len(data)))
+        return parse_pdf.PdfText(["page from reader"])
+
+
+@pytest.fixture(name="reader")
+def installed_reader():
+    r = Recorder()
+    parsers.install(r)
+    yield r
+    parsers.install(None)
+
+
+def test_installed_reader_parses_every_web_page(reader, monkeypatch):
+    page = web.FetchResult(200, "text/html", b"<p>x</p>", "http://x.test/a")
+    monkeypatch.setattr(web, "parse_html", None)
+    monkeypatch.setattr(web, "fetch", lambda *a, **k: page)
+    row = {"payload_text": "http://x.test/a", "canonical_url": None, "adapter": "t"}
+    ctx = ExtractCtx(row, SimpleNamespace(put_bytes=lambda b: "s"), None,
+                     SimpleNamespace(max_fetch_bytes=10_000, public_only_fetch=False))
+    assert web.extract(ctx).title == "From reader" and reader.calls == [("html", "http://x.test/a")]
+
+
+def test_installed_reader_parses_every_pdf(tmp_path, reader, monkeypatch):
+    monkeypatch.setattr(pdf, "parse_pdf_pages", None)
+    f = tmp_path / "a.pdf"
+    f.write_bytes(b"%PDF-1.4")
+    row = {"blob_sha256": "s", "original_filename": "a.pdf", "canonical_url": None}
+    ctx = ExtractCtx(row, SimpleNamespace(path=lambda s: f), None,
+                     SimpleNamespace(max_fetch_bytes=10_000))
+    assert pdf.extract(ctx).text == "page from reader" and reader.calls == [("pdf", 8)]
+
+
+def test_no_reader_installed_parses_in_process():
+    assert parsers.reader is None
+    page = parsers.html((FIXTURES / "article.html").read_bytes(), "http://x.test/a", LIM)
+    assert page.title.startswith("Vector")
