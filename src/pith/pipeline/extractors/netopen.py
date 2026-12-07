@@ -45,7 +45,24 @@ class Policy:  # pylint: disable=too-few-public-methods  # shared mutable state
     def __init__(self, allow_private: bool, pinned: bool = False):
         self.allow_private = allow_private
         self.pinned = pinned
+        self.expired = False
         self._pins: dict[str, list[str]] = {}
+        self._socks: list[socket.socket] = []
+
+    def track(self, sock: socket.socket) -> None:
+        """Remember a connection so `abort` can stop it."""
+        self._socks.append(sock)
+        if self.expired:
+            self.abort()
+
+    def abort(self) -> None:
+        """The fetch ran out of time: shut every connection so a blocked read returns now."""
+        self.expired = True
+        for sock in self._socks:
+            try:
+                socket.socket.shutdown(sock, socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def addresses(self, host: str) -> list[str]:
         """The validated public addresses pinned for host (resolved on first use)."""
@@ -86,11 +103,15 @@ def _peer_checked(base, policy, proxied: bool):
             if policy.pinned:
                 self.sock = _dial_pinned(self, policy)  # pylint: disable=W0201
                 netguard.check_peer(self.sock.getpeername()[0], allow_private=False)
+                policy.track(self.sock)
                 if hasattr(self, "_context"):  # https: original host name for SNI and checks
                     self.sock = self._context.wrap_socket(  # pylint: disable=protected-access,W0201
-                        self.sock, server_hostname=self.host)
+                        self.sock, server_hostname=self.host, do_handshake_on_connect=False)
+                    policy.track(self.sock)  # before the handshake: a slow one is cut too
+                    self.sock.do_handshake()
                 return
             super().connect()
+            policy.track(self.sock)
             if proxied:
                 return
             try:

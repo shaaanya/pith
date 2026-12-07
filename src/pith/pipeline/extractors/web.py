@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -22,7 +23,8 @@ from pith.pipeline.parse_html import decode, parse_html  # pylint: disable=unuse
 from pith.pipeline.parse_limits import ParseLimits
 
 LIMITS = ParseLimits()
-FETCH_TIMEOUT = 20  # seconds; module-level so tests can shorten it
+FETCH_TIMEOUT = 20  # seconds per socket operation; module-level so tests can shorten it
+FETCH_DEADLINE = 120  # seconds for the whole fetch, so a server trickling bytes cannot hold it
 _UA = "Mozilla/5.0 (compatible; Pith/0.1; +local personal knowledge tool)"
 _REDDIT_PATH = re.compile(r"^/r/[^/]+/comments/")
 REDDIT_HOSTS = ("reddit.com",)  # module-level so tests can point it at the fixture server
@@ -68,9 +70,25 @@ def fetch(url: str, *, max_bytes: int, timeout: float | None = None,
     else:
         netguard.check_url(url, allow_private=allow_private)
     req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "*/*"})
-    opener = netopen.opener(policy)
+    timer = threading.Timer(FETCH_DEADLINE, policy.abort)
+    timer.daemon = True
+    timer.start()
     try:
-        resp = opener.open(req, timeout=timeout or FETCH_TIMEOUT)
+        res = _get(netopen.opener(policy), req, url, max_bytes, timeout or FETCH_TIMEOUT)
+    except Exception as e:
+        if policy.expired:
+            raise TimeoutError(f"fetch took longer than {FETCH_DEADLINE} s") from e
+        raise
+    finally:
+        timer.cancel()
+    if policy.expired:  # a cut connection can look like a short, complete body
+        raise TimeoutError(f"fetch took longer than {FETCH_DEADLINE} s")
+    return res
+
+
+def _get(opener, req, url: str, max_bytes: int, timeout: float) -> FetchResult:
+    try:
+        resp = opener.open(req, timeout=timeout)
     except urllib.error.HTTPError as e:  # non-2xx: still hand back status + capped body
         if 300 <= e.code < 400:  # unfollowed redirect (disallowed scheme or loop)
             raise RuntimeError(
