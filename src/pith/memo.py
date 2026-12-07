@@ -40,11 +40,15 @@ def get_or_compute(conn: sqlite3.Connection, job_id: str, key: str, fn,
     if row is not None:
         return dec(row["value"])
     out = fn()
-    with transaction(conn):
-        conn.execute("INSERT OR REPLACE INTO job_memo(job_id, key, value, created_at)"
-                     " VALUES (?,?,?,?)",
-                     (job_id, key, enc(out), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())))
+    _store(conn, job_id, {key: enc(out)})
     return out
+
+
+def _store(conn: sqlite3.Connection, job_id: str, values: dict[str, str]) -> None:
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    with transaction(conn):
+        conn.executemany("INSERT OR REPLACE INTO job_memo(job_id, key, value, created_at)"
+                         " VALUES (?,?,?,?)", [(job_id, k, v, now) for k, v in values.items()])
 
 
 def key_of(kind: str, backend, *parts) -> str:
@@ -71,11 +75,6 @@ def _gen_dec(s: str) -> GenResult:
     return GenResult(**{**d, "usage": Usage(**d["usage"]) if d.get("usage") else None})
 
 
-def _emb_dec(s: str) -> EmbedResult:
-    d = json.loads(s)
-    return EmbedResult(**{**d, "usage": Usage(**d["usage"]) if d.get("usage") else None})
-
-
 def generate(backend, messages, *, json_schema=None, max_tokens=None) -> GenResult:
     """backend.generate through the memo."""
     return paid("generate", backend, [messages, json_schema, max_tokens],
@@ -94,9 +93,27 @@ def describe(backend, images: list[Path], prompt: str, *, max_tokens=None) -> st
 
 
 def embed(backend, texts: list[str]) -> EmbedResult:
-    """backend.embed through the memo."""
-    return paid("embed", backend, [texts], lambda: backend.embed(texts),
-                (lambda r: json.dumps(asdict(r)), _emb_dec))
+    """backend.embed through the memo, one row per text: a retry that batches the same texts
+    differently (items saved again under new ids) still reuses every vector already paid for.
+    `usage` covers only the texts sent now."""
+    conn, cur = conn_var.get(), current.get()
+    if not texts or conn is None or cur is None or conn.in_transaction:
+        return backend.embed(texts)
+    keys = [key_of("embed", backend, t) for t in texts]
+    have = {r[0]: json.loads(r[1]) for r in conn.execute(
+        f"SELECT key, value FROM job_memo WHERE job_id=? AND key IN ({','.join('?' * len(keys))})",
+        (cur[0], *keys))}
+    todo = list(dict.fromkeys(t for t, k in zip(texts, keys) if k not in have))
+    usage = None
+    if todo:
+        res = backend.embed(todo)
+        usage = res.usage
+        fresh = {key_of("embed", backend, t): {"model_id": res.model_id, "vector": v}
+                 for t, v in zip(todo, res.vectors)}
+        _store(conn, cur[0], {k: json.dumps(v) for k, v in fresh.items()})
+        have.update(fresh)
+    got = [have[k] for k in keys]
+    return EmbedResult(got[0]["model_id"], [g["vector"] for g in got], usage)
 
 
 def forget(conn: sqlite3.Connection, job_id: str) -> None:

@@ -145,7 +145,46 @@ def test_embeddings_roundtrip_with_usage(svc):
             a, b = memo.embed(Emb(), ["x"]), memo.embed(Emb(), ["x"])
     finally:
         current.reset(tok)
-    assert Emb.calls == 1 and a == b and b.usage == Usage(2, None)
+    assert Emb.calls == 1 and a.vectors == b.vectors and a.model_id == b.model_id
+    assert a.usage == Usage(2, None) and b.usage is None
+
+
+class Batches:
+    name, model = "e", "e-1"
+
+    def __init__(self):
+        self.sent = []
+
+    def embed(self, texts):
+        self.sent.append(list(texts))
+        return EmbedResult("e-1", [[float(len(t)), 1.0] for t in texts], Usage(len(texts), None))
+
+
+def _in_job(svc, fn):
+    from pith.jobs import current  # pylint: disable=import-outside-toplevel
+    tok = current.set(("job-1", "w", 1))
+    try:
+        with memo.scope(svc.conn):
+            return fn()
+    finally:
+        current.reset(tok)
+
+
+def test_a_retry_that_batches_texts_differently_reuses_each_vector(svc):
+    emb = Batches()
+    first = _in_job(svc, lambda: memo.embed(emb, ["seg", "item one"]))
+    again = _in_job(svc, lambda: memo.embed(emb, ["item one", "new item", "new item"]))
+    assert emb.sent == [["seg", "item one"], ["new item"]]
+    assert again.vectors == [first.vectors[1], [8.0, 1.0], [8.0, 1.0]]
+    assert again.usage == Usage(1, None)
+
+
+def test_the_model_probe_is_paid_once_per_job(svc):
+    from pith.retrieval import index  # pylint: disable=import-outside-toplevel
+    first, restarted = Batches(), Batches()
+    assert _in_job(svc, lambda: index._model_id(first)) == "e-1"  # pylint: disable=protected-access
+    assert _in_job(svc, lambda: index._model_id(restarted)) == "e-1"  # pylint: disable=protected-access
+    assert first.sent == [["."]] and not restarted.sent
 
 
 def test_outside_a_job_nothing_is_stored(svc, fake):

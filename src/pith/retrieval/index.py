@@ -11,7 +11,7 @@ def _model_id(embedder) -> str:
     """The port reports the model id only alongside vectors, so probe once per backend instance."""
     mid = getattr(embedder, "_ip_model_id", None)
     if mid is None:
-        mid = embedder.embed(["."]).model_id
+        mid = memo.embed(embedder, ["."]).model_id
         try:
             setattr(embedder, "_ip_model_id", mid)  # our own cache attribute on the backend
         except AttributeError:  # slotted/frozen backend: just re-probe next time
