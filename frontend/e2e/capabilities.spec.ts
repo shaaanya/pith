@@ -50,3 +50,11 @@ test("an AI banner shows the paused message and the quota", async ({ page }) => 
   await expect(banner).toContainText("4 of 10 AI notes used.");
   await look(page, "banner");
 });
+
+test("a message alone shows the banner without pausing AI", async ({ page }) => {
+  await serve(page, caps({ ai: { paused: false, message: "Some notes are waiting for AI. They will finish on their own.", quota: null } }));
+  await open(page, "/");
+  const banner = page.getByTestId("ai-banner");
+  await expect(banner).toHaveText("Some notes are waiting for AI. They will finish on their own.");
+  await look(page, "message");
+});

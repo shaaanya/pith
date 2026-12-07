@@ -163,7 +163,7 @@ function Frame() {
                   Pith is not running. Showing your last saved copy. Saving and editing are paused.
                 </p>
               )}
-              {(caps.ai.paused || caps.ai.quota) && (
+              {(caps.ai.paused || caps.ai.quota || caps.ai.message) && (
                 <p role="status" className="v5-shell-offline" data-testid="ai-banner">
                   {caps.ai.paused ? (caps.ai.message ?? "AI is paused. Saving, reading and search still work.") : (caps.ai.message ?? "")}
                   {caps.ai.quota && ` ${caps.ai.quota.used} of ${caps.ai.quota.limit} AI notes used.`}
