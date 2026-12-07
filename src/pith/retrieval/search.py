@@ -91,6 +91,9 @@ def _item_where(filters):
         where += (" AND EXISTS (SELECT 1 FROM item_topics it JOIN topics t ON t.id=it.topic_id"
                   " WHERE it.item_id=k.id AND t.name=?)")
         args.append(normalize(filters["topic"]))
+    if "item_ids" in filters:
+        where += " AND k.id IN (SELECT value FROM json_each(?))"
+        args.append(json.dumps(sorted(filters["item_ids"])))
     return where, args
 
 
@@ -113,7 +116,7 @@ def _seg_where(filters):
     return where, args
 
 
-_ITEM_ONLY = {"kind", "provenance", "topic"}  # filters that exclude raw segments
+_ITEM_ONLY = {"kind", "provenance", "topic", "item_ids"}  # filters that exclude raw segments
 
 _ITEM_COLS = ("k.id, k.title, k.body, k.provenance, k.kind, k.segment_refs, k.source_id,"
               " s.url, s.platform")
@@ -213,9 +216,11 @@ def _vector_lists(services, query, filters, res):
         er = emb.embed([query])
         qv = er.vectors[0]
         over = CANDIDATES * OVERFETCH  # filters apply after cosine, so over-fetch
+        only = filters.get("item_ids")  # a scope restricts the candidates before ranking
         iv, sv = (
-            [(i, sc) for i, sc in vectors.cosine_topk(services.conn, er.model_id, qv, over, kind)
-             if sc > 0] for kind in ("item", "segment"))
+            [(i, sc) for i, sc in vectors.cosine_topk(services.conn, er.model_id, qv, over, kind,
+                                                      only=only) if sc > 0]
+            if only is None or kind == "item" else [] for kind in ("item", "segment"))
     except Exception as e:  # pylint: disable=broad-exception-caught  # embedder down, bad vectors: FTS still answers
         res.warnings.append(f"vector search unavailable ({type(e).__name__}: {e}); using FTS only")
         return None
@@ -284,13 +289,19 @@ def _fused(services, match, filters, vec, per_source):
 
 def search_ex(services, query: str, *, limit: int = 10,  # pylint: disable=too-many-arguments  # public keyword-only search options
               filters: dict | None = None, mode: str = "hybrid",
-              per_source: int = PER_SOURCE_CAP) -> SearchResult:
-    """Search saved knowledge; never raises for an unavailable optional stage."""
+              per_source: int = PER_SOURCE_CAP, item_ids=None) -> SearchResult:
+    """Search saved knowledge; never raises for an unavailable optional stage. `item_ids`
+    (None = no restriction, empty = nothing) limits results to those items and excludes raw
+    segments."""
     res = SearchResult([])
+    if item_ids is not None and not item_ids:
+        return res
     match = fts_query(query)
     filters = {k: v for k, v in (filters or {}).items() if v}
+    if item_ids is not None:
+        filters["item_ids"] = frozenset(item_ids)
     if filters.get("kind") == "segment":  # raw source passages only, by keyword
-        if match is not None and not set(filters) & {"topic", "provenance"}:  # those belong to notes
+        if match is not None and not set(filters) & {"topic", "provenance", "item_ids"}:  # those belong to notes
             res.hits = _cap_per_source(_fts_segments(services, match, filters, CANDIDATES),
                                        per_source)[:limit]
         return res

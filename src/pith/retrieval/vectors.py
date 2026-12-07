@@ -45,10 +45,14 @@ def load(conn, model_id: str, owner_type: str = "segment", dim: int | None = Non
 
 
 def cosine_topk(conn, model_id: str, query_vec, k: int,
-                owner_type: str = "segment") -> list[tuple[str, float]]:
-    """Top-k (owner_id, cosine) for the query among vectors of the same model and dimension."""
+                owner_type: str = "segment", only=None) -> list[tuple[str, float]]:
+    """Top-k (owner_id, cosine) for the query among vectors of the same model and dimension;
+    `only` limits the candidates to those owner ids."""
     q = _unit(query_vec)
     ids, m = load(conn, model_id, owner_type, dim=len(q))
+    if only is not None:
+        keep = [i for i, x in enumerate(ids) if x in only]
+        ids, m = [ids[i] for i in keep], m[keep]
     if not ids:
         return []
     scores = m @ q

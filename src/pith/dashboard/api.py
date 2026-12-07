@@ -509,11 +509,12 @@ def _with_notes(s, rows: list[dict], key: str) -> list[dict]:
     return [{**r, "note_id": notes.get(r.get(key)) or r.get("item_id")} for r in rows]
 
 
-def search(s, q: str, filters: dict, limit: int = 20) -> dict:
-    """Hybrid search with filters; reports the retrieval mode."""
+def search(s, q: str, filters: dict, limit: int = 20, item_ids=None) -> dict:
+    """Hybrid search with filters; reports the retrieval mode. `item_ids` restricts the hits."""
     if not isinstance(q, str) or len(q) > MAX_QUERY:
         raise ValueError("q must be a string")
-    res = search_mod.search_ex(s, q, limit=limit, filters={k: v for k, v in filters.items() if v})
+    res = search_mod.search_ex(s, q, limit=limit, filters={k: v for k, v in filters.items() if v},
+                              item_ids=item_ids)
     return {
         "mode": res.mode,
         "warnings": res.warnings,
