@@ -73,6 +73,21 @@ def test_describe_sends_images_as_chat_image_parts(server, tmp_path):
     assert base64.b64decode(url.split(",", 1)[1]) == PNG
 
 
+
+@pytest.mark.parametrize("data,mime", [
+    (b"\xff\xd8\xff\xe0rest", "image/jpeg"), (b"RIFF\x04\x00\x00\x00WEBPVP8 ", "image/webp"),
+    (b"GIF89a", "image/gif"), (PNG, "image/png"),
+])
+def test_describe_reads_the_type_of_a_file_without_a_suffix(server, tmp_path, data, mime):
+    """A content-addressed blob has no suffix; its type comes from its first bytes."""
+    img = tmp_path / ("ab" * 32)
+    img.write_bytes(data)
+    spec = {"type": "openai_compat", "base_url": server.base, "model": "chat",
+            "capabilities": ["vision"]}
+    Registry.from_config(_cfg(tmp_path, {"v": spec})).first("describe").describe([img], "what?")
+    url = server.seen[0][1]["messages"][0]["content"][1]["image_url"]["url"]
+    assert url.startswith(f"data:{mime};base64,")
+
 def test_rerank_returns_scores_in_document_order(server, tmp_path):
     """rerank -> /rerank results are mapped back to input order by index."""
     spec = {"type": "openai_compat", "base_url": server.base, "model": "chat",

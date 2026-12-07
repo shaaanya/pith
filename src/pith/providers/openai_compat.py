@@ -37,6 +37,16 @@ from .ports import (
 )
 
 
+_MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"GIF8", "image/gif"), (b"\x89PNG", "image/png"))
+
+
+def _sniff_mime(data: bytes) -> str:
+    """Image type from the leading bytes, for files stored without a suffix (content-addressed blobs)."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return next((mime for magic, mime in _MAGIC if data.startswith(magic)), "image/png")
+
+
 class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # plain spec values
     """Chat, embeddings and transcription over an OpenAI-style HTTP API."""
 
@@ -213,8 +223,9 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
             raise CapabilityError(f"{self.name}: vision not declared")
         parts = [{"type": "text", "text": prompt}]
         for img in images:
-            mime = mimetypes.guess_type(str(img))[0] or "image/png"
-            b64 = base64.b64encode(Path(img).read_bytes()).decode()
+            data = Path(img).read_bytes()
+            mime = mimetypes.guess_type(str(img))[0] or _sniff_mime(data)
+            b64 = base64.b64encode(data).decode()
             parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
         body = {"model": self.vision_model, "messages": [{"role": "user", "content": parts}]}
         if max_tokens:
