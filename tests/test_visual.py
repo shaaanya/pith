@@ -99,6 +99,19 @@ def ctx_for(env, tmp_path, video, **reg):  # noqa: F811  # pylint: disable=redef
     return ExtractCtx(row, blobs, Reg(**reg), env.cfg)
 
 
+def test_pieces_of_pages_documents_and_plain_text_are_unchanged():
+    from pith.pipeline.chunk import chunk_text, chunk_timed
+    from pith.pipeline.extractors.base import Extracted
+    sections = [("page 1", "first page words"), ("page 2", "second page words")]
+    pdf = Extracted("t", None, None, "pdf", "x", sections=sections)
+    assert runner._pieces(pdf) == [("first page words", "page 1"), ("second page words", "page 2")]  # pylint: disable=protected-access
+    web = Extracted("t", None, None, "web", "plain body text")
+    assert runner._pieces(web) == chunk_text("plain body text")  # pylint: disable=protected-access
+    timed = [TimedText(0.0, 2.0, "spoken line")]
+    audio = Extracted("t", None, None, "audio", "spoken line", timed=timed)
+    assert runner._pieces(audio) == chunk_timed(timed)  # pylint: disable=protected-access
+
+
 @needs_ffmpeg
 def test_screen_text_reaches_the_pieces_beside_the_transcript(env, tmp_path):  # noqa: F811  # pylint: disable=redefined-outer-name
     t = Transcriber([TimedText(0.0, 4.0, "a long enough spoken line about something else entirely " * 6)])
