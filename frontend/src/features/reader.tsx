@@ -9,7 +9,8 @@ import { Crumbs, type Crumb } from "@/components/page";
 import { useToast } from "@/components/toast";
 import { RemindMe } from "@/components/remind";
 import { DoneToggle, MoveMenu } from "@/components/shelf-bits";
-import { Button, Checkbox, Chip, EmptyState, ErrorState, Input, Label, Skeleton, Textarea } from "@/components/ui";
+import { UnitSource } from "@/features/unit-source";
+import { Button, Checkbox, EmptyState, ErrorState, Input, Label, Skeleton, Textarea } from "@/components/ui";
 import { ApiError, blobUrl } from "@/lib/api";
 import { cleanTitle, fullDate, hostOf, sourceOf, takeawayOf, when } from "@/lib/format";
 import { useHotkeys } from "@/lib/hotkeys";
@@ -351,7 +352,7 @@ function Units({ units, platform, url, entries }: { units: NoteUnit[]; platform?
       <span className="rounded border border-hair px-1.5 py-px font-sans text-[11.5px] whitespace-nowrap text-mut">{label}</span>
     );
   };
-  const weak = (u: NoteUnit) => (u.support != null && u.support < 0.7 ? <Chip tone="warn">partly supported</Chip> : null);
+  const weak = (u: NoteUnit) => <UnitSource unit={u} />;
 
   return (
     <div className="prose-pith space-y-7">
