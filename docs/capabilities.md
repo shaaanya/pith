@@ -50,6 +50,13 @@ are assigned automatically; you can edit, reprocess or delete a note, and edits 
   and `--ids` limit it to part of your notes. When the excerpts share almost none of your question's
   words, Pith says so and shows the closest passages instead of writing an answer; sentences it cannot
   match to their cited excerpts get a quiet "check this" note.
+  `--since` compares with when Pith made the note (a reprocess counts as making it again), not with
+  the date the source was published.
+- **Dates**: Pith keeps four dates apart: saved (when you saved it), published and modified (the source's
+  own dates, kept only when the source states them, with the precision it gave: year, month or day),
+  and retrieved (when Pith last fetched it). An unknown date is shown as "no date known", never replaced
+  by the saved date. Ask shows these with each excerpt and tells the answer model they are context only:
+  age is shown, but old information is not called wrong because of it.
 - **Home and Library**: Home shows what is up next, what you saved recently, your groups and your intentions;
   Library shows everything as groups, shelves or a list. Near-duplicates are linked, never merged or deleted.
 - **Digest**: `pith digest` writes a daily summary of what arrived.

@@ -16,6 +16,7 @@ from pith.domain.display import clip, inbox_label, plain
 from pith.inbox.ingest import handle, safe_filename
 from pith.retrieval import ask as ask_mod
 from pith.retrieval import search as search_mod
+from pith.retrieval import time_context
 from pith import resurface as resurface_mod
 from pith.pipeline import heal as heal_mod, place as place_mod, runner as runner_mod
 from pith.store import entries as entry_store, knowledge, shelves as shelf_store, state as state_store
@@ -292,6 +293,7 @@ def item_detail(s, item_id: str) -> dict:
         "extracted_by": it["extracted_by"],
         "created_at": it["created_at"],
         "updated_at": it["updated_at"],
+        "dates": time_context.view(time_context.item_dates(c, it["source_id"], it["created_at"])),
         "evidence": data.get("evidence"),
         "support": (evidence.render(data["records"], it["body"], _segments_by_idx(c, it["source_id"]),
                                     edited=bool(it["user_edited"])) if data.get("records") else None),
@@ -531,7 +533,8 @@ def search(s, q: str, filters: dict, limit: int = 20, item_ids=None) -> dict:
         "mode": res.mode,
         "warnings": res.warnings,
         "egress": res.egress,
-        "hits": _with_notes(s, [_hit(h) for h in res.hits], "source_id"),
+        "hits": time_context.with_dates(
+            s.conn, _with_notes(s, [_hit(h) for h in res.hits], "source_id")),
     }
 
 
@@ -546,6 +549,7 @@ def ask_view(s, a) -> dict:
     for e in d["retrieved"]:
         e["url"] = safe_url(e["url"])
         e["deep_link"] = safe_url(e["deep_link"])
+        e["dates"] = time_context.view(e["dates"]) if e.get("dates") else None
     d["deep_links"] = [u for u in map(safe_url, d["deep_links"]) if u]
     d["retrieved"] = _with_notes(s, d["retrieved"], "source_id")
     return d

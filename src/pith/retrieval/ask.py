@@ -24,7 +24,7 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 
-from pith.retrieval import faithful, support
+from pith.retrieval import faithful, support, time_context
 from pith.retrieval.search import search_ex
 
 _NUM = r"\d+(?:\s*[-\u2013]\s*\d+)?"  # 3 or 1-3
@@ -44,6 +44,7 @@ SYSTEM = (
     "Use only numbers that exist. If the excerpts do not contain the answer, reply exactly: "
     "I cannot answer from the saved excerpts."
 )
+SYSTEM += " " + time_context.RULE
 
 
 @dataclass
@@ -60,6 +61,7 @@ class Excerpt:  # pylint: disable=too-many-instance-attributes  # flat record
     kind: str
     provenance: str | None
     deep_link: str | None
+    dates: dict | None = None  # saved / published / modified / retrieved; None entries are unknown
 
 
 @dataclass
@@ -124,8 +126,9 @@ def strip_citations(text: str, n_excerpts: int) -> tuple[str, list[int], list[in
 
 
 def _prompt(question, excerpts):
-    body = "\n".join(f'<excerpt n="{e.n}">\n{e.text.replace("<", "&lt;")}\n</excerpt>'
-                     for e in excerpts)
+    body = "\n".join(
+        f'<excerpt n="{e.n}">\n{time_context.line(e.dates)}{e.text.replace("<", "&lt;")}\n</excerpt>'
+        for e in excerpts)
     return [{"role": "system", "content": SYSTEM},
             {"role": "user", "content": f"<excerpts>\n{body}\n</excerpts>\n\nQuestion: {question}"}]
 
@@ -138,7 +141,7 @@ def _fit(question, excerpts, window_tokens):
               - len(SYSTEM) - len(question) - 200)
     sent, used = [], 0
     for e in excerpts:
-        cost = len(e.text) + 40
+        cost = len(e.text) + 40 + len(time_context.line(e.dates))
         if used + cost > budget:
             if not sent:  # always send at least one, truncated
                 keep = max(MIN_EXCERPT_CHARS, budget - 40)
@@ -205,6 +208,7 @@ def retrieve(services, question: str, *, limit: int = 8, scope=None) -> Answer:
     ex = [Excerpt(i, h.item_id, h.source_id, h.title, h.source_url, h.locator, h.text or h.snippet,
                   h.kind, h.provenance, deep_link(h.platform, h.source_url, h.locator))
           for i, h in enumerate(res.hits, 1)]
+    time_context.attach(services.conn, ex)
     a = Answer(question, "retrieval-only", ex, retrieval_mode=res.mode,
                warnings=list(res.warnings), egress=list(res.egress))
     if not ex:
