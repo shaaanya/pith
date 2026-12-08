@@ -54,10 +54,11 @@ def _narrow(ids, found):
     return found if ids is None else ids & found
 
 
-def search(svc, query: str, scope: Scope | None = None, limit: int = 10) -> SearchResult:
-    """Hybrid search inside `scope`; hits outside it never appear."""
+def search(svc, query: str, scope: Scope | None = None, limit: int = 10,
+           mode: str = "hybrid") -> SearchResult:
+    """Search inside `scope` ("fts" calls no model); hits outside it never appear."""
     filters, ids = resolve(svc, scope)
-    return search_ex(svc, query, limit=limit, filters=filters, item_ids=ids)
+    return search_ex(svc, query, limit=limit, filters=filters, mode=mode, item_ids=ids)
 
 
 def members(svc, scope: Scope | None = None) -> list[dict]:

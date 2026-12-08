@@ -230,9 +230,17 @@ def _cite_line(n, title, url, locator):
     return " \u2014 ".join([f"[{n}] {display_title(title)}", *(p for p in (url, locator) if p)])
 
 
+def _scope(a):
+    from pith.access import Scope
+    return Scope(shelves=tuple(a.shelf or ()), group=a.group, topic=a.topic)
+
+
 def _search(a):
-    from pith.retrieval.search import search_ex
-    r = search_ex(_services(a), " ".join(a.query), limit=a.limit, mode=a.mode)
+    from pith import access
+    try:
+        r = access.search(_services(a), " ".join(a.query), _scope(a), limit=a.limit, mode=a.mode)
+    except KeyError as e:
+        sys.exit(f"error: unknown id {e.args[0]}")
     for w in r.warnings:
         print(f"warning: {w}", file=sys.stderr)
     for n, h in enumerate(r.hits, 1):
@@ -240,6 +248,28 @@ def _search(a):
         print(f"{cite}\n    {h.item_id or 'segment'} [{h.kind}/{h.provenance}] {h.snippet}")
     if r.egress:
         print(f"egress: text sent to remote backend(s): {', '.join(r.egress)}", file=sys.stderr)
+
+
+def _mcp(a):
+    """Serve the saved notes to an MCP client over stdio, read-only."""
+    from pith import access, locks
+    from pith.readonly import ReadOnlyError, open_readonly
+    scope = _scope(a)
+    try:
+        svc = open_readonly(_cfg(a))
+        access.resolve(svc, scope)
+    except (ReadOnlyError, KeyError) as e:
+        sys.exit(f"error: {e}")
+    try:
+        from pith.mcp_server import serve
+    except ImportError:
+        sys.exit("error: pith mcp needs the optional MCP package "
+                 "(uv tool install --editable '.[mcp]')")
+    try:  # shared, like the dashboard and worker: they keep writing, restore refuses
+        with locks.in_use(svc.cfg.home):
+            serve(svc, scope)
+    except locks.InUseError as e:
+        sys.exit(f"error: {e}")
 
 
 def _ask(a):
@@ -563,6 +593,8 @@ def _arg(*flags, **kw):
 _PORT = _arg("--port", type=int, default=8777)
 _ONCE = _arg("--once", action="store_true")
 _JSON = _arg("--json", action="store_true")
+_SCOPE = [_arg("--shelf", action="append", help="only this shelf id (repeatable)"),
+          _arg("--group", help="only this desk group id"), _arg("--topic", help="only this topic")]
 # subcommand -> (handler, arguments)
 COMMANDS = {
     "init": (_init, []),
@@ -579,10 +611,11 @@ COMMANDS = {
     "clarify": (_clarify, [_arg("id"), _arg("text", nargs="+")]),
     "worker": (_worker, [_ONCE]),
     "search": (_search, [_arg("query", nargs="+"), _arg("--limit", type=int, default=10),
-                         _arg("--mode", choices=["fts", "hybrid"], default="hybrid")]),
+                         _arg("--mode", choices=["fts", "hybrid"], default="hybrid"), *_SCOPE]),
     "ask": (_ask, [_arg("question", nargs="+"), _JSON, _arg("--k", type=int, default=8),
                    _arg("--retrieval-only", action="store_true",
                         help="numbered excerpts only; call no answer backend (host-agent mode)")]),
+    "mcp": (_mcp, _SCOPE),
     "host-prompt": (_host_prompt, [_arg("id", help="source id"),
                                    _arg("--ack-host", action="store_true",
                                         help="the host agent's model may see this text")]),

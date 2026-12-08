@@ -53,6 +53,7 @@ adding a model, is covered in [Getting started](docs/getting-started.md).
 - [Getting started](docs/getting-started.md): install, add a model, save from your phone or mailbox
 - Save from your [browser](docs/recipes/bookmarklet.md) or [iPhone](docs/recipes/ios-shortcut.md): a bookmarklet and an iOS Shortcut
 - [What Pith can do](docs/capabilities.md): every input it reads and every way to use it
+- [MCP](docs/mcp.md): let an editor or assistant search and read your notes, read-only
 - [How it works](docs/how-it-works.md): the pipeline from save to answer, and how a note is checked
 - [Configuration](docs/configuration.md): all settings (also commented in `config.sample.toml`)
 - [Backends](docs/backends.md): models and which task uses which

@@ -28,6 +28,11 @@ def _migrations() -> list[tuple[int, str]]:
     return sorted(out)
 
 
+def latest_version() -> int:
+    """Schema version of the newest bundled migration."""
+    return _migrations()[-1][0]
+
+
 @contextmanager
 def transaction(conn: sqlite3.Connection):
     """Context manager: BEGIN IMMEDIATE .. COMMIT, ROLLBACK on error; joins an open transaction."""
@@ -43,6 +48,20 @@ def transaction(conn: sqlite3.Connection):
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+
+
+@contextmanager
+def read_transaction(conn: sqlite3.Connection):
+    """Context manager: a deferred BEGIN for one consistent snapshot; takes no write lock, so it
+    also works on a read-only connection. Joins an open transaction."""
+    if conn.in_transaction:
+        yield
+        return
+    conn.execute("BEGIN")
+    try:
+        yield
+    finally:
+        conn.execute("ROLLBACK")
 
 
 def migrate(conn: sqlite3.Connection) -> int:
