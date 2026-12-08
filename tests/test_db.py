@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from pith.store.db import connect, migrate
+from pith.store.db import connect, migrate, read_transaction, transaction
 
 TABLES = {
     "inbox_items", "jobs", "processing_events", "sources", "segments",
@@ -85,3 +85,16 @@ def test_knowledge_items_source_id_is_indexed(tmp_path):
     indexes = conn.execute("PRAGMA index_list(knowledge_items)").fetchall()
     cols = [[c[2] for c in conn.execute(f"PRAGMA index_info({i[1]})")] for i in indexes]
     assert ["source_id"] in cols
+
+
+def test_read_transaction_works_on_a_read_only_connection(tmp_path):
+    path = tmp_path / "ro.db"
+    connect(path).execute("CREATE TABLE t(a)")
+    ro = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, isolation_level=None)
+    ro.execute("PRAGMA query_only=ON")
+    with read_transaction(ro):
+        assert ro.execute("SELECT count(*) FROM t").fetchone()[0] == 0
+    assert not ro.in_transaction
+    with pytest.raises(sqlite3.OperationalError):
+        with transaction(ro):
+            pass

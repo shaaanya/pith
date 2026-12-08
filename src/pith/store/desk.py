@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from pith.store.db import transaction
+from pith.store.db import read_transaction, transaction
 
 ICONS = frozenset(("bookmark", "database", "terminal", "book", "compass", "layers"))
 _GROUP_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
@@ -29,7 +29,7 @@ class ConflictError(Exception):
 
 def read(conn) -> dict:
     """Read one consistent snapshot, excluding soft-deleted group members."""
-    with transaction(conn):
+    with read_transaction(conn):
         state = conn.execute("SELECT revision, last_auto FROM desk_state WHERE singleton=1").fetchone()
         revision = state["revision"]
         groups = []
