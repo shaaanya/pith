@@ -3,7 +3,8 @@
 URL: yt-dlp metadata + existing (manual or auto) subtitles -> timed text, nothing downloaded. Only
 when there are no captions AND a `transcribe` backend is configured is audio downloaded and
 transcribed. Local files go straight to the transcriber after ffmpeg -> 16 kHz mono wav. Frames
-(ffmpeg -vf fps=1/3) go to a `describe` (vision) backend only when one is configured and the
+that show something new (see `visual.py`) are read by the `ocr` backend; text the speech lacks becomes
+`t=<s>;ocr` sections. They also go to a `describe` (vision) backend when one is configured and the
 transcript is < 200 chars.
 
 The URL is passed to yt-dlp and cited exactly as submitted (the canonical form is only the dedupe
@@ -35,7 +36,7 @@ from urllib.parse import urlparse
 from pith import memo, netguard, procs
 from pith.domain.display import submitted_url
 
-from pith.pipeline.extractors import web
+from pith.pipeline.extractors import visual, web
 from pith.pipeline.extractors.base import (
     Extracted,
     ExtractCtx,
@@ -49,7 +50,8 @@ from pith.providers.ports import TimedText
 INFO_TIMEOUT = 60  # seconds; module-level so tests can shorten
 DOWNLOAD_TIMEOUT = 900
 FFMPEG_TIMEOUT = 600
-FRAME_SECONDS, MAX_FRAMES, SHORT_TRANSCRIPT = 3, 8, 200
+MAX_FRAMES, SHORT_TRANSCRIPT = 8, 200
+MAX_VISUAL_SECONDS = 1800  # a linked video longer than this is not downloaded just for its frames
 NO_TRANSCRIBER = "no captions and no transcription backend"
 _SOCIAL = ("instagram.com", "threads.net", "threads.com", "tiktok.com")
 _clock, _sleep = time.monotonic, time.sleep  # module-level so tests can replace them
@@ -209,7 +211,7 @@ class YtDlp:
                 *self.auth,
                 *self.size,
                 "-f",
-                "worst[ext=mp4]/worst",
+                "worst[height>=360][ext=mp4]/worst[height>=360]/worst",
                 "-o",
                 str(Path(tmpdir) / "video.%(ext)s"),
                 "--",
@@ -285,49 +287,50 @@ def _login_clarification(
     return NeedsClarificationError(msg, pasteable=True)
 
 
-def _frames(cfg, video: Path, tmpdir: Path) -> list[Path]:
-    out = Path(tmpdir) / "frames"
-    out.mkdir(exist_ok=True)
-    _ffmpeg(
-        cfg,
-        [
-            "-i",
-            str(video),
-            "-vf",
-            f"fps=1/{FRAME_SECONDS}",
-            "-frames:v",
-            str(MAX_FRAMES),
-            str(out / "f_%03d.jpg"),
-        ],
-    )
-    return sorted(out.glob("f_*.jpg"))
+def _ff(cfg):
+    """ffmpeg runner for the visual funnel (raw video output stays bytes)."""
+    def run(args: list[str], timeout: float):
+        try:
+            return procs.run([cfg.ffmpeg_binary, "-y", *args], timeout=timeout, keep=_KEEP,
+                             text="rawvideo" not in args)
+        except FileNotFoundError:
+            raise NeedsClarificationError(
+                f"ffmpeg not found ({cfg.ffmpeg_binary}); install it or set its path in config") from None
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"ffmpeg timed out after {timeout}s") from None
+    return run
 
 
-def _add_frames(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: float | None = None):
-    """Optional step: never loses `timed`. Returns (timed, error_or_None)."""
-    vision = ctx.registry.first("describe")
-    if vision is None or sum(len(t.text) for t in timed) >= SHORT_TRANSCRIPT:
-        return timed, None
-    try:
-        frames = _frames(ctx.cfg, video, tmp)
-        if not frames:
-            return timed, None
-        desc = (
-            memo.describe(
-                vision, frames, "Describe what is shown in these video frames, including any visible text.",
-                max_tokens=1000,
-            )
-            or ""
-        ).strip()
-    except Exception as e:  # pylint: disable=broad-exception-caught  # frames are best effort
-        return timed, f"{type(e).__name__}: {getattr(e, 'reason', e)}"
+def _describe_frames(vision, frames: list[Path], timed: list[TimedText], end: float) -> list[TimedText]:
+    """One vision reading of the kept frames, added as a `[visual]` line over the video's span."""
+    desc = (memo.describe(vision, frames, "Describe what is shown in these video frames, including any "
+                          "visible text.", max_tokens=1000) or "").strip()
     if not desc:
-        return timed, None
-    end = len(frames) * FRAME_SECONDS
-    end = min(end, duration) if duration else end
-    return sorted(
-        [*timed, TimedText(0.0, float(end), f"[visual] {desc}")], key=lambda t: t.start
-    ), None
+        return timed
+    return sorted([*timed, TimedText(0.0, float(end), f"[visual] {desc}")], key=lambda t: t.start)
+
+
+def _add_visual(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: float | None = None):
+    """Optional step, never loses `timed`: on-screen text the speech lacks (OCR sections located
+    `t=<s>;ocr`) and, with a vision backend and a short transcript, one description of the kept frames.
+    Returns (timed, sections, error_or_None)."""
+    ocr, vision = ctx.registry.first("ocr"), ctx.registry.first("describe")
+    describe = vision is not None and sum(len(t.text) for t in timed) < SHORT_TRANSCRIPT
+    if ocr is None and not describe:
+        return timed, [], None
+    try:
+        found = visual.find(_ff(ctx.cfg), ocr, video, Path(tmp) / "frames", duration,
+                            " ".join(t.text for t in timed))
+    except Exception as e:  # pylint: disable=broad-exception-caught  # frames are best effort
+        return timed, [], f"{type(e).__name__}: {getattr(e, 'reason', e)}"
+    if not describe or not found.frames:
+        return timed, found.sections, None
+    frames = [f for _, f in found.frames[:MAX_FRAMES]]
+    end = duration or found.frames[-1][0] + 1
+    try:
+        return _describe_frames(vision, frames, timed, end), found.sections, None
+    except Exception as e:  # pylint: disable=broad-exception-caught  # the description is optional
+        return timed, found.sections, f"{type(e).__name__}: {getattr(e, 'reason', e)}"
 
 
 def _wav16(cfg, src: Path, tmp: Path) -> Path:
@@ -365,11 +368,11 @@ def extract(ctx: ExtractCtx) -> Extracted:
             if ctx.registry.first("transcribe") is None:
                 raise NeedsClarificationError(NO_TRANSCRIBER)
             timed = _transcribe(ctx, path, tmp)
-        elif not (has_video and ctx.registry.first("describe")):
+        elif not (has_video and (ctx.registry.first("describe") or ctx.registry.first("ocr"))):
             raise NeedsClarificationError("media has no audio track to transcribe")
-        ferr = None
+        ferr, sections = None, []
         if has_video:
-            timed, ferr = _add_frames(ctx, path, tmp, timed, duration)
+            timed, sections, ferr = _add_visual(ctx, path, tmp, timed, duration)
         return _result(
             row["original_filename"] or "Media file",
             None,
@@ -378,6 +381,7 @@ def extract(ctx: ExtractCtx) -> Extracted:
             timed,
             sha,
             ferr,
+            sections=sections,
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -396,9 +400,9 @@ def _streams(cfg, path: Path) -> tuple[bool, bool, float | None]:
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # Extracted fields
 def _result(title, author, url, ctype, timed, sha=None, frames_error=None,
-            description=None) -> Extracted:
+            description=None, sections=None) -> Extracted:
     timed = [t for t in timed if t.text.strip()]
-    if not timed:
+    if not timed and not sections:
         raise NeedsClarificationError("no speech or text could be extracted from the media")
     meta = {"frames_error": frames_error} if frames_error else {}
     if description:
@@ -408,8 +412,9 @@ def _result(title, author, url, ctype, timed, sha=None, frames_error=None,
         author,
         url,
         ctype,
-        " ".join(t.text for t in timed),
+        " ".join([*(t.text for t in timed), *(body for _, body in sections or [])]),
         timed=timed,
+        sections=sections or None,
         original_sha=sha,
         metadata=meta,
     )
@@ -442,12 +447,12 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
                 raise NeedsClarificationError(NO_TRANSCRIBER)
             audio = yt.download_audio(url, tmp)
             timed = _transcribe(ctx, audio, tmp)
-        ferr = None
-        if ctx.registry.first("describe") and sum(len(t.text) for t in timed) < SHORT_TRANSCRIPT:
+        ferr, sections, length = None, [], info.get("duration")
+        describe = ctx.registry.first("describe") and sum(len(t.text) for t in timed) < SHORT_TRANSCRIPT
+        screen = ctx.registry.first("ocr") is not None and (length is None or length <= MAX_VISUAL_SECONDS)
+        if describe or screen:
             try:
-                timed, ferr = _add_frames(
-                    ctx, yt.download_video(url, tmp), tmp, timed, info.get("duration")
-                )
+                timed, sections, ferr = _add_visual(ctx, yt.download_video(url, tmp), tmp, timed, length)
             except (
                 MediaToolError,
                 RuntimeError,
@@ -467,4 +472,4 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
         return Extracted(info.get("title"), info.get("uploader"), cited, ctype, caption,
                          metadata={"partial": "caption only: no speech in the audio"})
     return _result(info.get("title"), info.get("uploader"), cited, ctype, timed, frames_error=ferr,
-                   description=info.get("description"))
+                   description=info.get("description"), sections=sections)

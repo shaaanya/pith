@@ -33,7 +33,7 @@ def test_stream_probe_and_wav16_and_frames_with_real_ffmpeg(svc, tmp_path):
     assert 6.5 < float(t.seen["probe"]["duration"]) < 7.5
     assert "mean_volume: -" in t.seen["volume"]  # a real tone: not digital silence (-inf)
     assert "mean_volume: -inf" not in t.seen["volume"]
-    assert 2 <= len(v.frames) <= 3  # fps=1/3 over 7 s
+    assert 1 <= len(v.frames) <= 24  # one frame per new picture; a flat blue clip has one
     for magic, (r, _g, b) in v.frames:
         assert magic == b"\xff\xd8" and b > 150 and r < 80  # JPEG, blue
     assert ex.content_type == "video" and "scripted description" in ex.text
