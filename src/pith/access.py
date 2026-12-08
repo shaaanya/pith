@@ -49,7 +49,8 @@ def scope_from(raw) -> Scope | None:
 
 def resolve(svc, scope: Scope | None) -> tuple[dict, frozenset | None]:
     """-> (search filters, item-id restriction or None). Shelf, group and explicit ids narrow to
-    one id set; topic, kind and since stay equality filters. KeyError for an unknown shelf or group."""
+    one id set; topic, kind and since stay equality filters. KeyError for an unknown shelf or
+    group."""
     scope = scope or Scope()
     filters = {k: getattr(scope, k) for k in ("topic", "kind", "since") if getattr(scope, k)}
     ids = None if scope.item_ids is None else set(scope.item_ids)

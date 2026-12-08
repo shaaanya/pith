@@ -5,6 +5,7 @@ import pytest
 from stubs.hash_embedder import HashEmbedder
 
 from test_dashboard import Client
+from two_homes import make_two_homes
 
 from pith.config import load_config
 from pith.dashboard.server import make_server
@@ -53,6 +54,28 @@ def client_fixture(svc):
     yield Client(s, token=s.token)
     s.shutdown()
     s.server_close()
+
+
+@pytest.fixture(name="homes")
+def homes_fixture(tmp_path, use_embedder, monkeypatch):  # pylint: disable=redefined-outer-name
+    """Two colliding homes (see two_homes.py): (a, b)."""
+    return make_two_homes(tmp_path, use_embedder, monkeypatch)
+
+
+@pytest.fixture
+def serve():
+    """Callable starting a token client on an ephemeral dashboard server for a service."""
+    servers = []
+
+    def go(service):
+        s = make_server(service, port=0)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        servers.append(s)
+        return Client(s, token=s.token)
+    yield go
+    for s in servers:
+        s.shutdown()
+        s.server_close()
 
 
 @pytest.fixture(autouse=True)

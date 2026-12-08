@@ -14,7 +14,8 @@ MIN_JACCARD = 0.4
 EXCERPT = 240
 _SENT = re.compile(r"(?<=[.!?])\s+|\n+")
 _MONTHS = {m: i for i, m in enumerate(
-    "january february march april may june july august september october november december".split(), 1)}
+    "january february march april may june july august september october november december"
+    .split(), 1)}
 _MON = "|".join(_MONTHS)
 _DATES = re.compile(
     rf"\b(\d{{4}})-(\d{{2}})-(\d{{2}})\b|\b({_MON})\s+(\d{{1,2}}),?\s+(\d{{4}})\b"
@@ -81,7 +82,7 @@ def _pair(a_item: dict, b_item: dict) -> list[dict]:
 
 
 def compare_items(items: list[dict]) -> dict:
-    """Pairwise aligned sentences; `differs` marks pairs where a number or date appears on one side only."""
+    """Pairwise aligned sentences; `differs` marks pairs where a number or date is on one side only."""
     pairs = []
     for a, b in combinations(items, 2):
         aligned = _pair(a, b)
