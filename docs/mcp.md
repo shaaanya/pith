@@ -49,6 +49,12 @@ pith mcp --group <group id>
 `--shelf` can be repeated; the options combine. `pith search` takes the same three options. The client then reads only those notes, and the
 listing tools are not offered. The limit is set when the server starts: a client cannot widen it.
 
+## While it runs
+
+`pith mcp` keeps a shared lock on your home, like the dashboard and the worker, so those keep
+working and the client sees new notes as they are saved. `pith restore` refuses until the server
+stops (the client disconnects, or you stop it); a crash frees the lock too.
+
 ## What leaves your control
 
 Whatever the client reads becomes visible to the client and to the model behind it. Connecting a

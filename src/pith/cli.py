@@ -252,7 +252,7 @@ def _search(a):
 
 def _mcp(a):
     """Serve the saved notes to an MCP client over stdio, read-only."""
-    from pith import access
+    from pith import access, locks
     from pith.readonly import ReadOnlyError, open_readonly
     scope = _scope(a)
     try:
@@ -265,7 +265,11 @@ def _mcp(a):
     except ImportError:
         sys.exit("error: pith mcp needs the optional MCP package "
                  "(uv tool install --editable '.[mcp]')")
-    serve(svc, scope)
+    try:  # shared, like the dashboard and worker: they keep writing, restore refuses
+        with locks.in_use(svc.cfg.home):
+            serve(svc, scope)
+    except locks.InUseError as e:
+        sys.exit(f"error: {e}")
 
 
 def _ask(a):
