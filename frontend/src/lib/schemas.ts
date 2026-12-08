@@ -212,10 +212,13 @@ const SentenceCheck = z.object({
   text: str,
   cites: z.array(z.number()).default([]),
   status: str,
+  start: z.number().nullish(),
+  end: z.number().nullish(),
 });
 export type SentenceCheck = z.infer<typeof SentenceCheck>;
 export const Answer = z.object({
   question: str,
+  reason: optStr,
   mode: str,
   retrieved: z.array(Excerpt).default([]),
   interpretation: optStr,

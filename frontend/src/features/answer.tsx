@@ -59,6 +59,26 @@ function AnswerText({ a }: { a: Answer }) {
   );
 }
 
+/** What to say when no answer was written, by the server's reason. The server's own message follows as detail. */
+function missing(a: Answer): { lead: string; settings: string | null } {
+  switch (a.reason) {
+    case "remote_blocked":
+      return { lead: "No answer was written: models that run in the cloud are turned off.", settings: "Privacy settings" };
+    case "model_failed":
+      return { lead: "The model could not write an answer.", settings: "Model settings" };
+    case "ungrounded":
+      return { lead: "The model's reply did not cite your notes, so Pith did not use it.", settings: null };
+    case "stopped":
+      return { lead: "Stopped before an answer was written.", settings: null };
+    case "retrieval_failed":
+      return { lead: "Pith could not search your notes just now.", settings: null };
+    case "no_results":
+      return { lead: "Nothing in your notes matched this question.", settings: null };
+    default:
+      return { lead: a.retrieved.length === 0 ? "Nothing in your notes matched this question." : "No answer was written.", settings: "Model settings" };
+  }
+}
+
 /**
  * The answer of one question, in one of four calm shapes: written (cited, with check notes), abstained (nothing
  * clearly answers it), retrieval-only (no answer was written) or empty. The passages are always kept.
@@ -70,6 +90,7 @@ export function AnswerCard({ a, scopeLine, onWiden }: { a: Answer; scopeLine: st
   const written = !a.abstained && a.mode === "answer" && !!a.interpretation;
   const remote = a.egress.filter((x): x is string => typeof x === "string");
   const warnings = a.warnings.filter((w) => !(a.verification.length > 0 && UNCITED_COUNT.test(w)));
+  const gone = missing(a);
   const widen = onWiden && (
     <button type="button" className="link" onClick={onWiden}>
       Widen to everything
@@ -106,15 +127,17 @@ export function AnswerCard({ a, scopeLine, onWiden }: { a: Answer; scopeLine: st
         <>
           {scopeLine && <p className="note">{scopeLine}</p>}
           <p ref={head} tabIndex={-1} className="ans outline-offset-4">
-            {a.retrieved.length === 0 ? "Nothing in your notes matched this question." : "No answer was written."}
+            {gone.lead}
           </p>
           {a.retrieved.length > 0 && <p className="note">{a.message || "These are the most relevant passages from your notes."}</p>}
           {a.retrieved.length === 0 ? (
             widen
           ) : (
-            <Link to="/settings" className="link">
-              Model settings
-            </Link>
+            gone.settings && (
+              <Link to="/settings" className="link">
+                {gone.settings}
+              </Link>
+            )
           )}
         </>
       )}

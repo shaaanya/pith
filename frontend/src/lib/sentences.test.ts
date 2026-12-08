@@ -33,4 +33,21 @@ describe("placeChecks", () => {
     expect(placeChecks("Something else entirely.", [bad("A claim.", [1])])).toBeNull();
     expect(listChecks([bad("A claim.", [1]), ok("Fine.", [1])])).toEqual(["“A claim.”: check this against [1]"]);
   });
+
+  it("places a note by the sentence's offsets, even when two sentences read the same", () => {
+    const text = "Rent is due [1].\nRent is due [2].";
+    const flagged = { ...bad("Rent is due.", [2]), start: 17, end: 33 };
+    const first = { ...ok("Rent is due.", [1]), start: 0, end: 16 };
+    expect(placeChecks(text, [first, flagged])).toEqual([
+      { text: "Rent is due [1].\nRent is due [2].", note: "check this against [2]" },
+    ]);
+    expect(placeChecks(text, [{ ...bad("Rent is due.", [1]), start: 0, end: 16 }, { ...ok("Rent is due.", [2]), start: 17, end: 33 }])).toEqual([
+      { text: "Rent is due [1].", note: "check this against [1]" },
+      { text: "Rent is due [2].", note: null },
+    ]);
+  });
+
+  it("gives up when an offset points at no sentence", () => {
+    expect(placeChecks("One claim [1].", [{ ...bad("One claim.", [1]), start: 5, end: 9 }])).toBeNull();
+  });
 });
