@@ -24,6 +24,7 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 
+from pith.pipeline.evidence import ORIGIN_LABEL, origin_of
 from pith.retrieval import faithful, support
 from pith.retrieval.search import search_ex
 
@@ -60,6 +61,8 @@ class Excerpt:  # pylint: disable=too-many-instance-attributes  # flat record
     kind: str
     provenance: str | None
     deep_link: str | None
+    origin: str | None = None  # how a raw passage was made: asr, ocr, vision_description, ...
+    origin_label: str | None = None
 
 
 @dataclass
@@ -81,6 +84,9 @@ class Answer:  # pylint: disable=too-many-instance-attributes  # flat result rec
     abstained: bool = False  # the retrieved text does not cover the question: no answer was written
     support: float | None = None  # share of the question's terms the top excerpts contain
     verification: list[dict] = field(default_factory=list)  # per-sentence mechanical check
+    # why no answer was written: no_results, retrieval_failed, abstained, no_model, remote_blocked,
+    # stopped, model_failed, ungrounded; None when an answer was written
+    reason: str | None = None
 
     def to_dict(self) -> dict:
         """Plain-dict form for JSON output."""
@@ -171,6 +177,7 @@ def _try_backend(a: Answer, g, ex: list[Excerpt], question: str) -> bool:
     if not used:
         a.warnings.append(f"{g.name}: answer had no valid citations; discarded")
         a.message = "model gave no grounded (cited) answer; showing excerpts only"
+        a.reason = "ungrounded"
         a.generated_by = None
         return True
     uncited = [s for s in _SENT.split(text) if s and not _MARK.search(s)]
@@ -180,8 +187,25 @@ def _try_backend(a: Answer, g, ex: list[Excerpt], question: str) -> bool:
     a.generated_by = f"{r.backend}:{r.model}"
     a.deep_links = [e.deep_link for e in ex if e.n in used and e.deep_link]
     a.verification = faithful.check(text, sent)
-    a.message = ""
+    a.message, a.reason = "", None
     return True
+
+
+def _content_kinds(services, source_ids) -> dict[str, str]:
+    """source id -> "image" | "video" | "audio" | "" for the raw passages' sources."""
+    ids = [i for i in source_ids if i]
+    rows = services.conn.execute(
+        "SELECT id, content_type FROM sources WHERE id IN (" + ",".join("?" * len(ids)) + ")",
+        ids).fetchall() if ids else []
+    return {r["id"]: (r["content_type"] or "").split("/")[0] for r in rows}
+
+
+def _origin(hit, kinds) -> tuple[str | None, str | None]:
+    """(origin, label) of a raw passage; a note's text is written by Pith, so it has none."""
+    if hit.item_id is not None:
+        return None, None
+    o = origin_of(hit.locator or "", kinds.get(hit.source_id, ""))
+    return o, ORIGIN_LABEL.get(o)
 
 
 def retrieve(services, question: str, *, limit: int = 8, scope=None) -> Answer:
@@ -201,20 +225,23 @@ def retrieve(services, question: str, *, limit: int = 8, scope=None) -> Answer:
         raise
     except Exception as e:  # pylint: disable=broad-exception-caught  # retrieval must not crash the CLI
         return Answer(question, "retrieval-only", [],
-                      message=f"retrieval failed: {type(e).__name__}: {e}")
+                      message=f"retrieval failed: {type(e).__name__}: {e}",
+                      reason="retrieval_failed")
+    kinds = _content_kinds(services, {h.source_id for h in res.hits if h.item_id is None})
     ex = [Excerpt(i, h.item_id, h.source_id, h.title, h.source_url, h.locator, h.text or h.snippet,
-                  h.kind, h.provenance, deep_link(h.platform, h.source_url, h.locator))
+                  h.kind, h.provenance, deep_link(h.platform, h.source_url, h.locator),
+                  *_origin(h, kinds))
           for i, h in enumerate(res.hits, 1)]
     a = Answer(question, "retrieval-only", ex, retrieval_mode=res.mode,
                warnings=list(res.warnings), egress=list(res.egress))
     if not ex:
-        a.message = "no matching excerpts found"
+        a.message, a.reason = "no matching excerpts found", "no_results"
         return a
     a.support = round(support.coverage(question, [e.text for e in ex[:SUPPORT_TOP]]), 2)
     # a hit found by meaning may share no word with the question: overlap proves nothing then
     by_meaning = any("meaning" in h.matched_by for h in res.hits[:SUPPORT_TOP])
     if a.support < ABSTAIN_COVERAGE and not by_meaning:
-        a.abstained, a.message = True, ABSTAIN_MESSAGE
+        a.abstained, a.message, a.reason = True, ABSTAIN_MESSAGE, "abstained"
     return a
 
 
@@ -228,16 +255,19 @@ def answer(services, a: Answer, *, stop: Callable[[], bool] | None = None) -> An
     except Exception as e:  # pylint: disable=broad-exception-caught  # degrade, don't crash
         gens, a.warnings = [], a.warnings + [f"answer backends unavailable: {e}"]
     if not gens:
+        a.reason = "remote_blocked" if any(
+            k["task"] == "answer" for k in services.registry.skipped) else "no_model"
         a.message = ("No model is set up to write answers, so these are the matching passages from "
                      "your notes. Add one in Settings, or under [tasks] answer in config.toml.")
         return a
     for g in gens:
         if stop and stop():
             a.message = "stopped before an answer was written; showing excerpts only"
+            a.reason = "stopped"
             return a
         if _try_backend(a, g, a.retrieved, a.question):
             return a
-    a.message = "all answer backends failed; showing excerpts only"
+    a.message, a.reason = "all answer backends failed; showing excerpts only", "model_failed"
     return a
 
 
