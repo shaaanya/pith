@@ -14,7 +14,7 @@ from pith.ids import utcnow
 from pith.jobs import LeaseLost, require_lease
 from pith.pipeline.chunk import chunk_text, chunk_timed
 from pith.pipeline.detect import detect
-from pith.pipeline import dedupe, entities, group, note, place, provenance, shapes, triage
+from pith.pipeline import dedupe, entities, evidence, group, note, place, provenance, shapes, triage
 from pith.providers import egress
 from pith.pipeline.distill import WaitingForAI, distill
 from pith.pipeline.schemas import profile_for
@@ -407,6 +407,7 @@ def _process(services, inbox_id: str):
         cands, by = made or distill(s.registry, segs, profile=profile_of(ct, row["user_context"]),
                                     title=title, user_context=intent_of(row),
                                     fallback=s.cfg.heuristic_fallback)
+        evidence.annotate(cands, segs, ct, ex.metadata.get("via", ""))
         _stage(s.conn, inbox_id, "distill", t0, f"{len(cands)} items", model=by)
         flag = _model_flag(s.registry, by, row["model_tries"])
         if flag[0]:

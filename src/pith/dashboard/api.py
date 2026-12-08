@@ -19,7 +19,7 @@ from pith.retrieval import search as search_mod
 from pith import resurface as resurface_mod
 from pith.pipeline import heal as heal_mod, place as place_mod, runner as runner_mod
 from pith.store import entries as entry_store, knowledge, shelves as shelf_store, state as state_store
-from pith.pipeline import group, shapes
+from pith.pipeline import evidence, group, shapes
 from pith.store import desk as desk_store
 
 MAX_TEXT = 200_000  # clarification / body edits
@@ -293,6 +293,8 @@ def item_detail(s, item_id: str) -> dict:
         "created_at": it["created_at"],
         "updated_at": it["updated_at"],
         "evidence": data.get("evidence"),
+        "support": (evidence.render(data["records"], it["body"], _segments_by_idx(c, it["source_id"]),
+                                    edited=bool(it["user_edited"])) if data.get("records") else None),
         "read_as": shapes.read_as(src["content_type"], data.get("read_as")) if src and src["content_type"] else None,
         "source": {
             "id": src["id"],
@@ -327,6 +329,14 @@ def item_detail(s, item_id: str) -> dict:
     }
 
 
+def _segments_by_idx(c, source_id) -> dict:
+    """{idx: {id, text}} of a source's segments, for checking evidence records against the text."""
+    if not source_id:
+        return {}
+    return {r["idx"]: {"id": r["id"], "text": r["text"]} for r in c.execute(
+        "SELECT id, idx, text FROM segments WHERE source_id=?", (source_id,))}
+
+
 def _note_extra(c, it) -> dict:
     """What a note rests on: each unit with the locator of the source segment that supports it,
     plus the honest processing record (limits, gaps, dropped units, repaired terms)."""
@@ -334,8 +344,10 @@ def _note_extra(c, it) -> dict:
     if it["source_id"]:
         locs = {r["idx"]: r["locator"] for r in c.execute(
             "SELECT idx, locator FROM segments WHERE source_id=?", (it["source_id"],))}
+    segs = _segments_by_idx(c, it["source_id"])
     units = [{"type": u.get("type"), "text": u.get("text"), "support": u.get("support"),
-              "focus": bool(u.get("focus")), "locator": locs.get(u.get("segment_idx"))}
+              "focus": bool(u.get("focus")), "locator": locs.get(u.get("segment_idx")),
+              "evidence": evidence.render(u.get("records"), u.get("text"), segs) if u.get("records") else None}
              for u in d.get("units", [])]
     return {"units": units, "intent": d.get("intent"), "limits": d.get("limits", []),
             "gaps": d.get("gaps", []), "dropped": d.get("dropped", {}),
