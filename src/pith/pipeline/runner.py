@@ -8,6 +8,7 @@ import time
 from urllib.parse import urlparse
 
 from pith import memo
+from pith.domain import dates
 from pith.domain.display import clip, plain, submitted_url
 from pith.domain.models import SegmentIn
 from pith.ids import utcnow
@@ -298,6 +299,7 @@ def _save(s, row, ex, ct, distilled, flag=(None, None, 0)):
     """One transaction: upsert the source (reprocess refreshes its url), segments and items.
     `flag` = _model_flag(): written in the same transaction as the note."""
     inbox_id, text_sha = row["id"], _text_sha(ex)
+    dates_json = dates.dumps(ex.metadata.get("dates"))
     segs, cands, by = distilled
     with transaction(s.conn):
         require_lease(s.conn)
@@ -309,14 +311,14 @@ def _save(s, row, ex, ct, distilled, flag=(None, None, 0)):
         if sid:
             s.conn.execute(
                 "UPDATE sources SET title=?, author=?, content_type=?, text_sha256=?, extractor=?,"
-                " fetched_at=?, url=COALESCE(?, url) WHERE id=?",
+                " fetched_at=?, url=COALESCE(?, url), dates_json=? WHERE id=?",
                 (ex.title, ex.author, ct, text_sha, ex.extractor or ct, utcnow(),
-                 None if _shared_with_other(s.conn, sid, inbox_id) else ex.url, sid))
+                 None if _shared_with_other(s.conn, sid, inbox_id) else ex.url, dates_json, sid))
         else:
             sid = knowledge.save_source(
                 s.conn, url=ex.url, title=ex.title, author=ex.author, platform=row["platform"],
                 content_type=ct, blob_sha256=ex.original_sha or row["blob_sha256"],
-                text_sha256=text_sha, extractor=ex.extractor or ct)
+                text_sha256=text_sha, extractor=ex.extractor or ct, dates_json=dates_json)
             s.conn.execute("INSERT INTO provenance_log(source_id, inbox_id, url, added_at)"
                            " VALUES (?,?,?,?)", (sid, inbox_id, ex.url, utcnow()))
         seg_ids = knowledge.save_segments(s.conn, sid, segs)

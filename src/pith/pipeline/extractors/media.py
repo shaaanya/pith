@@ -34,6 +34,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from pith import memo, netguard, procs
+from pith.domain import dates
 from pith.domain.display import submitted_url
 
 from pith.pipeline.extractors import visual, web
@@ -268,7 +269,8 @@ def _unreachable(ctx, url: str, err: str, info: dict | None, cookies: str | None
     if caption and not cookies and not _saved(ctx.row):
         return Extracted(
             (info or {}).get("title"), (info or {}).get("uploader"), url, "video", caption,
-            metadata={"partial": "caption only: the video could not be fetched"},
+            metadata={"partial": "caption only: the video could not be fetched",
+                      "dates": _upload_dates(info or {})},
         )
     raise _login_clarification(url, err, info, untrusted, cookies)
 
@@ -399,14 +401,23 @@ def _streams(cfg, path: Path) -> tuple[bool, bool, float | None]:
 
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments  # Extracted fields
+def _upload_dates(info: dict) -> dict | None:
+    """Published and modified dates yt-dlp reports for the video, None for each it does not know."""
+    return dates.pack(dates.make(info.get("upload_date"), "yt-dlp:upload_date")
+                      or dates.make(info.get("release_date"), "yt-dlp:release_date"),
+                      dates.make(info.get("modified_date"), "yt-dlp:modified_date"))
+
+
 def _result(title, author, url, ctype, timed, sha=None, frames_error=None,
-            description=None, sections=None) -> Extracted:
+            description=None, sections=None, upload=None) -> Extracted:
     timed = [t for t in timed if t.text.strip()]
     if not timed and not sections:
         raise NeedsClarificationError("no speech or text could be extracted from the media")
     meta = {"frames_error": frames_error} if frames_error else {}
     if description:
         meta["description"] = description
+    if upload:
+        meta["dates"] = upload
     return Extracted(
         title,
         author,
@@ -470,6 +481,7 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
     caption = (info.get("description") or "").strip()
     if caption and not any(_NON_SPEECH.sub("", t.text) for t in timed):  # music-only reel: the caption is all there is
         return Extracted(info.get("title"), info.get("uploader"), cited, ctype, caption,
-                         metadata={"partial": "caption only: no speech in the audio"})
+                         metadata={"partial": "caption only: no speech in the audio",
+                                   "dates": _upload_dates(info)})
     return _result(info.get("title"), info.get("uploader"), cited, ctype, timed, frames_error=ferr,
-                   description=info.get("description"), sections=sections)
+                   description=info.get("description"), sections=sections, upload=_upload_dates(info))

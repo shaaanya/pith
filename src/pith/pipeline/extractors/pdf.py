@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from pith import procs
+from pith.domain import dates
 from pith.pipeline import parsers
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
@@ -99,6 +100,9 @@ def extract(ctx: ExtractCtx) -> Extracted:
     sections = [(f"page={i}", t.replace("\x00", "").strip())
                 for i, t in enumerate(pages, 1) if t.strip()]
     meta = {"pages": len(pages)} | ({"truncated": True} if got.truncated else {})
+    declared = got.info or {}
+    meta["dates"] = dates.pack(dates.make(declared.get("created"), "pdf:CreationDate"),
+                               dates.make(declared.get("modified"), "pdf:ModDate"))
     if not sections:
         got = _ocr_pages(ctx, path, len(pages))
         if isinstance(got, str):

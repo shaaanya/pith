@@ -10,6 +10,7 @@ import io
 import json
 import re
 
+from pith.domain import dates
 from pith.pipeline.extractors.base import Extracted, ExtractCtx, NeedsClarificationError, register
 from pith.pipeline.htmltext import extract_main
 
@@ -207,4 +208,5 @@ def extract_email(ctx: ExtractCtx) -> Extracted:
               False, author=str(msg["From"] or "") or None,
               sections=[("headers", head_text), ("body", body)] if body else None)
     ex.metadata["shape"] = None
+    ex.metadata["dates"] = dates.pack(dates.make(str(msg["Date"] or ""), "email:Date"))
     return ex
