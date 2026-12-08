@@ -303,6 +303,7 @@ export function GroupPage() {
         >
           {group.focused ? "Stop keeping on Home" : "Keep on Home"}
         </button>
+        <Link to={`/search?mode=ask&group=${encodeURIComponent(group.id)}&focus=1`}>Ask about this group</Link>
         <button type="button" onClick={() => setConfirm(true)}>
           Remove group
         </button>

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { SetURLSearchParams } from "react-router";
+import { Link, type SetURLSearchParams } from "react-router";
 import { AnswerCard } from "@/features/answer";
 import { AskScope } from "@/features/ask-scope";
 import { Sources } from "@/features/ask-sources";
 import { FindForm } from "@/features/find-form";
 import { ErrorState, Spinner } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { useAsk } from "@/lib/queries";
+import { askRoute, libraryEmpty } from "@/lib/ask-route";
+import { useAppState, useAsk, useCapabilities } from "@/lib/queries";
 import { isEverything, scopeBody, scopeFromParams, scopeProblem, scopeSentence, withoutScope } from "@/lib/scope";
 import { useScopeData } from "@/lib/scope-data";
 
@@ -32,6 +33,10 @@ export function Ask({
   const key = JSON.stringify(scope);
   const data = useScopeData(scope);
   const ask = useAsk();
+  const state = useAppState();
+  // A hosted server does not list its backends, so a missing model there would be a false claim.
+  const route = useCapabilities().hosted ? null : askRoute(state.data);
+  const empty = libraryEmpty(state.data);
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [rejected, setRejected] = useState<string | null>(null);
@@ -50,7 +55,7 @@ export function Ask({
       { replace: true },
     );
   }, [leftover, setParams]);
-  const blocked = !text.trim() || ask.isPending || !!problem || data.checking;
+  const blocked = !text.trim() || ask.isPending || !!problem || data.checking || empty;
 
   // Two quick changes must both land, so each builds on the last one written, not on this render's snapshot.
   const latest = useRef(params);
@@ -98,6 +103,11 @@ export function Ask({
         change={change}
         widen={widen}
       />
+      {route && !empty && (
+        <p className="note" style={{ marginBottom: 16 }}>
+          {route.sentence}
+        </p>
+      )}
       <section aria-label="Answer">
         <div className="acts" style={{ marginTop: 0, marginBottom: 24 }}>
           <button type="button" className="btn" onClick={run} disabled={blocked}>
@@ -150,7 +160,16 @@ export function Ask({
           </>
         )}
         {ask.data && !ask.isPending && <AnswerCard a={ask.data} scopeLine={scopeLine} onWiden={narrowed ? widen : undefined} />}
-        {!ask.data && !ask.isPending && !ask.isError && !ask.stopped && (
+        {empty && (
+          <p className="note">
+            Nothing is saved yet, so there is nothing to ask about.{" "}
+            <Link to="/" className="link">
+              Save something first
+            </Link>
+            {" and come back."}
+          </p>
+        )}
+        {!empty && !ask.data && !ask.isPending && !ask.isError && !ask.stopped && (
           <p className="note">
             Answers use only what you saved and added. Each one cites its sources. If Pith can&apos;t find it there, it says so.
           </p>

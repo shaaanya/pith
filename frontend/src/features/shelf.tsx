@@ -110,6 +110,13 @@ export function ShelfPage() {
   return (
     <div className="enter">
       <Crumbs trail={trail} title={shelf.name} sub={reference ? `${plural(all.length, "note")} to keep and look up. Nothing here is a to-do.` : shelf.blurb} />
+      {all.length > 0 && (
+        <p style={{ marginTop: 12 }}>
+          <Link className="link" to={`/search?mode=ask&shelf=${encodeURIComponent(id)}&focus=1`}>
+            Ask about this shelf
+          </Link>
+        </p>
+      )}
       {isOther && (
         <p className="note">
           Pith could not find a shelf for these (no saved reason, no known site, nothing readable yet). Nothing is hidden here. Use the shelf

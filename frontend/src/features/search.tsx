@@ -5,10 +5,12 @@ import { FindForm } from "@/features/find-form";
 import { HOME, Idle, isStrong, perNote, Results } from "@/features/search-results";
 import { Crumbs } from "@/components/page";
 import { EmptyState, ErrorState, Select } from "@/components/ui";
-import { read, write } from "@/lib/local";
+import { read, remove, write } from "@/lib/local";
 import { useSearch, useTopics } from "@/lib/queries";
 
-const RECENT = "pith.recent";
+const RECENT = "pith.recent.v2";
+// Older versions also saved Ask questions here, indistinguishable from searches: drop that list once.
+remove("pith.recent");
 const loadRecent = (): string[] => {
   try {
     const v: unknown = JSON.parse(read(RECENT) ?? "[]");
