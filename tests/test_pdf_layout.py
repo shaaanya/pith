@@ -140,3 +140,38 @@ def test_layout_tables_respect_the_byte_cap(monkeypatch):
     monkeypatch.setattr(parse_pdf, "MAX_TABLE_BYTES", 10)
     got = parse_pdf.layout_tables(build_pdf([table(72, 690, ROWS)]), ParseLimits())
     assert got == []
+
+
+GROUP_A = [["Model", "Prompting", "GSM8K", "SVAMP"], ["UL2", "Standard", "4.1", "10.1"], ["", "Chain of thought", "4.4", "12.5"]]
+GROUP_B = [["LaMDA", "Standard", "6.5", "29.5"], ["", "Chain of thought", "14.3", "37.5"], ["", "ext calc", "17.8", "42.1"]]
+
+
+def tables_of(items):
+    return [t for _, t in parse_pdf.parse_pdf_pages(build_pdf([items]), ParseLimits()).tables]
+
+
+def test_row_groups_set_apart_by_a_blank_line_are_one_table():
+    got = tables_of(table(72, 700, GROUP_A, col_w=110) + table(72, 700 - 4 * 14, GROUP_B, col_w=110))
+    assert len(got) == 1
+    assert all(cell in got[0] for row in GROUP_A + GROUP_B for cell in row if cell)
+
+
+def test_group_label_row_and_straddling_header_stay_in_the_table():
+    rows = [["UL2 20B", "4.1 4.4", "10.1 12.5", "16.0 16.9"], ["LaMDA", "2.6 0.4", "2.5 1.6", "3.2 0.8"],
+            ["2B", "3.6 1.9", "3.3 2.4", "4.1 3.8"], ["8B", "3.2 1.6", "4.3 3.4", "5.9 5.0"]]
+    head = [(72, 700, "Model"), (150, 700, "GSM8K"), (225, 700, "SVAMP"), (300, 700, "ASDiv"),
+            (72, 686, "Name"), (150, 686, "standard CoT  standard CoT standard CoT")]
+    label = [(72, 700, "Standard"), (162, 700, "6.5"), (252, 700, "29.5"), (342, 700, "40.1"),
+             (72, 686, "Ablations"),
+             *table(72, 672, [["equation", "5.4", "35.1", "45.9"], ["variable", "6.4", "28.0", "39.4"]], col_w=90)]
+    [paired] = tables_of(head + table(72, 672, rows, col_w=76))
+    assert len(paired.split("\n")) == 6 and paired.startswith("Model")
+    [grouped] = tables_of(label)
+    assert "Ablations" in grouped and "equation" in grouped
+
+
+def test_tables_two_blank_lines_apart_stay_two():
+    other = [["Month", "Sales", "Cost"], ["Jan", "100", "80"], ["Feb", "120", "90"]]
+    wide = [["Name", "Role", "City", "Age"], ["Alice", "Engineer", "Berlin", "31"], ["Bob", "Designer", "Paris", "45"]]
+    got = tables_of(table(72, 700, other, col_w=80) + table(72, 700 - 5 * 14, wide, col_w=100))
+    assert len(got) == 2
