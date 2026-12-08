@@ -24,6 +24,7 @@ def test_every_missing_answer_has_one_reason(loaded):
     assert reason(loaded, Gen("x [1]", "cloud", locality="remote")) == "remote_blocked"
     assert reason(loaded, Gen(ProviderError("down"))) == "model_failed"
     assert reason(loaded, Gen("Ungrounded.")) == "ungrounded"
+    assert reason(loaded, Gen("I cannot answer from the saved excerpts.")) == "declined"
     assert reason(loaded, Gen("Works [1]."), stop=lambda: True) == "stopped"
     assert reason(loaded, Gen("Works [1].")) is None
     assert reason(loaded, Gen("Works [1]."), allow_remote=True) is None

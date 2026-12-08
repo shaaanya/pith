@@ -145,6 +145,7 @@ describe("AnswerCard", () => {
     ["no_model", "No answer was written.", "Model settings"],
     ["remote_blocked", "No answer was written: models that run in the cloud are turned off.", "Privacy settings"],
     ["model_failed", "The model could not write an answer.", "Model settings"],
+    ["declined", "The model found no answer in these passages.", null],
     ["ungrounded", "The model's reply did not cite your notes, so Pith did not use it.", null],
   ])("names why no answer was written: %s", (reason, lead, link) => {
     show({ ...base, mode: "retrieval-only", interpretation: null, citations: [], verification: [], reason, message: "detail" });

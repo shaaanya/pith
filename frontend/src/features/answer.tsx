@@ -66,6 +66,8 @@ function missing(a: Answer): { lead: string; settings: string | null } {
       return { lead: "No answer was written: models that run in the cloud are turned off.", settings: "Privacy settings" };
     case "model_failed":
       return { lead: "The model could not write an answer.", settings: "Model settings" };
+    case "declined":
+      return { lead: "The model found no answer in these passages.", settings: null };
     case "ungrounded":
       return { lead: "The model's reply did not cite your notes, so Pith did not use it.", settings: null };
     case "stopped":
