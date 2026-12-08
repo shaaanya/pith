@@ -97,12 +97,29 @@ export const AppState = z.object({
 });
 export type AppState = z.infer<typeof AppState>;
 
+const UnitEvidence = z.object({
+  state: z.enum(["source_backed", "check", "yours"]),
+  entries: z
+    .array(
+      z.object({
+        origin: optStr,
+        origin_label: optStr,
+        locator: optStr,
+        relation: str,
+        stale: z.boolean().default(false),
+        quote: optStr,
+      }),
+    )
+    .default([]),
+});
+
 const NoteUnit = z.object({
   type: optStr,
   text: optStr,
   support: z.number().nullish(),
   focus: z.boolean().default(false),
   locator: optStr,
+  evidence: UnitEvidence.nullish(),
 });
 export type NoteUnit = z.infer<typeof NoteUnit>;
 
