@@ -30,6 +30,17 @@ def test_scoped_ask_shows_and_sends_only_in_scope_excerpts(svc, world, use_embed
         assert "changing its price" not in g.prompts[-1][-1]["content"].split("</excerpts>")[0]
 
 
+def test_kind_and_since_scopes_restrict_excerpts(svc, world, use_embedder):
+    route(svc)
+    use_embedder(svc, None)
+    only_notes = ask(svc, QUERY, scope=Scope(kind="note"))
+    assert only_notes.retrieved and {e.kind for e in only_notes.retrieved} <= {"note", "summary"}
+    assert not ask(svc, QUERY, scope=Scope(since="2999-01-01")).retrieved
+    segments_only = Scope(kind="segment", item_ids=tuple(world["rivals"]))
+    assert not ask(svc, QUERY, scope=segments_only).retrieved
+    assert ask(svc, QUERY, scope=Scope(since="1970-01-01")).retrieved
+
+
 def test_unscoped_ask_still_reaches_the_best_match_and_keeps_its_shape(svc, world):
     route(svc, Gen("x [1]"))
     a = ask(svc, QUERY)

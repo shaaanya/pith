@@ -194,7 +194,8 @@ def retrieve(services, question: str, *, limit: int = 8, scope=None) -> Answer:
         if scope is None:
             res = search_ex(services, question, limit=limit)
         else:
-            from pith import access  # pylint: disable=import-outside-toplevel,cyclic-import  # access imports this module
+            # access imports this module, so the import cannot sit at the top
+            from pith import access  # pylint: disable=import-outside-toplevel,cyclic-import
             res = access.search(services, question, scope, limit)
     except KeyError:
         raise
