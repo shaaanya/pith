@@ -27,6 +27,7 @@ from .locality import opener, resolve
 from .ports import (
     Capabilities,
     CapabilityError,
+    Described,
     EmbedResult,
     GenResult,
     ProviderError,
@@ -217,7 +218,8 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         segs = data.get("segments") or [{"start": 0.0, "end": 0.0, "text": data.get("text", "")}]
         return [TimedText(float(s["start"]), float(s["end"]), s["text"].strip()) for s in segs]
 
-    def describe(self, images: list[Path], prompt: str, *, max_tokens: int | None = None) -> str:
+    def describe(self, images: list[Path], prompt: str, *,
+                 max_tokens: int | None = None) -> Described:
         """Describe images through a chat message with `image_url` parts (UNVERIFIED live)."""
         if not self.capabilities.vision:
             raise CapabilityError(f"{self.name}: vision not declared")
@@ -231,7 +233,7 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         if max_tokens:
             body["max_tokens"] = max_tokens
         data = self._call("/chat/completions", json.dumps(body).encode())
-        return self._content(data)
+        return Described(self._content(data), self._usage(data))
 
     def rerank(self, query: str, docs: list[str]) -> list[float]:
         """Relevance scores in `docs` order from a Jina-style /rerank endpoint (UNVERIFIED live)."""

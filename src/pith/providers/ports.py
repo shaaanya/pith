@@ -41,6 +41,17 @@ def usage_from(input_tokens, output_tokens, reasoning_tokens=None) -> Usage | No
     return u if u != Usage() else None
 
 
+class Described(str):
+    """An image description: the text, plus the usage the provider reported (None when unknown)."""
+
+    usage: Usage | None
+
+    def __new__(cls, text: str, usage: Usage | None = None):
+        obj = super().__new__(cls, text)
+        obj.usage = usage
+        return obj
+
+
 @dataclass
 class GenResult:
     """Text generation output."""
@@ -110,7 +121,8 @@ class VisionDescriber(Backend, Protocol):  # pylint: disable=too-few-public-meth
     """Image description port."""
 
     def describe(self, images: list[Path], prompt: str, *, max_tokens: int | None = None) -> str:
-        """Describe the images following the prompt, bounding the reply when max_tokens is set."""
+        """Describe the images following the prompt, bounding the reply when max_tokens is set.
+        A backend that knows its token usage returns a `Described`; callers use it as a str."""
 
 
 class OCR(Backend, Protocol):  # pylint: disable=too-few-public-methods  # one-method port

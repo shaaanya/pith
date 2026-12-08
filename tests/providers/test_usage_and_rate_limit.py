@@ -92,6 +92,21 @@ def test_openai_max_tokens_sent_for_generate_and_describe(tmp_path):
         assert [r.get("max_tokens") for r in s.seen] == [50, 60]
 
 
+def test_openai_describe_reports_usage_and_stays_a_str(tmp_path):
+    img = tmp_path / "a.png"
+    img.write_bytes(b"x")
+    spec = {"base_url": "", "model": "m", "capabilities": ["vision"]}
+    b = OpenAICompatBackend.from_spec("o", spec)
+    with _Server(body=_chat({"prompt_tokens": 258, "completion_tokens": 4}, "a cat")) as s:
+        b.base_url = s.url
+        got = b.describe([img], "p")
+    assert got == "a cat" and isinstance(got, str) and json.dumps(got) == '"a cat"'
+    assert got.usage == Usage(258, 4, None)
+    with _Server(body=_chat(text="a cat")) as s:
+        b.base_url = s.url
+        assert b.describe([img], "p").usage is None
+
+
 _DATE = "Wed, 21 Oct 2026 07:28:00 GMT"
 
 

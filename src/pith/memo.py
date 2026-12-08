@@ -13,7 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from pith.jobs import current
-from pith.providers.ports import EmbedResult, GenResult, Usage
+from pith.providers.ports import Described, EmbedResult, GenResult, Usage
 from pith.store.db import transaction
 
 conn_var: ContextVar = ContextVar("memo_conn", default=None)
@@ -93,6 +93,18 @@ def discard(backend, messages, *, json_schema=None, max_tokens=None) -> None:
                      (cur[0], key_of("generate", backend, messages, json_schema, max_tokens)))
 
 
+def _desc_enc(d: str) -> str:
+    u = getattr(d, "usage", None)
+    return json.dumps({"text": str(d), "usage": asdict(u) if u else None})
+
+
+def _desc_dec(s: str) -> Described:
+    d = json.loads(s)
+    if isinstance(d, str):  # rows stored before usage was kept
+        return Described(d)
+    return Described(d["text"], Usage(**d["usage"]) if d.get("usage") else None)
+
+
 def describe(backend, images: list[Path], prompt: str, *, max_tokens=None) -> str:
     """backend.describe through the memo; images are keyed by content hash."""
     def digest():
@@ -100,7 +112,8 @@ def describe(backend, images: list[Path], prompt: str, *, max_tokens=None) -> st
     if conn_var.get() is None or current.get() is None:
         return backend.describe(images, prompt, max_tokens=max_tokens)
     return paid("describe", backend, [digest(), prompt, max_tokens],
-                lambda: backend.describe(images, prompt, max_tokens=max_tokens))
+                lambda: backend.describe(images, prompt, max_tokens=max_tokens),
+                (_desc_enc, _desc_dec))
 
 
 def embed(backend, texts: list[str]) -> EmbedResult:

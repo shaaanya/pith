@@ -8,7 +8,7 @@ import pytest
 from pith import memo
 from pith.pipeline import runner
 from pith.providers.heuristic import HeuristicBackend
-from pith.providers.ports import Capabilities, EmbedResult, GenResult, Usage
+from pith.providers.ports import Capabilities, Described, EmbedResult, GenResult, Usage
 from pith.providers.registry import Registry
 from pith.worker import Worker
 
@@ -189,6 +189,38 @@ def test_the_model_probe_is_paid_once_per_job(svc):
     assert _in_job(svc, lambda: index._model_id(first)) == "e-1"  # pylint: disable=protected-access
     assert _in_job(svc, lambda: index._model_id(restarted)) == "e-1"  # pylint: disable=protected-access
     assert first.sent == [["."]] and not restarted.sent
+
+
+class Vision:
+    name, model = "v", "v-1"
+
+    def __init__(self):
+        self.calls = 0
+
+    def describe(self, images, prompt, *, max_tokens=None):
+        self.calls += 1
+        return Described("a cat", Usage(258, 4))
+
+
+def test_a_description_replays_with_its_usage(svc, tmp_path):
+    img = tmp_path / "a.png"
+    img.write_bytes(b"x")
+    vision = Vision()
+    first, again = (_in_job(svc, lambda: memo.describe(vision, [img], "p")) for _ in range(2))
+    assert vision.calls == 1 and first == again == "a cat"
+    assert again.usage == first.usage == Usage(258, 4)
+
+
+def test_a_description_stored_as_plain_text_still_replays(svc, tmp_path):
+    img = tmp_path / "a.png"
+    img.write_bytes(b"x")
+    vision = Vision()
+    import hashlib  # pylint: disable=import-outside-toplevel
+    key = memo.key_of("describe", vision, [hashlib.sha256(b"x").hexdigest()], "p", None)
+    svc.conn.execute("INSERT INTO job_memo VALUES ('job-1', ?, ?, '2999-01-01T00:00:00Z')",
+                     (key, json.dumps("old")))
+    got = _in_job(svc, lambda: memo.describe(vision, [img], "p"))
+    assert vision.calls == 0 and got == "old" and got.usage is None
 
 
 def test_outside_a_job_nothing_is_stored(svc, fake):
