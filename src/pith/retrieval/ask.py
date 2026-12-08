@@ -211,7 +211,7 @@ def retrieve(services, question: str, *, limit: int = 8, scope=None) -> Answer:
         a.message = "no matching excerpts found"
         return a
     a.support = round(support.coverage(question, [e.text for e in ex[:SUPPORT_TOP]]), 2)
-    # a hit found by meaning may share no word with the question, so word overlap proves nothing then
+    # a hit found by meaning may share no word with the question: overlap proves nothing then
     by_meaning = any("meaning" in h.matched_by for h in res.hits[:SUPPORT_TOP])
     if a.support < ABSTAIN_COVERAGE and not by_meaning:
         a.abstained, a.message = True, ABSTAIN_MESSAGE
