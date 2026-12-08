@@ -46,7 +46,10 @@ are assigned automatically; you can edit, reprocess or delete a note, and edits 
 
 - **Search**: full-text, plus meaning-based search when an embedding model is configured.
 - **Ask**: `pith ask "..."` or the Ask box answers from your notes only, with numbered citations; with no
-  answer model it shows the matching excerpts instead.
+  answer model it shows the matching excerpts instead. `--shelf`, `--group`, `--topic`, `--kind`, `--since`
+  and `--ids` limit it to part of your notes. When the excerpts share almost none of your question's
+  words, Pith says so and shows the closest passages instead of writing an answer; sentences it cannot
+  match to their cited excerpts get a quiet "check this" note.
 - **Home and Library**: Home shows what is up next, what you saved recently, your groups and your intentions;
   Library shows everything as groups, shelves or a list. Near-duplicates are linked, never merged or deleted.
 - **Digest**: `pith digest` writes a daily summary of what arrived.
