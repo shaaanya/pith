@@ -18,6 +18,9 @@ classifiers = [
 ]
 dependencies = ["numpy"]
 
+[project.optional-dependencies]
+mcp = ["mcp>=2.3,<3"]
+
 [project.urls]
 Homepage = "https://github.com/shaaanya/pith"
 Source = "https://github.com/shaaanya/pith"
