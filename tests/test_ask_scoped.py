@@ -132,3 +132,16 @@ def test_scoped_abstention_keeps_scope_and_calm_message(svc, world, use_embedder
     use_embedder(svc, None)
     a = ask(svc, "rivals" + OFF_TOPIC, scope=Scope(item_ids=tuple(world["rivals"])))
     assert a.abstained and {e.item_id for e in a.retrieved} <= world["rivals_set"]
+
+
+def test_cli_prints_the_check_this_notes_for_unverified_sentences(svc, world, use_embedder,
+                                                                  monkeypatch, capsys):
+    route(svc, Gen("Rivals watching each other's pricing sometimes settle into a strategic "
+                   "standoff [1]. Prices rose 99 percent [1]. Nobody cited this sentence."))
+    use_embedder(svc, None)
+    monkeypatch.setattr(cli, "_services", lambda a: svc)
+    cli.main(["--home", str(svc.cfg.home), "ask", "--group", "g1", *QUERY.split()])
+    lines = capsys.readouterr().out.splitlines()
+    assert "  (check this against [1]: Prices rose 99 percent.)" in lines
+    assert "  (check this: no source is cited: Nobody cited this sentence.)" in lines
+    assert not any("Rivals watching" in x for x in lines if x.startswith("  ("))
