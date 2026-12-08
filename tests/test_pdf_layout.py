@@ -142,8 +142,10 @@ def test_layout_tables_respect_the_byte_cap(monkeypatch):
     assert got == []
 
 
-GROUP_A = [["Model", "Prompting", "GSM8K", "SVAMP"], ["UL2", "Standard", "4.1", "10.1"], ["", "Chain of thought", "4.4", "12.5"]]
-GROUP_B = [["LaMDA", "Standard", "6.5", "29.5"], ["", "Chain of thought", "14.3", "37.5"], ["", "ext calc", "17.8", "42.1"]]
+GROUP_A = [["Model", "Prompting", "GSM8K", "SVAMP"], ["UL2", "Standard", "4.1", "10.1"],
+           ["", "Chain of thought", "4.4", "12.5"]]
+GROUP_B = [["LaMDA", "Standard", "6.5", "29.5"], ["", "Chain of thought", "14.3", "37.5"],
+           ["", "ext calc", "17.8", "42.1"]]
 
 
 def tables_of(items):
