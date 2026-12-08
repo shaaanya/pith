@@ -301,7 +301,8 @@ def search_ex(services, query: str, *, limit: int = 10,  # pylint: disable=too-m
     if item_ids is not None:
         filters["item_ids"] = frozenset(item_ids)
     if filters.get("kind") == "segment":  # raw source passages only, by keyword
-        if match is not None and not set(filters) & {"topic", "provenance", "item_ids"}:  # those belong to notes
+        # topic, provenance and item_ids belong to notes
+        if match is not None and not set(filters) & {"topic", "provenance", "item_ids"}:
             res.hits = _cap_per_source(_fts_segments(services, match, filters, CANDIDATES),
                                        per_source)[:limit]
         return res

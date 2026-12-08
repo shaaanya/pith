@@ -44,7 +44,7 @@ def load(conn, model_id: str, owner_type: str = "segment", dim: int | None = Non
     return [r["owner_id"] for r in rows], mat
 
 
-def cosine_topk(conn, model_id: str, query_vec, k: int,
+def cosine_topk(conn, model_id: str, query_vec, k: int,  # pylint: disable=too-many-arguments,too-many-positional-arguments
                 owner_type: str = "segment", only=None) -> list[tuple[str, float]]:
     """Top-k (owner_id, cosine) for the query among vectors of the same model and dimension;
     `only` limits the candidates to those owner ids."""
