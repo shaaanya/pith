@@ -82,6 +82,17 @@ def generate(backend, messages, *, json_schema=None, max_tokens=None) -> GenResu
                 (_gen_enc, _gen_dec))
 
 
+def discard(backend, messages, *, json_schema=None, max_tokens=None) -> None:
+    """Drop the memo row of one `generate` call whose reply the caller rejected, so a retry of
+    the job asks the model again instead of replaying it. No-op outside a job or scope."""
+    conn, cur = conn_var.get(), current.get()
+    if conn is None or cur is None or conn.in_transaction:
+        return
+    with transaction(conn):
+        conn.execute("DELETE FROM job_memo WHERE job_id=? AND key=?",
+                     (cur[0], key_of("generate", backend, messages, json_schema, max_tokens)))
+
+
 def describe(backend, images: list[Path], prompt: str, *, max_tokens=None) -> str:
     """backend.describe through the memo; images are keyed by content hash."""
     def digest():

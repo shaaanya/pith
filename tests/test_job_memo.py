@@ -28,8 +28,12 @@ class Counting:
     def generate(self, messages, *, json_schema=None, max_tokens=None):
         self.calls += json_schema is not None
         self.open_tx.append(self.conn.in_transaction)
-        body = json.dumps({"summary": "Ownership notes", "insights": [
-            {"title": "Ownership", "text": "Ownership prevents data races."}]})
+        if "units" in (json_schema or {}).get("properties", {}):
+            body = json.dumps({"title": "Ownership notes", "units": [
+                {"type": "fact", "text": "Ownership prevents data races at compile time."}]})
+        else:
+            body = json.dumps({"summary": "Ownership notes", "insights": [
+                {"title": "Ownership", "text": "Ownership prevents data races."}]})
         return GenResult(body, "m", "cnt", Usage(3, 4))
 
 

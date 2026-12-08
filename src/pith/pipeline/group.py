@@ -105,11 +105,15 @@ def parse_name(text: str) -> tuple[str, str, str] | None:
 def _name(backend, titles: list[str]) -> tuple[str, str, str, str] | None:
     if backend is None:
         return None
+    msgs = _prompt(titles[:TITLES])
     try:
-        got = parse_name(memo.generate(backend, _prompt(titles[:TITLES]), max_tokens=60).text)
+        got = parse_name(memo.generate(backend, msgs, max_tokens=60).text)
     except ProviderError:
         return None
-    return (*got, "model") if got else None
+    if not got:
+        memo.discard(backend, msgs, max_tokens=60)
+        return None
+    return (*got, "model")
 
 
 def _rule_name(topic: str | None, shelf: str, shelf_names: dict[str, str], n: int) -> tuple:

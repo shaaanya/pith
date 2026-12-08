@@ -95,13 +95,16 @@ def parse(text: str, shelves) -> tuple[str, str] | None:
 
 def ask(backend, title, body, intent, host, shelves, hint=None) -> tuple[str, str, str] | None:
     """(shelf id, reason, "backend:model") or None when the call fails or the answer is not a shelf."""
+    msgs = build_prompt(title, body, intent, host, shelves, hint)
     try:
-        res = memo.generate(backend, build_prompt(title, body, intent, host, shelves, hint),
-                            max_tokens=40)
+        res = memo.generate(backend, msgs, max_tokens=40)
     except ProviderError:
         return None
     got = parse(res.text, shelves)
-    return (*got, f"{res.backend}:{res.model}") if got else None
+    if not got:
+        memo.discard(backend, msgs, max_tokens=40)
+        return None
+    return (*got, f"{res.backend}:{res.model}")
 
 
 def decide(backend, title, body, intent, host, shelves) -> tuple[str, str, str, str | None]:

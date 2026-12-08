@@ -135,6 +135,7 @@ def _ask(backend, msgs, schema, lenient=False, profile=None):
         obj, err = parse_reply(res.text, schema, lenient, profile)
         if err is None:
             return obj, res
+        memo.discard(backend, msgs, json_schema=schema, max_tokens=REPLY_TOKENS)
         msgs = [*msgs, {"role": "assistant", "content": res.text},
                 {"role": "user", "content": f"Your reply was invalid ({err}). "
                                             "Reply with ONLY valid JSON matching the schema."}]
