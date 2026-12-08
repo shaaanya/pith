@@ -38,9 +38,28 @@ def _num(name: str) -> int:
     return int(re.search(r"(\d+)\.xml$", name).group(1))
 
 
+def _table_text(tbl: ET.Element, ns: str) -> str:
+    """A table as tab-separated rows (cells with several paragraphs joined by a space); rows with no text
+    are dropped."""
+    rows = []
+    for tr in tbl.iter(ns + "tr"):
+        cells = [" ".join(t for t in ("".join(x.text or "" for x in p.iter(ns + "t")).strip()
+                                      for p in tc.iter(ns + "p")) if t)
+                 for tc in tr.findall(ns + "tc")]
+        if any(cells):
+            rows.append("\t".join(cells))
+    return "\n".join(rows)
+
+
+def _tables(root: ET.Element, ns: str, prefix: str = "") -> list[tuple[str, str]]:
+    found = [_table_text(t, ns) for t in root.iter(ns + "tbl")]
+    return [(f"{prefix}table={k}", t) for k, t in enumerate((t for t in found if t), 1)]
+
+
 def _docx(b: _Budget) -> list[tuple[str, str]]:
     lines = []
-    for p in b.xml("word/document.xml").iter(W + "p"):
+    root = b.xml("word/document.xml")
+    for p in root.iter(W + "p"):
         text = "".join(t.text or "" for t in p.iter(W + "t")).strip()
         if not text:
             continue
@@ -48,7 +67,7 @@ def _docx(b: _Budget) -> list[tuple[str, str]]:
         m = (re.fullmatch(r"(?:Heading|heading)(\d)", st.get(W + "val", ""))
              if st is not None else None)
         lines.append(f"{'#' * int(m.group(1))} {text}" if m else text)
-    return [("document", "\n\n".join(lines))]
+    return [("document", "\n\n".join(lines))] + _tables(root, W)
 
 
 RELNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -84,9 +103,10 @@ def _pptx(b: _Budget) -> list[tuple[str, str]]:
         pass
     out = []
     for n in names:
-        paras = ["".join(t.text or "" for t in p.iter(A + "t")).strip()
-                 for p in b.xml(n).iter(A + "p")]
+        root = b.xml(n)
+        paras = ["".join(t.text or "" for t in p.iter(A + "t")).strip() for p in root.iter(A + "p")]
         out.append((f"slide={_num(n)}", "\n\n".join(p for p in paras if p)))
+        out += _tables(root, A, f"slide={_num(n)};")
     return out
 
 
