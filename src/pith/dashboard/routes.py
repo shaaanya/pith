@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import unquote
 
-from pith import settings
+from pith import access, settings
 from pith.dashboard import api, capabilities, channels_api, stream
 
 RESPONDED = object()  # sentinel: the handler already sent its own response
@@ -48,6 +48,19 @@ def _ask(h, svc, _x, _q):
     return RESPONDED
 
 
+def _list(q, key):
+    return tuple(v for v in q.get(key, "").split(",") if v)
+
+
+def _search(_h, svc, _x, q):
+    """Search; `shelf` and `ids` (comma lists) and `group` scope it like `access.Scope`."""
+    _, ids = access.resolve(svc, access.Scope(
+        shelves=_list(q, "shelf"), group=q.get("group") or None,
+        item_ids=_list(q, "ids") if q.get("ids") else None))
+    return api.search(svc, q.get("q", ""), {k: q.get(k) for k in ("kind", "topic", "provenance")},
+                      item_ids=ids)
+
+
 def _config_save(h, svc, _x, _q):
     new = settings.save(svc.cfg, h.json_body())
     h.server.apply_config(new)
@@ -83,8 +96,7 @@ ROUTES: tuple[Route, ...] = (
     Route("inbox.clarify", "POST", rf"/api/inbox/{_ID}/clarify", _clarify),
     Route("inbox.attach", "POST", rf"/api/inbox/{_ID}/attach",
           lambda h, s, x, q: api.attach(s, x[1], h.submission())),
-    Route("search.get", "GET", "/api/search", lambda h, s, x, q: api.search(
-        s, q.get("q", ""), {k: q.get(k) for k in ("kind", "topic", "provenance")}), strict=False),
+    Route("search.get", "GET", "/api/search", _search, strict=False),
     Route("library.get", "GET", "/api/library", lambda h, s, x, q: api.library(
         s, q, int(q["limit"]) if q.get("limit", "").isdigit() else 40), strict=False),
     Route("ask.post", "POST", "/api/ask", _ask, strict=False),
