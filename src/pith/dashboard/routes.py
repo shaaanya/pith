@@ -42,9 +42,10 @@ def _clarify(h, svc, x, _q):
 def _ask(h, svc, _x, _q):
     body = h.json_body()
     q = body.get("q") if isinstance(body, dict) else None
+    scope = access.scope_from(body.get("scope") if isinstance(body, dict) else None)
     if not stream.wants_stream(h):
-        return api.ask(svc, q)
-    stream.ask(h, svc, q)
+        return api.ask(svc, q, scope)
+    stream.ask(h, svc, q, scope)
     return RESPONDED
 
 

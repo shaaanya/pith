@@ -551,9 +551,9 @@ def ask_view(s, a) -> dict:
     return d
 
 
-def ask(s, q) -> dict:
-    """Answer a question from cited excerpts."""
-    return ask_view(s, ask_mod.ask(s, ask_question(q)))
+def ask(s, q, scope=None) -> dict:
+    """Answer a question from cited excerpts, inside `scope` (an `access.Scope`) when given."""
+    return ask_view(s, ask_mod.ask(s, ask_question(q), scope=scope))
 
 
 # ---- library views

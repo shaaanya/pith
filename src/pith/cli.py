@@ -230,11 +230,6 @@ def _cite_line(n, title, url, locator):
     return " \u2014 ".join([f"[{n}] {display_title(title)}", *(p for p in (url, locator) if p)])
 
 
-def _scope(a):
-    from pith.access import Scope
-    return Scope(shelves=tuple(a.shelf or ()), group=a.group, topic=a.topic)
-
-
 def _search(a):
     from pith import access
     try:
@@ -248,6 +243,18 @@ def _search(a):
         print(f"{cite}\n    {h.item_id or 'segment'} [{h.kind}/{h.provenance}] {h.snippet}")
     if r.egress:
         print(f"egress: text sent to remote backend(s): {', '.join(r.egress)}", file=sys.stderr)
+
+
+def _csv(v):
+    """Comma lists and repeated flags both work: `--shelf a,b` and `--shelf a --shelf b`."""
+    return [x for item in ([v] if isinstance(v, str) else v or []) for x in item.split(",") if x] or None
+
+
+def _scope(a):
+    from pith import access
+    return access.scope_from({"shelves": _csv(a.shelf), "group": a.group, "topic": a.topic,
+                              "kind": getattr(a, "kind", None), "since": getattr(a, "since", None),
+                              "item_ids": _csv(getattr(a, "ids", None))})
 
 
 def _mcp(a):
@@ -274,7 +281,11 @@ def _mcp(a):
 
 def _ask(a):
     from pith.retrieval.ask import ask
-    ans = ask(_services(a), " ".join(a.question), limit=a.k, retrieval_only=a.retrieval_only)
+    try:
+        ans = ask(_services(a), " ".join(a.question), limit=a.k, retrieval_only=a.retrieval_only,
+                  scope=_scope(a))
+    except KeyError as e:
+        sys.exit(f"error: unknown shelf or group {e}")
     if a.json:
         print(json.dumps(ans.to_dict(), indent=2))
         return
@@ -284,6 +295,9 @@ def _ask(a):
               "interpretation, not source text)")
     if ans.message:
         print(ans.message)
+    for v in ans.verification:
+        if v["note"]:
+            print(f"  ({v['note']}: {v['text'][:80]})")
     for e in ans.retrieved:
         print(_cite_line(e.n, e.title, e.deep_link or e.url, e.locator))
     for w in ans.warnings:
@@ -593,7 +607,7 @@ def _arg(*flags, **kw):
 _PORT = _arg("--port", type=int, default=8777)
 _ONCE = _arg("--once", action="store_true")
 _JSON = _arg("--json", action="store_true")
-_SCOPE = [_arg("--shelf", action="append", help="only this shelf id (repeatable)"),
+_SCOPE = [_arg("--shelf", action="append", help="only notes on these shelf ids (comma list or repeat)"),
           _arg("--group", help="only this desk group id"), _arg("--topic", help="only this topic")]
 # subcommand -> (handler, arguments)
 COMMANDS = {
@@ -614,7 +628,11 @@ COMMANDS = {
                          _arg("--mode", choices=["fts", "hybrid"], default="hybrid"), *_SCOPE]),
     "ask": (_ask, [_arg("question", nargs="+"), _JSON, _arg("--k", type=int, default=8),
                    _arg("--retrieval-only", action="store_true",
-                        help="numbered excerpts only; call no answer backend (host-agent mode)")]),
+                        help="numbered excerpts only; call no answer backend (host-agent mode)"),
+                   *_SCOPE,
+                   _arg("--kind", help="only notes of this kind"),
+                   _arg("--since", help="only notes created at or after this timestamp"),
+                   _arg("--ids", help="only these item ids (comma list)")]),
     "mcp": (_mcp, _SCOPE),
     "host-prompt": (_host_prompt, [_arg("id", help="source id"),
                                    _arg("--ack-host", action="store_true",

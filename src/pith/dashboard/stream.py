@@ -12,6 +12,7 @@ import select
 import socket
 import sys
 
+from pith import access
 from pith.dashboard import api
 from pith.retrieval import ask as ask_mod
 
@@ -56,14 +57,17 @@ class _Lines:  # pylint: disable=too-few-public-methods  # one-method line write
         return not self.ok
 
 
-def ask(h, svc, q) -> None:
-    """Stream an answer to `q` on handler `h`. ValueError (bad question) is raised before any
-    header is sent, so it still becomes a plain 400."""
+def ask(h, svc, q, scope=None) -> None:
+    """Stream an answer to `q` on handler `h`. ValueError (bad question) and KeyError (unknown
+    shelf or group in `scope`) are raised before any header is sent, so they stay a plain 400
+    or 404."""
     question = api.ask_question(q)
+    if scope is not None:
+        access.resolve(svc, scope)
     h.start_stream(NDJSON)
     out = _Lines(h)
     try:
-        a = ask_mod.retrieve(svc, question)
+        a = ask_mod.retrieve(svc, question, scope=scope)
         if not out.send({"type": "retrieved", **api.ask_view(svc, a)}):
             return
         ask_mod.answer(svc, a, stop=out.gone)
