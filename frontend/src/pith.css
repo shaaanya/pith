@@ -814,6 +814,44 @@ a.sheet.last:hover {
   margin: 0 2px;
 }
 
+/* Ask: where it looks, the line under a sentence that needs a second look, passages as quotes */
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  margin-bottom: 8px;
+}
+.scope .note {
+  margin: 0;
+  padding-block: 12px;
+}
+.note + .ans,
+.ans + .ans,
+.chk + .ans {
+  margin-top: 8px;
+}
+.chk {
+  margin: 2px 0 8px;
+}
+.quote {
+  border-left: 2px solid var(--hair);
+  padding-left: 12px;
+}
+.row .quote.full {
+  max-height: none;
+  margin-top: 4px;
+  font: 400 15px/1.55 var(--font-serif);
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.srcrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+}
+
 /* Empty state steps */
 .steps {
   display: grid;

@@ -203,8 +203,17 @@ const Excerpt = z.object({
   kind: optStr,
   provenance: optStr,
   deep_link: optStr,
+  origin: optStr,
+  origin_label: optStr,
 });
 export type Excerpt = z.infer<typeof Excerpt>;
+/** One sentence of an answer and what the mechanical check found. `support` is deliberately not read. */
+const SentenceCheck = z.object({
+  text: str,
+  cites: z.array(z.number()).default([]),
+  status: str,
+});
+export type SentenceCheck = z.infer<typeof SentenceCheck>;
 export const Answer = z.object({
   question: str,
   mode: str,
@@ -217,6 +226,9 @@ export const Answer = z.object({
   retrieval_mode: optStr,
   warnings: z.array(str).default([]),
   message: optStr,
+  abstained: z.boolean().default(false),
+  verification: z.array(SentenceCheck).default([]),
+  egress: z.array(z.unknown()).default([]),
 });
 export type Answer = z.infer<typeof Answer>;
 /** One line of the streamed Ask reply: the sources first, then the answer, or a final error. */
