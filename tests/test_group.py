@@ -321,3 +321,27 @@ def test_a_pending_connector_job_does_not_block_the_auto_trigger(svc, embed):
     svc.queue.enqueue_delivery(other, did, 1)
     grouping.maybe_organize(svc)
     assert svc.conn.execute("SELECT auto_loose FROM desk_state WHERE singleton=1").fetchone()[0] == 5
+
+
+def test_deleting_notes_keeps_the_desk_consistent(svc, embed):
+    """Deleting drops the notes from their groups, dissolves an auto group left empty, keeps a
+    user group (even empty), and the dissolve moves the revision so a stale save is refused."""
+    from pith.dashboard import api  # pylint: disable=import-outside-toplevel
+    mine = [add(svc, f"mine {i}", 3, i) for i in range(3)]
+    desk.replace(svc.conn, {"revision": 0, "groups": [user_group("mine", mine)]})
+    auto = [add(svc, f"auto {i}", 0, i) for i in range(4)]
+    grouping.organize(svc)
+    api.item_delete(svc, auto[0])
+    marks = ",".join("?" * len(auto))
+    assert svc.conn.execute(f"SELECT COUNT(*) FROM desk_group_items WHERE item_id IN ({marks})",
+                            auto).fetchone()[0] == 3
+    before = desk.read(svc.conn)["revision"]
+    for i in auto[1:]:
+        api.item_delete(svc, i)
+    after = desk.read(svc.conn)
+    assert [g["id"] for g in after["groups"]] == ["mine"] and after["revision"] > before
+    assert svc.conn.execute("SELECT COUNT(*) FROM desk_group_items").fetchone()[0] == 3
+    for i in mine:
+        api.item_delete(svc, i)
+    kept = desk.read(svc.conn)["groups"]
+    assert [(g["id"], g["item_ids"]) for g in kept] == [("mine", [])]

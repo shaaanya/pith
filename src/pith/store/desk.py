@@ -194,6 +194,23 @@ def mark_checked(conn, loose: int) -> None:
         conn.execute("UPDATE desk_state SET auto_loose=? WHERE singleton=1", (loose,))
 
 
+def forget(conn, item_ids: list[str]) -> None:
+    """Drop deleted notes from every group, then dissolve groups Pith made that are left empty.
+    Groups the user made or edited stay, even empty. The revision moves only when a group goes."""
+    if not item_ids:
+        return
+    with transaction(conn):
+        conn.executemany("DELETE FROM desk_group_items WHERE item_id=?", [(i,) for i in item_ids])
+        _drop_empty_auto(conn)
+
+
+def _drop_empty_auto(conn) -> None:
+    gone = conn.execute("DELETE FROM desk_groups WHERE created_by != 'user' AND id NOT IN"
+                        " (SELECT group_id FROM desk_group_items)").rowcount
+    if gone:
+        conn.execute("UPDATE desk_state SET revision=revision+1 WHERE singleton=1")
+
+
 def rebind(conn, replaced_ids: list[str], replacement_id: str | None) -> None:
     """Carry organization across note reprocessing inside the knowledge transaction.
 
@@ -215,3 +232,4 @@ def rebind(conn, replaced_ids: list[str], replacement_id: str | None) -> None:
                 [(r["group_id"], replacement_id, r["position"]) for r in rows])
         conn.execute(f"DELETE FROM desk_group_items WHERE item_id IN ({marks})", replaced_ids)
         conn.execute("UPDATE desk_state SET revision=revision+1 WHERE singleton=1")
+        _drop_empty_auto(conn)

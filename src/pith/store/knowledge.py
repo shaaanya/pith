@@ -260,3 +260,4 @@ def delete_item(conn, item_id) -> None:
         )
         conn.execute("DELETE FROM items_fts WHERE rowid=?", (r["rid"],))
         _purge_links(conn, [item_id])
+        desk.forget(conn, [item_id])
