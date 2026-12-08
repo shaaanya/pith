@@ -12,7 +12,7 @@ from pith.pipeline.extractors.document import extract as extract_document
 from pith.pipeline.parse_limits import ParseLimits
 from pith.pipeline.pdf_tables import find_tables
 from pith.worker import Processed
-from stubs.pdf_builder import build_pdf, lines, table
+from stubs.pdf_builder import build_pdf, lines, table, with_picture
 
 pytestmark = pytest.mark.skipif(shutil.which("pdftotext") is None, reason="poppler is not installed")
 
@@ -177,3 +177,23 @@ def test_tables_two_blank_lines_apart_stay_two():
     wide = [["Name", "Role", "City", "Age"], ["Alice", "Engineer", "Berlin", "31"], ["Bob", "Designer", "Paris", "45"]]
     got = tables_of(table(72, 700, other, col_w=80) + table(72, 700 - 5 * 14, wide, col_w=100))
     assert len(got) == 2
+
+
+def test_big_figure_with_caption_is_image_heavy_but_not_low_text(svc):
+    caption = ["Figure 3: Accuracy of the model against the number of exemplars on five benchmarks."]
+    ex, _ = extract(svc, "f.pdf", with_picture(caption, 468, 400))
+    assert ex.metadata["image_heavy_pages"] == [1] and "low_text_pages" not in ex.metadata
+
+
+def test_small_logo_on_a_text_page_is_not_image_heavy(svc):
+    ex, _ = extract(svc, "l.pdf", with_picture(ONE, 40, 40, x=500, y=720))
+    assert "image_heavy_pages" not in ex.metadata
+
+
+def test_a_hosted_reader_keeps_poppler_image_tools_out_of_the_extractor(svc, monkeypatch):
+    class Reader:
+        def pdf_pages(self, data, limits):
+            return parse_pdf.PdfText(["text " * 20])
+    monkeypatch.setattr(parsers, "reader", Reader())
+    ex, _ = extract(svc, "f.pdf", with_picture(ONE, 468, 400))
+    assert "image_heavy_pages" not in ex.metadata

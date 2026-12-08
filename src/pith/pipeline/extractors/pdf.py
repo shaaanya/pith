@@ -11,6 +11,7 @@ from pith.pipeline import parsers
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
 from pith.pipeline.parse_limits import ParseLimits
+from pith.pipeline.pdf_images import image_heavy_pages
 from pith.pipeline.parse_pdf import (  # pylint: disable=unused-import
     NO_READER, parse_pdf_pages, parse_pdf_text)
 
@@ -116,6 +117,8 @@ def extract(ctx: ExtractCtx) -> Extracted:
     if sections:
         low = [i for i, t in enumerate(pages, 1) if len(t.strip()) < LOW_TEXT_CHARS]
         meta |= {"low_text_pages": low} if low else {}
+        heavy = image_heavy_pages(path, LIMITS.max_pages) if parsers.reader is None else []
+        meta |= {"image_heavy_pages": heavy} if heavy else {}
         sections = _with_tables(sections, got.tables)
     if not sections:
         got = _ocr_pages(ctx, path, len(pages))
