@@ -24,6 +24,7 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 
+from pith.retrieval import faithful, support
 from pith.retrieval.search import search_ex
 
 _NUM = r"\d+(?:\s*[-\u2013]\s*\d+)?"  # 3 or 1-3
@@ -31,6 +32,10 @@ _MARK = re.compile(rf"\[({_NUM}(?:\s*,\s*{_NUM})*)\]")
 MAX_ANSWER_TOKENS = 800
 CHARS_PER_TOKEN = 3  # conservative
 MIN_EXCERPT_CHARS = 300
+ABSTAIN_COVERAGE = 0.08  # abstain when the top excerpts cover less of the question than this
+SUPPORT_TOP = 3
+ABSTAIN_MESSAGE = ("Nothing in your notes clearly answers this. These are the closest passages "
+                   "Pith found.")
 _SENT = re.compile(r"(?<=[.!?])\s+")
 SYSTEM = (
     "You answer questions using ONLY the numbered excerpts between <excerpts> and </excerpts>. "
@@ -73,6 +78,9 @@ class Answer:  # pylint: disable=too-many-instance-attributes  # flat result rec
     warnings: list[str] = field(default_factory=list)
     egress: list[str] = field(default_factory=list)
     message: str = ""
+    abstained: bool = False  # the retrieved text does not cover the question: no answer was written
+    support: float | None = None  # share of the question's terms the top excerpts contain
+    verification: list[dict] = field(default_factory=list)  # per-sentence mechanical check
 
     def to_dict(self) -> dict:
         """Plain-dict form for JSON output."""
@@ -171,16 +179,25 @@ def _try_backend(a: Answer, g, ex: list[Excerpt], question: str) -> bool:
     a.mode, a.interpretation, a.citations = "answer", text, used
     a.generated_by = f"{r.backend}:{r.model}"
     a.deep_links = [e.deep_link for e in ex if e.n in used and e.deep_link]
+    a.verification = faithful.check(text, sent)
     a.message = ""
     return True
 
 
-def retrieve(services, question: str, *, limit: int = 8) -> Answer:
-    """Retrieval stage: a retrieval-only `Answer` holding the numbered excerpts; never raises.
+def retrieve(services, question: str, *, limit: int = 8, scope=None) -> Answer:
+    """Retrieval stage: a retrieval-only `Answer` holding the numbered excerpts; never raises
+    (an unknown shelf or group in `scope` raises KeyError, as in `access`).
 
-    `message` is set when retrieval failed or found nothing (there is then nothing to answer)."""
+    `scope` (an `access.Scope`) limits the excerpts to its notes. `message` is set when retrieval
+    failed, found nothing, or the excerpts do not cover the question (`abstained`)."""
     try:
-        res = search_ex(services, question, limit=limit)
+        if scope is None:
+            res = search_ex(services, question, limit=limit)
+        else:
+            from pith import access  # pylint: disable=import-outside-toplevel,cyclic-import  # access imports this module
+            res = access.search(services, question, scope, limit)
+    except KeyError:
+        raise
     except Exception as e:  # pylint: disable=broad-exception-caught  # retrieval must not crash the CLI
         return Answer(question, "retrieval-only", [],
                       message=f"retrieval failed: {type(e).__name__}: {e}")
@@ -191,13 +208,19 @@ def retrieve(services, question: str, *, limit: int = 8) -> Answer:
                warnings=list(res.warnings), egress=list(res.egress))
     if not ex:
         a.message = "no matching excerpts found"
+        return a
+    a.support = round(support.coverage(question, [e.text for e in ex[:SUPPORT_TOP]]), 2)
+    # a hit found by meaning may share no word with the question, so word overlap proves nothing then
+    by_meaning = any("meaning" in h.matched_by for h in res.hits[:SUPPORT_TOP])
+    if a.support < ABSTAIN_COVERAGE and not by_meaning:
+        a.abstained, a.message = True, ABSTAIN_MESSAGE
     return a
 
 
 def answer(services, a: Answer, *, stop: Callable[[], bool] | None = None) -> Answer:
     """Generation stage: fill the retrieved `a` with a cited answer from the first backend that
     works; never raises. `stop()` is checked before each backend: True ends the attempt."""
-    if not a.retrieved:
+    if not a.retrieved or a.abstained:
         return a
     try:
         gens = services.registry.generators("answer")
@@ -217,9 +240,12 @@ def answer(services, a: Answer, *, stop: Callable[[], bool] | None = None) -> An
     return a
 
 
-def ask(services, question: str, *, limit: int = 8, retrieval_only: bool = False) -> Answer:
+def ask(services, question: str, *, limit: int = 8, retrieval_only: bool = False,
+        scope=None) -> Answer:
     """Answer `question` from saved excerpts; degrades to retrieval-only, never raises.
 
-    `retrieval_only` never calls a generator (host-agent mode: the caller writes the answer)."""
-    a = retrieve(services, question, limit=limit)
+    `retrieval_only` never calls a generator (host-agent mode: the caller writes the answer).
+    `scope` limits the excerpts to an `access.Scope`; this is the one entry the CLI and the
+    dashboard routes share."""
+    a = retrieve(services, question, limit=limit, scope=scope)
     return a if retrieval_only else answer(services, a)

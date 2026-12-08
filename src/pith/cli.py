@@ -242,9 +242,23 @@ def _search(a):
         print(f"egress: text sent to remote backend(s): {', '.join(r.egress)}", file=sys.stderr)
 
 
+def _csv(v):
+    return [x for x in (v or "").split(",") if x] or None
+
+
+def _scope(a):
+    from pith import access
+    return access.scope_from({"shelves": _csv(a.shelf), "group": a.group, "topic": a.topic,
+                              "kind": a.kind, "since": a.since, "item_ids": _csv(a.ids)})
+
+
 def _ask(a):
     from pith.retrieval.ask import ask
-    ans = ask(_services(a), " ".join(a.question), limit=a.k, retrieval_only=a.retrieval_only)
+    try:
+        ans = ask(_services(a), " ".join(a.question), limit=a.k, retrieval_only=a.retrieval_only,
+                  scope=_scope(a))
+    except KeyError as e:
+        sys.exit(f"error: unknown shelf or group {e}")
     if a.json:
         print(json.dumps(ans.to_dict(), indent=2))
         return
@@ -254,6 +268,9 @@ def _ask(a):
               "interpretation, not source text)")
     if ans.message:
         print(ans.message)
+    for v in ans.verification:
+        if v["note"]:
+            print(f"  ({v['note']}: {v['text'][:80]})")
     for e in ans.retrieved:
         print(_cite_line(e.n, e.title, e.deep_link or e.url, e.locator))
     for w in ans.warnings:
@@ -582,7 +599,13 @@ COMMANDS = {
                          _arg("--mode", choices=["fts", "hybrid"], default="hybrid")]),
     "ask": (_ask, [_arg("question", nargs="+"), _JSON, _arg("--k", type=int, default=8),
                    _arg("--retrieval-only", action="store_true",
-                        help="numbered excerpts only; call no answer backend (host-agent mode)")]),
+                        help="numbered excerpts only; call no answer backend (host-agent mode)"),
+                   _arg("--shelf", help="only notes on these shelf ids (comma list)"),
+                   _arg("--group", help="only notes in this desk group id"),
+                   _arg("--topic", help="only notes with this topic"),
+                   _arg("--kind", help="only notes of this kind"),
+                   _arg("--since", help="only notes created at or after this timestamp"),
+                   _arg("--ids", help="only these item ids (comma list)")]),
     "host-prompt": (_host_prompt, [_arg("id", help="source id"),
                                    _arg("--ack-host", action="store_true",
                                         help="the host agent's model may see this text")]),

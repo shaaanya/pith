@@ -26,6 +26,27 @@ class Scope:  # pylint: disable=too-many-instance-attributes  # one flat filter
     item_ids: tuple[str, ...] | None = None
 
 
+def scope_from(raw) -> Scope | None:
+    """A `Scope` from a request or CLI mapping (`shelves`, `group`, `topic`, `kind`, `since`,
+    `item_ids`), or None when it restricts nothing. ValueError for a wrong type."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("scope must be an object")
+    lists = {}
+    for key in ("shelves", "item_ids"):
+        v = raw.get(key)
+        if v is not None and not (isinstance(v, (list, tuple))
+                                  and all(isinstance(x, str) for x in v)):
+            raise ValueError(f"scope.{key} must be a list of strings")
+        lists[key] = tuple(v) if v is not None else None
+    one = {k: raw.get(k) or None for k in ("group", "topic", "kind", "since")}
+    if any(v is not None and not isinstance(v, str) for v in one.values()):
+        raise ValueError("scope fields group, topic, kind and since must be strings")
+    scope = Scope(shelves=lists["shelves"] or (), item_ids=lists["item_ids"], **one)
+    return None if scope == Scope() else scope
+
+
 def resolve(svc, scope: Scope | None) -> tuple[dict, frozenset | None]:
     """-> (search filters, item-id restriction or None). Shelf, group and explicit ids narrow to
     one id set; topic, kind and since stay equality filters. KeyError for an unknown shelf or group."""
