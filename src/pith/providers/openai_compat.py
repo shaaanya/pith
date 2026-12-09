@@ -3,8 +3,8 @@
 Spec keys: type = "openai_compat"; base_url (required, e.g. http://localhost:11434/v1);
 model (required); api_key_env (env var NAME holding the key, optional); locality
 ("local"|"remote"; default: local for a loopback host, remote for any other host);
-embed_model (enables embeddings); timeout (seconds, default 120); capabilities (list of extra
-Capabilities field names: json_mode, transcribe, vision, rerank, embeddings; "text" is always on;
+embed_model (enables embeddings); timeout (seconds, default 120; the whole call, not each read);
+capabilities (list of extra Capabilities field names: json_mode, transcribe, vision, rerank, embeddings; "text" is always on;
 "ocr" is rejected, there is no OpenAI-wire OCR call); transcribe_model, vision_model,
 rerank_model (each defaults to model); context_window.
 json_mode declared -> response_format json_schema; otherwise the schema is put in the prompt.
@@ -23,7 +23,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from .locality import opener, resolve
+from .deadline import fetch
+from .locality import resolve
 from .ports import (
     Capabilities,
     CapabilityError,
@@ -100,8 +101,7 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         req = urllib.request.Request(self.base_url + path, data=body, method="POST",
                                      headers={"Content-Type": content_type, **self._headers()})
         try:
-            with opener(self.locality == "local").open(req, timeout=self.timeout) as r:
-                return json.loads(r.read())
+            return json.loads(fetch(req, self.locality == "local", self.timeout))
         except urllib.error.HTTPError as e:
             raise self._http_error(e) from e
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as e:
@@ -175,8 +175,7 @@ class OpenAICompatBackend:  # pylint: disable=too-many-instance-attributes  # pl
         req = urllib.request.Request(root + "/api/chat", data=json.dumps(body).encode(),
                                      method="POST", headers={"Content-Type": "application/json"})
         try:
-            with opener(self.locality == "local").open(req, timeout=self.timeout) as r:
-                data = json.loads(r.read())
+            data = json.loads(fetch(req, self.locality == "local", self.timeout))
             text = data["message"]["content"]
         except urllib.error.HTTPError as e:
             raise self._http_error(e) from e
