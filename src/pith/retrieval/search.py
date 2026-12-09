@@ -235,9 +235,35 @@ def _vector_lists(services, query, filters, res):
             [segs[i] for i, _ in sv if i in segs][:CANDIDATES])
 
 
+_TABLE_LOC = re.compile(r"page=(\d+);table=\d+")
+TWIN_OVERLAP = 0.6  # share of the table's words the page passage repeats, and of the passage that is table
+
+
+def _without_table_twins(hits):
+    """A PDF table is indexed twice: as its own passage (rows intact) and inside the page text (column by
+    column). When both rank, keep the table and drop the page passages that are mostly that table, so the same cells
+    are not offered twice and do not use up the per-source cap."""
+    tables = {}
+    for h in hits:
+        m = _TABLE_LOC.fullmatch(h.locator or "")
+        if m and h.segment_id is not None:
+            tables.setdefault((h.source_id, f"page={m.group(1)}"), set()).update(_TOKEN.findall(h.text))
+    if not tables:
+        return hits
+
+    def twin(h):
+        words = tables.get((h.source_id, h.locator))
+        if not words or h.segment_id is None:
+            return False
+        page = set(_TOKEN.findall(h.text))
+        shared = len(words & page)
+        return shared >= TWIN_OVERLAP * len(words) and shared >= TWIN_OVERLAP * len(page)  # mostly the table
+    return [h for h in hits if not twin(h)]
+
+
 def _cap_per_source(hits, cap):
     n, out = {}, []
-    for h in hits:
+    for h in _without_table_twins(hits):
         key = h.source_id or id(h)
         if n.get(key, 0) < cap:
             n[key] = n.get(key, 0) + 1

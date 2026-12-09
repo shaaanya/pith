@@ -11,6 +11,7 @@ from pith.pipeline import parsers
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
 from pith.pipeline.parse_limits import ParseLimits
+from pith.pipeline.pdf_images import image_heavy_pages
 from pith.pipeline.parse_pdf import (  # pylint: disable=unused-import
     NO_READER, parse_pdf_pages, parse_pdf_text)
 
@@ -20,6 +21,7 @@ LIMITS = ParseLimits()
 
 MAX_OCR_PAGES = 30   # tesseract is ~2-5 s a page; the job heartbeat keeps the lease alive meanwhile
 OCR_DPI = 200  # tesseract wants 200-300; real scans embed that much
+LOW_TEXT_CHARS = 40  # a page with less text than this is mostly picture: a candidate for vision later
 
 
 _OCR_EXT = {".jpg", ".png", ".tif"}
@@ -72,6 +74,19 @@ def _ocr_pages(ctx: ExtractCtx, path, total: int) -> tuple[list[str], str] | str
         return [(ocr.read(img) or "") for img in images], cut
 
 
+def _with_tables(sections: list[tuple[str, str]], tables: list[tuple[int, str]]) -> list[tuple[str, str]]:
+    """Each table as its own section `page=N;table=K` right after its page, so `page=N` still resolves."""
+    by_page: dict[int, list[str]] = {}
+    for n, t in tables:
+        by_page.setdefault(n, []).append(t)
+    out = []
+    for loc, text in sections:
+        out.append((loc, text))
+        n = int(loc.removeprefix("page="))
+        out += [(f"{loc};table={k}", t) for k, t in enumerate(by_page.get(n, []), 1)]
+    return out
+
+
 def available() -> bool:
     """True when pypdf imports or pdftotext is on PATH."""
     try:
@@ -99,6 +114,12 @@ def extract(ctx: ExtractCtx) -> Extracted:
     sections = [(f"page={i}", t.replace("\x00", "").strip())
                 for i, t in enumerate(pages, 1) if t.strip()]
     meta = {"pages": len(pages)} | ({"truncated": True} if got.truncated else {})
+    if sections:
+        low = [i for i, t in enumerate(pages, 1) if len(t.strip()) < LOW_TEXT_CHARS]
+        meta |= {"low_text_pages": low} if low else {}
+        heavy = image_heavy_pages(path, LIMITS.max_pages) if parsers.reader is None else []
+        meta |= {"image_heavy_pages": heavy} if heavy else {}
+        sections = _with_tables(sections, got.tables)
     if not sections:
         got = _ocr_pages(ctx, path, len(pages))
         if isinstance(got, str):
