@@ -1,4 +1,4 @@
-import { Paperclip, X } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { useToast } from "@/components/toast";
 import { Button, Label, Textarea, Input } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useSubmit } from "@/lib/queries";
+import { clipboardFiles, FileChips, isEditable } from "./capture-files";
 
 const Schema = z.object({
   text: z.string().trim().max(200_000, "That is too long to save in one go."),
@@ -30,6 +31,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const submit = useSubmit();
   const toast = useToast();
   const [draft, setDraft] = useState("");
+  const [draftFiles, setDraftFiles] = useState<File[]>([]);
   const [params, setParams] = useSearchParams();
 
   // `#/?save=<link>` (the bookmarklet) only fills the dialog: any site can open it, so saving takes a click.
@@ -87,11 +89,33 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     };
   }, [saveFiles]);
 
+  // Paste outside any field: open the dialog filled with what was pasted. Saving still takes a click.
+  useEffect(() => {
+    if (isOpen) return;
+    const paste = (e: ClipboardEvent) => {
+      if (isEditable(e.target)) return;
+      const files = clipboardFiles(e.clipboardData);
+      const text = e.clipboardData?.getData("text/plain").trim() ?? "";
+      if (!files.length && !text) return;
+      e.preventDefault();
+      setDraft(text);
+      setDraftFiles(files);
+      setOpen(true);
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  }, [isOpen]);
+
   const value = useMemo(() => ({ open: () => setOpen(true), saveFiles, saveText }), [saveFiles, saveText]);
   return (
     <Ctx.Provider value={value}>
       {children}
-      <CaptureDialog open={isOpen} draft={draft} onOpenChange={(o) => (setOpen(o), o || setDraft(""))} />
+      <CaptureDialog
+        open={isOpen}
+        draft={draft}
+        draftFiles={draftFiles}
+        onOpenChange={(o) => (setOpen(o), o || (setDraft(""), setDraftFiles([])))}
+      />
       {dragging && (
         <div
           aria-hidden
@@ -104,7 +128,17 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function CaptureDialog({ open, draft, onOpenChange }: { open: boolean; draft: string; onOpenChange: (o: boolean) => void }) {
+function CaptureDialog({
+  open,
+  draft,
+  draftFiles,
+  onOpenChange,
+}: {
+  open: boolean;
+  draft: string;
+  draftFiles: File[];
+  onOpenChange: (o: boolean) => void;
+}) {
   const { saveFiles, saveText } = useCapture();
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -121,6 +155,10 @@ function CaptureDialog({ open, draft, onOpenChange }: { open: boolean; draft: st
   useEffect(() => {
     if (draft) form.setValue("text", draft);
   }, [draft, form]);
+
+  useEffect(() => {
+    if (open && draftFiles.length) setFiles((f) => [...f, ...draftFiles.filter((d) => !f.includes(d))]);
+  }, [open, draftFiles]);
 
   const onSubmit = form.handleSubmit(async (v) => {
     if (!v.text && files.length === 0) {
@@ -142,7 +180,16 @@ function CaptureDialog({ open, draft, onOpenChange }: { open: boolean; draft: st
       title="Save something"
       description="Paste a link or text, or attach a file. Pith reads it in the background."
     >
-      <form onSubmit={onSubmit} className="space-y-3.5">
+      <form
+        onSubmit={onSubmit}
+        className="space-y-3.5"
+        onPaste={(e) => {
+          const pasted = clipboardFiles(e.clipboardData);
+          if (!pasted.length) return;
+          e.preventDefault();
+          setFiles((f) => [...f, ...pasted]);
+        }}
+      >
         <div>
           <Label htmlFor="cap-text">Link or text</Label>
           <Textarea
@@ -156,6 +203,7 @@ function CaptureDialog({ open, draft, onOpenChange }: { open: boolean; draft: st
             }}
             {...form.register("text")}
           />
+          <p className="mt-1 text-[12.5px] text-mut">Paste or drop a link, text or image.</p>
           {form.formState.errors.text && <p className="mt-1 text-[13px] text-bad">{form.formState.errors.text.message}</p>}
         </div>
         <div>
@@ -176,23 +224,7 @@ function CaptureDialog({ open, draft, onOpenChange }: { open: boolean; draft: st
           <Button onClick={() => picker.current?.click()}>
             <Paperclip className="size-4" aria-hidden /> Attach files
           </Button>
-          {files.length > 0 && (
-            <ul className="mt-2 space-y-1">
-              {files.map((f, i) => (
-                <li key={`${f.name}-${i}`} className="flex items-center justify-between rounded-md bg-panel px-2.5 py-1 text-[13px]">
-                  <span className="truncate">{f.name}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${f.name}`}
-                    className="text-mut hover:text-ink"
-                    onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <FileChips files={files} onRemove={(i) => setFiles(files.filter((_, j) => j !== i))} />
         </div>
         <div className="flex items-center justify-between pt-1">
           <span className="text-[12.5px] text-mut">⌘↵ to save</span>
