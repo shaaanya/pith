@@ -5,7 +5,7 @@ _PAGE = re.compile(r"page=(\d+)")
 
 
 def _covered(sections) -> set[int]:
-    """Pages that an OCR or vision reading of the page itself covers (locator token `ocr`/`vision`)."""
+    """Pages that an OCR or vision reading of the page covers (locator token `ocr` or `vision`)."""
     out = set()
     for loc, _ in sections or []:
         m = _PAGE.match(loc)
@@ -30,13 +30,13 @@ def _spans(pages: list[int]) -> list[str]:
 
 
 def unread_pages(metadata, sections) -> list[int]:
-    """Pages the extractor flagged (little text, or mostly picture) that no OCR or vision reading covered."""
+    """Pages flagged as little text or mostly picture that no OCR or vision reading covered."""
     flagged = {*metadata.get("low_text_pages", []), *metadata.get("image_heavy_pages", [])}
     return sorted(flagged - _covered(sections))
 
 
 def unread_line(pages: list[int]) -> str | None:
-    """"Pages 4 and 7 may hold pictures or scanned text that were not read.", or None when no page."""
+    """The one-sentence limit for these pages, or None when there are none."""
     if not pages:
         return None
     parts = _spans(pages)
