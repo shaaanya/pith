@@ -69,5 +69,6 @@ def test_long_scans_are_cut_and_the_note_says_so(svc, monkeypatch, tmp_path):
     monkeypatch.setattr(svc.registry, "first", lambda cap: FakeOcr() if cap == "ocr" else None)
     assert isinstance(runner.process(svc, submit(svc)), Processed)
     from types import SimpleNamespace
-    ex = SimpleNamespace(metadata={"ocr": True, "ocr_note": "OCR read the first 2 of 40 pages"}, timed=None)
+    ex = SimpleNamespace(metadata={"ocr": True, "ocr_note": "OCR read the first 2 of 40 pages"}, timed=None,
+                        sections=None)
     assert runner._limits(ex, "pdf") == ["OCR read the first 2 of 40 pages"]

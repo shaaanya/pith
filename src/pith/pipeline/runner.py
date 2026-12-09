@@ -17,6 +17,7 @@ from pith.pipeline.detect import detect
 from pith.pipeline import dedupe, entities, evidence, group, note, place, provenance, shapes, triage
 from pith.providers import egress
 from pith.pipeline.distill import WaitingForAI, distill
+from pith.pipeline.page_limits import unread_line, unread_pages
 from pith.pipeline.schemas import profile_for
 from pith.pipeline.extractors.base import (
     EXTRACTORS,
@@ -105,6 +106,8 @@ def _limits(ex, ct):
         out.append("Video frames could not be analysed")
     elif ct == "video" and not ex.sections:
         out.append("Only speech and the caption were read; on-screen content was not analysed")
+    if ct == "pdf" and (line := unread_line(unread_pages(ex.metadata, ex.sections))):
+        out.append(line)
     if ex.metadata.get("ocr"):
         out.append(ex.metadata.get("ocr_note") or "Text was read by OCR and may contain mistakes")
     return out
