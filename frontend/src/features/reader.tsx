@@ -33,14 +33,18 @@ export function deepLink(platform: string | null | undefined, url: string | null
   return base;
 }
 
-const niceLocator = (l: string) => {
+export const niceLocator = (l: string) => {
+  const ai = l.split(";").includes("vision") ? "AI reading, not checked" : "";
   const t = /^t=(\d+(?:\.\d+)?)/.exec(l);
-  if (t) {
-    const s = Math.floor(Number(t[1]));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  }
   const p = /^page=(\d+)/.exec(l);
-  if (p) return `p. ${p[1]}`;
+  const where = t
+    ? `${Math.floor(Math.floor(Number(t[1])) / 60)}:${String(Math.floor(Number(t[1])) % 60).padStart(2, "0")}`
+    : p
+      ? `p. ${p[1]}`
+      : "";
+  if (ai) return where ? `${where} · ${ai}` : ai;
+  if (where) return where;
+  if (l === "ocr") return "text in the picture";
   return l.startsWith("char=") ? "passage" : l;
 };
 

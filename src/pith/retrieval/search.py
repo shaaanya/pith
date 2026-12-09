@@ -103,10 +103,16 @@ _LIVE_SOURCE = (" AND NOT (EXISTS (SELECT 1 FROM knowledge_items x WHERE x.sourc
                 " AND x.deleted_at IS NULL))")
 
 
+# a machine reading of a picture, page or frame (locator token `vision`) is an unverified interpretation
+_NOT_INTERPRETATION = " AND instr(';' || g.locator || ';', ';vision;') = 0"
+
+
 def _seg_where(filters):
     """`since` = ingestion time: items use created_at, raw segments use their source's
-    fetched_at."""
+    fetched_at. Machine readings of visuals are left out unless `interpretations` is set."""
     where, args = _LIVE_SOURCE, []
+    if not filters.get("interpretations"):
+        where += _NOT_INTERPRETATION
     if "platform" in filters:
         where += " AND s.platform=?"
         args.append(filters["platform"])
@@ -315,15 +321,19 @@ def _fused(services, match, filters, vec, per_source):
 
 def search_ex(services, query: str, *, limit: int = 10,  # pylint: disable=too-many-arguments  # public keyword-only search options
               filters: dict | None = None, mode: str = "hybrid",
-              per_source: int = PER_SOURCE_CAP, item_ids=None) -> SearchResult:
+              per_source: int = PER_SOURCE_CAP, item_ids=None,
+              interpretations: bool = False) -> SearchResult:
     """Search saved knowledge; never raises for an unavailable optional stage. `item_ids`
     (None = no restriction, empty = nothing) limits results to those items and excludes raw
-    segments."""
+    segments. `interpretations` also returns machine readings of visuals (off by default: they
+    are unverified and never feed factual retrieval)."""
     res = SearchResult([])
     if item_ids is not None and not item_ids:
         return res
     match = fts_query(query)
     filters = {k: v for k, v in (filters or {}).items() if v}
+    if interpretations:
+        filters["interpretations"] = True
     if item_ids is not None:
         filters["item_ids"] = frozenset(item_ids)
     if filters.get("kind") == "segment":  # raw source passages only, by keyword

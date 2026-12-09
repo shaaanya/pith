@@ -210,7 +210,7 @@ def test_frames_only_with_vision_and_short_transcript(env, tmp_path):
     v = Vision()
     ex = media.extract(file_ctx(env, tmp_path, mp4, transcribe=Transcriber(), describe=v))
     assert len(v.calls) == 1 and 2 <= len(v.calls[0]) <= 3  # 7s at fps=1/3 -> frames at 0,3,6
-    assert any("a test pattern" in t.text for t in ex.timed) and ex.content_type == "video"
+    assert any("a test pattern" in b for _, b in ex.sections) and ex.content_type == "video"
     # long transcript: no frames
     v2 = Vision()
     long = Transcriber([TimedText(0, 5, "x" * 250)])
@@ -249,7 +249,7 @@ def test_url_video_download_for_frames(env, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_YTDLP_VIDEO", str(make_media(tmp_path, "mp4")))
     v = Vision()
     ex = media.extract(url_ctx(env, transcribe=Transcriber(), describe=v))
-    assert v.calls and any("a test pattern" in t.text for t in ex.timed)
+    assert v.calls and any("a test pattern" in b for _, b in ex.sections)
     assert not any(Path(d).exists() for d in env.dirs)
 
 
@@ -293,15 +293,14 @@ def test_ffmpeg_frame_failure_contained(env, tmp_path, monkeypatch):
 
 
 @needs_ffmpeg
-def test_visual_item_has_real_range_locator(env, tmp_path):
+def test_visual_reading_is_its_own_vision_section_apart_from_speech(env, tmp_path):
     from pith.pipeline.chunk import chunk_timed
     ex = media.extract(file_ctx(env, tmp_path, make_media(tmp_path, "silent"), describe=Vision()))
-    v = ex.timed[0]
-    assert v.start == 0 and v.end == 7.0 and v.text.startswith("[visual]")
-    loc = chunk_timed(ex.timed)[0][1]
-    assert loc != "t=0-0" and loc.startswith("t=0-")
+    assert not ex.timed and ex.sections == [("t=0;vision", "a test pattern")]
+    assert runner._pieces(ex) == [("a test pattern", "t=0;vision")]  # pylint: disable=protected-access
     ex2 = media.extract(file_ctx(env, tmp_path, make_media(tmp_path, "mp4"), transcribe=Transcriber(), describe=Vision()))
-    assert {t.text for t in ex2.timed} == {"spoken words here", "more talk", "[visual] a test pattern"}
+    assert {t.text for t in ex2.timed} == {"spoken words here", "more talk"}
+    assert ("t=0;vision", "a test pattern") in ex2.sections
     assert chunk_timed(ex2.timed)[0][1] == "t=0-9"
 
 

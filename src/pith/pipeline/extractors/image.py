@@ -34,6 +34,8 @@ def extract(ctx: ExtractCtx) -> Extracted:
         raise NeedsClarificationError("no text found in image", pasteable=True)
     name = real_title(ctx.row["original_filename"]) or None  # "photo.jpg" says nothing; the note names itself
     sections, vision = None, ctx.registry.first("describe") if how == "ocr" else None
+    if how == "vision":
+        sections = [("vision", text)]
     if vision is not None:  # a brief of what the picture is, next to the exact text
         try:
             brief = (memo.describe(vision, [path], _BRIEF, max_tokens=400) or "").replace("\x00", "").strip()

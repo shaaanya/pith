@@ -301,19 +301,16 @@ def _ff(cfg):
     return run
 
 
-def _describe_frames(vision, frames: list[Path], timed: list[TimedText], end: float) -> list[TimedText]:
-    """One vision reading of the kept frames, added as a `[visual]` line over the video's span."""
-    desc = (memo.describe(vision, frames, "Describe what is shown in these video frames, including any "
+def _describe_frames(vision, frames: list[Path]) -> str:
+    """One vision reading of the kept frames; empty when the model gave nothing."""
+    return (memo.describe(vision, frames, "Describe what is shown in these video frames, including any "
                           "visible text.", max_tokens=1000) or "").strip()
-    if not desc:
-        return timed
-    return sorted([*timed, TimedText(0.0, float(end), f"[visual] {desc}")], key=lambda t: t.start)
 
 
 def _add_visual(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: float | None = None):
     """Optional step, never loses `timed`: on-screen text the speech lacks (OCR sections located
-    `t=<s>;ocr`) and, with a vision backend and a short transcript, one description of the kept frames.
-    Returns (timed, sections, error_or_None)."""
+    `t=<s>;ocr`) and, with a vision backend and a short transcript, one description of the kept frames
+    as its own `t=0;vision` section, apart from speech. Returns (timed, sections, error_or_None)."""
     ocr, vision = ctx.registry.first("ocr"), ctx.registry.first("describe")
     describe = vision is not None and sum(len(t.text) for t in timed) < SHORT_TRANSCRIPT
     if ocr is None and not describe:
@@ -326,9 +323,9 @@ def _add_visual(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: f
     if not describe or not found.frames:
         return timed, found.sections, None
     frames = [f for _, f in found.frames[:MAX_FRAMES]]
-    end = duration or found.frames[-1][0] + 1
     try:
-        return _describe_frames(vision, frames, timed, end), found.sections, None
+        desc = _describe_frames(vision, frames)
+        return timed, [*found.sections, ("t=0;vision", desc)] if desc else found.sections, None
     except Exception as e:  # pylint: disable=broad-exception-caught  # the description is optional
         return timed, found.sections, f"{type(e).__name__}: {getattr(e, 'reason', e)}"
 

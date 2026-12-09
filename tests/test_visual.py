@@ -138,7 +138,7 @@ def test_ocr_and_vision_together_keep_both_kinds_apart(env, tmp_path):  # noqa: 
     v = Vision()
     ex = media.extract(ctx_for(env, tmp_path, two_scene_video(tmp_path),
                                ocr=Ocr(["gradient descent update rule"]), describe=v))
-    assert ex.sections and any(t.text.startswith("[visual]") for t in ex.timed) and v.calls
+    assert any(loc == "t=0;vision" for loc, _ in ex.sections) and not any("[visual]" in t.text for t in ex.timed) and v.calls
 
 
 @needs_ffmpeg
