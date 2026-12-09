@@ -1,6 +1,8 @@
 """F3 evidence records on note-v1 units: origin, relation, staleness, edits. No model beyond a stub."""
 import json
 
+import pytest
+
 from pith.dashboard import api
 from pith.domain.models import SegmentIn
 from pith.pipeline import evidence, runner
@@ -46,6 +48,29 @@ def test_origin_from_locator_kind_and_visual_marker():
     assert rec("The demo uses Redis for caching", segs, "video")[0]["origin"] == "asr"
     (v,) = rec("A slide titled Postgres tuning", segs, "video")
     assert v["origin"] == "vision_description"
+
+
+@pytest.mark.parametrize("locator, kind, via, origin", [
+    ("ocr", "", "", "ocr"),
+    ("vision", "", "", "vision_description"),
+    ("t=30;ocr", "video", "", "ocr"),
+    ("t=30;vision", "video", "", "vision_description"),
+    ("page=4;ocr", "pdf", "", "ocr"),
+    ("page=4;vision", "pdf", "", "vision_description"),
+    ("page=4;table=2", "pdf", "", "source_text"),
+    ("page=4", "pdf", "", "source_text"),
+    ("t=30", "video", "", "asr"),
+    ("description", "video", "", "author_caption"),
+    ("char=0-9", "image", "ocr", "ocr"),
+    ("char=0-9", "image", "vision", "vision_description"),
+    ("char=0-9", "video", "", "asr"),
+    ("char=0-9", "audio", "", "asr"),
+    ("char=0-9", "note", "", "user"),
+    ("page=4;ocrx", "pdf", "", "source_text"),
+    ("t=30;visionary", "video", "", "asr"),
+])
+def test_origin_of_reads_whole_locator_tokens(locator, kind, via, origin):
+    assert evidence.origin_of(locator, kind, via) == origin
 
 
 def test_speech_and_frame_keep_their_own_origin_for_one_claim():
@@ -104,3 +129,11 @@ def test_changed_segment_text_marks_records_stale(svc):
     detail = api.item_detail(svc, note["id"])
     assert all(u["evidence"]["state"] == "check" and u["evidence"]["entries"][0]["stale"]
                for u in detail["note"]["units"])
+
+
+def test_deep_link_ignores_the_origin_token():
+    from pith.retrieval.ask import deep_link
+    assert deep_link("youtube", "https://youtu.be/x", "t=30;ocr") == deep_link("youtube", "https://youtu.be/x", "t=30")
+    assert deep_link("youtube", "https://youtu.be/x", "t=30;ocr").endswith("t=30s")
+    assert deep_link("web", "https://e.com/a.pdf", "page=4;vision") == "https://e.com/a.pdf#page=4"
+    assert deep_link("web", "https://e.com/a.pdf", "page=4;table=2") == "https://e.com/a.pdf#page=4"

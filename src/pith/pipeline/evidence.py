@@ -36,16 +36,18 @@ def raw_hash(text):
 
 
 def origin_of(locator, kind="", via=""):
-    """Origin of a segment from its locator, the content type and how an image was read."""
-    if locator == "description":
-        return "author_caption"
-    if locator == "vision":
+    """Origin of a segment from its locator tokens, the content type and how an image was read.
+    Locators are `;`-joined tokens (`t=30;ocr`, `page=4;vision`); whole tokens are matched."""
+    tokens = (locator or "").split(";")
+    if "vision" in tokens:
         return "vision_description"
-    if locator == "ocr":
+    if "ocr" in tokens:
         return "ocr"
+    if "description" in tokens:
+        return "author_caption"
     if kind == "image":
         return "vision_description" if via == "vision" else "ocr"
-    if locator.startswith("t=") or kind in ("video", "audio"):
+    if tokens[0].startswith("t=") or kind in ("video", "audio"):
         return "asr"
     return "user" if kind == "note" else "source_text"
 
