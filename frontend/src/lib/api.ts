@@ -45,7 +45,7 @@ export async function request<S extends z.ZodType>(
   }
   const res = await send(path, init);
   const data = parse(await res.text());
-  if (!res.ok) throw failure(res.status, data);
+  if (!res.ok) throw failure(res.status, data, res.headers.get("X-Request-Id"));
   return check(schema, data, path);
 }
 
@@ -71,10 +71,11 @@ function parse(text: string): unknown {
   }
 }
 
-function failure(status: number, data: unknown): ApiError {
+function failure(status: number, data: unknown, ref: string | null): ApiError {
   const msg = (data as { error?: string } | null)?.error;
   if (status === 401) return new ApiError(401, "Not signed in. Open the address printed by `pith run` again.");
-  return new ApiError(status, msg ?? `Request failed (${status})`);
+  const text = msg ?? `Request failed (${status})`;
+  return new ApiError(status, ref && status >= 500 ? `${text} (ref ${ref})` : text);
 }
 
 function check<S extends z.ZodType>(schema: S, data: unknown, path: string): z.infer<S> {
@@ -102,7 +103,7 @@ export async function stream<S extends z.ZodType>(
     headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
     body: JSON.stringify(body),
   });
-  if (!res.ok || !res.body) throw failure(res.status, parse(await res.text()));
+  if (!res.ok || !res.body) throw failure(res.status, parse(await res.text()), res.headers.get("X-Request-Id"));
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
   const emit = (line: string) => {

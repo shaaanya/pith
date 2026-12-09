@@ -38,6 +38,13 @@ Outcome = Processed | NeedsClarification | Failed
 Processor = Callable[[str], Outcome]
 
 
+def _outcome_label(out: Outcome) -> str:
+    """The outcome for a log line: its name and, for a failure, the error class only (messages can hold user content)."""
+    if isinstance(out, Failed):
+        return "failed " + out.error.split(":", 1)[0]
+    return "processed" if isinstance(out, Processed) else "needs_clarification"
+
+
 class Worker:  # pylint: disable=too-many-instance-attributes  # wiring record
     """Runs one job at a time from the queue, keeping its lease alive meanwhile.
 
@@ -121,6 +128,7 @@ class Worker:  # pylint: disable=too-many-instance-attributes  # wiring record
     def _finish(self, job, out: Outcome) -> None:
         """Job state, inbox status and event commit together or not at all."""
         wid, iid = self.worker_id, job.inbox_id
+        log.info("job %s item %s attempt %d: %s", job.id, iid, job.attempts, _outcome_label(out))
         with transaction(self.conn):
             if isinstance(out, (Processed, NeedsClarification)):
                 if not self.queue.complete(job.id, wid):
