@@ -179,36 +179,67 @@ def _merge(parts):
     return merged
 
 
-def _reduce(backend, system, parts, last):
+class _Trace:  # pylint: disable=too-few-public-methods  # which replies one backend's object came from
+    def __init__(self):
+        self.parts, self.reduce_key, self.sums = [], None, ""
+
+
+def _reduce(backend, system, trace, last):
     """Merge map-phase parts; combine their summaries (falling back to the joined partials)."""
+    parts = [o for o, _ in trace.parts]
     merged = _merge(parts)
-    sums = "\n\n".join(p.get("summary", "") for p in parts if p.get("summary"))
+    sums = trace.sums = "\n\n".join(p.get("summary", "") for p in parts if p.get("summary"))
     if sums:
         ask = "Combine these partial summaries into one summary:\n\n" + sums
         obj, res = _ask(backend, _msgs(system, ask), _SUMMARY_SCHEMA)
         merged["summary"] = obj["summary"] if obj else sums
+        trace.reduce_key = memo.last_key() if obj else None
         last = res or last
     return merged, last
 
 
 def _run_backend(backend, segments, profile, title, user_context):
+    """(object, last GenResult, _Trace of the replies behind the object); object None on failure."""
+    trace = _Trace()
     schema, system = SCHEMAS[profile], system_prompt(profile)
     lenient = backend.type == "heuristic"
     budget = max(500, backend.capabilities.context_window * _CHARS_PER_TOKEN - _OVERHEAD
                  - len(source_block("", title, user_context)))
     def ask(segs):
         user = source_block(_text(segs), title, user_context)
-        return _ask(backend, _msgs(system, user), schema, lenient, profile)
+        obj, res = _ask(backend, _msgs(system, user), schema, lenient, profile)
+        if obj is not None:
+            trace.parts.append((obj, memo.last_key()))
+        return obj, res
 
     if sum(len(s.text) + 2 for s in segments) <= budget:
-        return ask(segments)
-    parts, last = [], None
+        return (*ask(segments), trace)
+    last = None
     for batch in _batches(segments, budget):  # map
         obj, last = ask(batch)
         if obj is None:
-            return None, None
-        parts.append(obj)
-    return _reduce(backend, system, parts, last)
+            return None, None, trace
+    return (*_reduce(backend, system, trace, last), trace)
+
+
+def _culprits(trace, profile, segments, title):
+    """Memo keys of the replies behind an object `normalize` rejected: the parts that fail alone,
+    else the reduce reply when the merge is fine without it, else every reply that fed the merge
+    (a rejection that no single reply explains)."""
+    def rejected(obj):
+        try:
+            normalize(obj, profile, segments, title)
+            return False
+        except (KeyError, TypeError, AttributeError):
+            return True
+
+    bad = [k for o, k in trace.parts if rejected(o)]
+    if bad:
+        return bad
+    if trace.reduce_key and not rejected({**_merge([o for o, _ in trace.parts]),
+                                          "summary": trace.sums}):
+        return [trace.reduce_key]
+    return [k for _, k in trace.parts] + [trace.reduce_key]
 
 
 def _locate(quote, segments):
@@ -286,7 +317,7 @@ def distill(registry, segments, *, profile, title, user_context,  # pylint: disa
         if not fallback and getattr(backend, "type", "") == "heuristic":
             continue
         try:
-            obj, res = _run_backend(backend, segments, profile, title, user_context)
+            obj, res, trace = _run_backend(backend, segments, profile, title, user_context)
         except ProviderError:
             continue
         if obj is None:
@@ -294,6 +325,7 @@ def distill(registry, segments, *, profile, title, user_context,  # pylint: disa
         try:
             cands = normalize(obj, profile, segments, title)
         except (KeyError, TypeError, AttributeError):
+            memo.discard_keys(_culprits(trace, profile, segments, title))
             continue
         return check(cands, segments), f"{res.backend}:{res.model}"
     if not fallback:

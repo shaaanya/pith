@@ -15,6 +15,7 @@ import re
 import time
 import unicodedata
 
+from pith import memo
 from pith.domain.models import Candidate, SegmentIn
 from pith.providers.ports import ProviderError
 
@@ -509,13 +510,22 @@ def _clean_context(ctx):
 
 class _Run:  # pylint: disable=too-few-public-methods  # call accounting for one source
     def __init__(self):
-        self.calls, self.chars, self.t0, self.res = 0, 0, time.monotonic(), None
+        self.calls, self.replayed, self.chars = 0, 0, 0
+        self.t0, self.res, self.keys = time.monotonic(), None, {}
 
     def ask(self, backend, system, user):
-        """One extraction call (+ at most one repair retry inside _ask)."""
-        self.calls += 1
+        """One extraction (+ at most one repair retry inside _ask). `calls` counts real backend
+        calls, `replayed` the replies served from the job memo; `keys` maps each accepted reply
+        object to its memo key."""
         self.chars += len(system) + len(user)
-        obj, res = _ask(backend, _msgs(system, user), SCHEMA)
+        with memo.track() as log:
+            seen = len(log)
+            obj, res = _ask(backend, _msgs(system, user), SCHEMA)
+            made = log[seen:]
+        self.calls += sum(not replayed for _, replayed in made)
+        self.replayed += sum(replayed for _, replayed in made)
+        if obj is not None and made:
+            self.keys[id(obj)] = made[-1][0]
         self.res = res or self.res
         return obj
 
@@ -540,6 +550,15 @@ def _extract_all(run, backend, system, segs, instruction=""):
 
 
 _FOCUS_CHARS = 12_000  # ponytail: beyond this the pass sees only the two best keyword-matching segments
+
+
+def _rejected(run, raw, kept):
+    """Memo keys of the extraction replies verify rejected: those whose every unit was dropped
+    (every reply when nothing was kept)."""
+    if not kept:
+        return list(run.keys.values())
+    used = {u.get("_reply") for u in kept}
+    return [k for k in {u["_reply"] for u in raw if "_reply" in u} if k not in used]
 
 
 def _focus_pass(run, backend, segs, intent, kw):
@@ -599,8 +618,10 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
             if objs is None:
                 continue
             raw = [*({**u, **_norm_unit(u)} for u in pre),
-                   *(_norm_unit(u) for o in objs for u in o.get("units", []))]
+                   *({**_norm_unit(u), "_reply": run.keys[id(o)]} for o in objs
+                     for u in o.get("units", []) if id(o) in run.keys)]
             kept, dropped = verify([u for u in raw if u["text"]], segs)
+            memo.discard_keys(_rejected(run, raw, kept))
             if kind == "image":
                 kept += missing_links(kept, segs, lim)
             if kw:
@@ -635,7 +656,8 @@ def build(registry, segments, *, title="", intent=None, limits=(), kind="", shap
                 and g.strip()] if promised else []
         names = [n for o in objs for n in o.get("entities", [])]
         seen = "\n".join(s.text for s in segments)  # a scoped note still keeps every name findable
-        stats = {"calls": run.calls, "prompt_chars": run.chars, "raw_units": len(raw),
+        stats = {"calls": run.calls, "replayed": run.replayed, "prompt_chars": run.chars,
+                 "raw_units": len(raw),
                  "seconds": round(time.monotonic() - run.t0, 1)}
         return _candidates(title, compose(ctx, kept, intent, gaps, lim, code_blocks(segments), layout),
                            kept, intent, gaps, lim,

@@ -17,6 +17,7 @@ from pith.providers.ports import Described, EmbedResult, GenResult, Usage
 from pith.store.db import transaction
 
 conn_var: ContextVar = ContextVar("memo_conn", default=None)
+log_var: ContextVar = ContextVar("memo_log", default=None)
 MAX_AGE = 7 * 86400
 
 
@@ -25,9 +26,26 @@ def scope(conn: sqlite3.Connection):
     """Let paid calls made in this block (same thread) use the memo of the job being processed."""
     tok = conn_var.set(conn)
     try:
-        yield
+        with track():
+            yield
     finally:
         conn_var.reset(tok)
+
+
+@contextmanager
+def track():
+    """Yield the list that records (key, replayed) of every `generate` reply made in this block
+    (same thread). A tracker already open is shared, so indexes taken with `len()` stay valid."""
+    log = log_var.get()
+    if log is not None:
+        yield log
+        return
+    log = []
+    tok = log_var.set(log)
+    try:
+        yield log
+    finally:
+        log_var.reset(tok)
 
 
 def get_or_compute(conn: sqlite3.Connection, job_id: str, key: str, fn,
@@ -76,21 +94,39 @@ def _gen_dec(s: str) -> GenResult:
 
 
 def generate(backend, messages, *, json_schema=None, max_tokens=None) -> GenResult:
-    """backend.generate through the memo."""
-    return paid("generate", backend, [messages, json_schema, max_tokens],
-                lambda: backend.generate(messages, json_schema=json_schema, max_tokens=max_tokens),
-                (_gen_enc, _gen_dec))
+    """backend.generate through the memo. The reply is recorded in the open `track()` list."""
+    called = []
+
+    def call():
+        called.append(1)
+        return backend.generate(messages, json_schema=json_schema, max_tokens=max_tokens)
+    out = paid("generate", backend, [messages, json_schema, max_tokens], call, (_gen_enc, _gen_dec))
+    if (log := log_var.get()) is not None:
+        log.append((key_of("generate", backend, messages, json_schema, max_tokens), not called))
+    return out
+
+
+def last_key() -> str | None:
+    """Memo key of the most recent `generate` reply recorded in the open `track()` list."""
+    log = log_var.get()
+    return log[-1][0] if log else None
+
+
+def discard_keys(keys) -> None:
+    """Drop memo rows of the current job by key, so a retry asks the model again instead of
+    replaying a reply the caller rejected. No-op outside a job or scope or for an absent key."""
+    conn, cur = conn_var.get(), current.get()
+    keys = list(dict.fromkeys(k for k in keys if k))
+    if not keys or conn is None or cur is None or conn.in_transaction:
+        return
+    with transaction(conn):
+        conn.executemany("DELETE FROM job_memo WHERE job_id=? AND key=?",
+                         [(cur[0], k) for k in keys])
 
 
 def discard(backend, messages, *, json_schema=None, max_tokens=None) -> None:
-    """Drop the memo row of one `generate` call whose reply the caller rejected, so a retry of
-    the job asks the model again instead of replaying it. No-op outside a job or scope."""
-    conn, cur = conn_var.get(), current.get()
-    if conn is None or cur is None or conn.in_transaction:
-        return
-    with transaction(conn):
-        conn.execute("DELETE FROM job_memo WHERE job_id=? AND key=?",
-                     (cur[0], key_of("generate", backend, messages, json_schema, max_tokens)))
+    """Drop the memo row of one `generate` call whose reply the caller rejected."""
+    discard_keys([key_of("generate", backend, messages, json_schema, max_tokens)])
 
 
 def _desc_enc(d: str) -> str:
