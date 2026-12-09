@@ -1,5 +1,6 @@
 """A machine reading of a picture, page or frame is an unverified interpretation: it is stored beside
 the source but stays out of default search and Ask."""
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +9,10 @@ from pith.domain.models import SegmentIn
 from pith.pipeline import evidence, runner
 from pith.pipeline.extractors import image
 from pith.pipeline.extractors.base import ExtractCtx
+from pith import access
+from pith.providers.heuristic import HeuristicBackend
+from pith.providers.ports import Capabilities, GenResult
+from pith.providers.registry import Registry
 from pith.retrieval import index
 from pith.retrieval.ask import retrieve
 from pith.retrieval.search import search, search_ex
@@ -89,3 +94,90 @@ def test_vision_only_image_gets_a_vision_locator(tmp_path):
     assert out.sections == [("vision", READING)]
     assert runner._pieces(out) == [(READING, "vision")]  # pylint: disable=protected-access
     assert evidence.origin_of("vision", "image", "vision") == "vision_description"
+
+
+READING_LONG = ("A zeppelin hovers above a quiet harbour at dusk. Fishing boats rest along the stone quay. "
+                "A lighthouse on the far headland sends a slow beam over the water.")
+
+
+class Describer:  # pylint: disable=too-few-public-methods  # scripted vision backend
+    locality, name = "local", "v"
+
+    def describe(self, paths, prompt, **_):
+        """The same reading for every picture."""
+        return READING_LONG
+
+
+class Reader:  # pylint: disable=too-few-public-methods  # scripted OCR backend
+    locality, name = "local", "o"
+
+    def read(self, path):
+        """Printed words on the picture."""
+        return "Harbour tide table printed beside the quay gate, walrus ferry leaves at nine."
+
+
+def submit_image(svc, monkeypatch, **backends):
+    orig = svc.registry.first
+    monkeypatch.setattr(svc.registry, "first", lambda cap: backends.get(cap) or orig(cap))
+    iid = svc.inbox.submit(adapter="t", file=b"\x89PNG fake", filename="p.png").id
+    runner.process(svc, iid)
+    return svc.inbox.get(iid)["source_id"]
+
+
+def no_reading_hit(svc, word):
+    kinds = ("fts", "hybrid")
+    for mode in kinds:
+        assert word not in " ".join(f"{h.title} {h.snippet} {h.text}" for h in search(svc, word, mode=mode)).lower(), mode
+    assert word not in " ".join(e.text.lower() for e in retrieve(svc, f"what about the {word}").retrieved)
+
+
+def test_items_made_only_from_a_vision_reading_are_listed_but_not_retrieved(svc, use_embedder, monkeypatch):
+    use_embedder(svc)
+    sid = submit_image(svc, monkeypatch, describe=Describer())
+    index.embed_pending(svc)
+    items = svc.conn.execute("SELECT id, title, body FROM knowledge_items WHERE source_id=? AND deleted_at IS NULL",
+                             (sid,)).fetchall()
+    assert items and any("zeppelin" in (i["body"] or "").lower() for i in items)
+    for word in ("zeppelin", "lighthouse", "quay"):
+        no_reading_hit(svc, word)
+    assert search_ex(svc, "zeppelin", interpretations=True).hits
+    assert {m["id"] for m in access.members(svc)} >= {i["id"] for i in items if i["id"]}
+    assert access.read_source(svc, sid)["segments"][0]["text"] == READING_LONG
+
+
+def test_deleting_the_items_leaves_nothing_to_find(svc, use_embedder, monkeypatch):
+    use_embedder(svc)
+    sid = submit_image(svc, monkeypatch, describe=Describer())
+    for (iid,) in svc.conn.execute("SELECT id FROM knowledge_items WHERE source_id=?", (sid,)).fetchall():
+        knowledge.delete_item(svc.conn, iid)
+    assert not search_ex(svc, "zeppelin", interpretations=True).hits
+
+
+def test_a_model_note_over_a_vision_only_source_is_not_retrieved_either(svc, use_embedder, monkeypatch):
+    use_embedder(svc)
+    heuristic = HeuristicBackend()
+    heuristic.type = "heuristic"
+    svc.registry = Registry({"f": Model(), "heuristic": heuristic}, {}, {"distill": ["f"]}, False)
+    submit_image(svc, monkeypatch, describe=Describer())
+    index.embed_pending(svc)
+    for word in ("zeppelin", "lighthouse"):
+        no_reading_hit(svc, word)
+
+
+class Model:  # pylint: disable=too-few-public-methods  # scripted note model restating the reading
+    locality, type, name = "local", "fake", "f"
+    capabilities = Capabilities(text=True, context_window=8192)
+
+    def generate(self, messages, *, json_schema=None, max_tokens=None):  # pylint: disable=unused-argument
+        """Units that restate the sentences of the reading."""
+        units = [{"type": "fact", "text": t.strip(".")} for t in READING_LONG.split(". ")]
+        return GenResult(json.dumps({"context": "A harbour at dusk.", "gaps": [], "entities": [],
+                                     "units": units}), "m", "f")
+
+
+def test_ocr_text_of_the_same_image_stays_retrievable(svc, use_embedder, monkeypatch):
+    use_embedder(svc)
+    submit_image(svc, monkeypatch, ocr=Reader(), describe=Describer())
+    index.embed_pending(svc)
+    assert search(svc, "walrus ferry nine")
+    no_reading_hit(svc, "zeppelin")

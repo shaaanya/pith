@@ -107,6 +107,23 @@ _LIVE_SOURCE = (" AND NOT (EXISTS (SELECT 1 FROM knowledge_items x WHERE x.sourc
 _NOT_INTERPRETATION = " AND instr(';' || g.locator || ';', ';vision;') = 0"
 
 
+# an item made only from machine readings is a model's words about a model's reading: it stays listed
+# and readable, but its text never answers a search or feeds Ask
+_NOT_VISION = "instr(';' || {g}.locator || ';', ';vision;') = 0"
+_ITEM_NOT_INTERPRETATION = (
+    " AND CASE WHEN json_array_length(COALESCE(k.segment_refs,'[]')) > 0"
+    " THEN EXISTS (SELECT 1 FROM json_each(k.segment_refs) r JOIN segments v ON v.id=r.value WHERE "
+    + _NOT_VISION.format(g="v") + ")"
+    " ELSE NOT (EXISTS (SELECT 1 FROM segments w WHERE w.source_id=k.source_id)"
+    " AND NOT EXISTS (SELECT 1 FROM segments w WHERE w.source_id=k.source_id AND "
+    + _NOT_VISION.format(g="w") + ")) END")
+
+
+def _item_visible(filters):
+    """SQL for retrieval over items: leaves out items resting only on machine readings unless asked."""
+    return "" if filters.get("interpretations") else _ITEM_NOT_INTERPRETATION
+
+
 def _seg_where(filters):
     """`since` = ingestion time: items use created_at, raw segments use their source's
     fetched_at. Machine readings of visuals are left out unless `interpretations` is set."""
@@ -148,6 +165,7 @@ def _seg_hit(r, snip, score):
 
 def _fts_items(services, match, filters, n):
     where, args = _item_where(filters)
+    where += _item_visible(filters)
     rows = services.conn.execute(
         f"SELECT {_ITEM_COLS}, bm25(items_fts) AS r,"
         " snippet(items_fts, 1, '[', ']', '...', 16) AS snip"
@@ -188,6 +206,7 @@ def _hydrate_items(services, ids, filters):
     if not ids:
         return {}
     where, args = _item_where(filters)
+    where += _item_visible(filters)
     q = ",".join("?" * len(ids))
     rows = services.conn.execute(
         f"SELECT {_ITEM_COLS} FROM knowledge_items k LEFT JOIN sources s ON s.id=k.source_id"

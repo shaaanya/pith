@@ -258,6 +258,13 @@ def _share_twin(s, row, ex, ct, t0):
     return True
 
 
+def _state_limits(cands, limits):
+    """A note made without `note.build` has no Limits line: put it on the summary item."""
+    summary = next((c for c in cands if c.kind == "summary"), None)
+    if summary is not None and limits:
+        summary.body = f"{summary.body}\n\n**Limits:** " + " ".join(g.rstrip(".") + "." for g in limits)
+
+
 def _pieces(ex):
     """Chunk the extracted content, keeping timestamp/page/post-level locators."""
     sections = [(t, loc) for loc, body in ex.sections or [] for t, _ in chunk_text(body)]
@@ -405,12 +412,15 @@ def _process(services, inbox_id: str):
                 shape = triage.shape_for(typed[0])
                 _stage(s.conn, inbox_id, "triage", t0, f"{typed[0]} ({typed[1]})", model=typed[2])
             t0 = time.monotonic()
+        limits = _limits(ex, ct)
         made = note.build(s.registry, segs, title=title, intent=intent_of(row),
-                          limits=_limits(ex, ct), kind=ct, shape=shape, structured=structured,
+                          limits=limits, kind=ct, shape=shape, structured=structured,
                           fallback=s.cfg.heuristic_fallback)
         cands, by = made or distill(s.registry, segs, profile=profile_of(ct, row["user_context"]),
                                     title=title, user_context=intent_of(row),
                                     fallback=s.cfg.heuristic_fallback)
+        if not made:
+            _state_limits(cands, limits)
         evidence.annotate(cands, segs, ct, ex.metadata.get("via", ""))
         _stage(s.conn, inbox_id, "distill", t0, f"{len(cands)} items", model=by)
         flag = _model_flag(s.registry, by, row["model_tries"])

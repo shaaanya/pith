@@ -80,3 +80,15 @@ def test_the_note_says_it_once_and_no_segment_carries_it(svc):
     assert note["body"].count("Page 2 may hold pictures or scanned text that were not read") == 1
     assert json.loads(note["data_json"])
     assert not svc.conn.execute("SELECT 1 FROM segments WHERE text LIKE '%may hold pictures%'").fetchone()
+
+
+@needs_poppler
+def test_without_a_model_the_item_still_says_it(svc):
+    data = build_pdf([lines(72, 720, PROSE), lines(72, 720, ["7"]), lines(72, 720, PROSE)])
+    iid = svc.inbox.submit(adapter="t", file=data, filename="t.pdf").id
+    runner.process(svc, iid)
+    sid = svc.inbox.get(iid)["source_id"]
+    bodies = [r["body"] for r in svc.conn.execute(
+        "SELECT body FROM knowledge_items WHERE source_id=?", (sid,))]
+    assert sum(b.count("Page 2 may hold pictures or scanned text that were not read") for b in bodies) == 1
+    assert not svc.conn.execute("SELECT 1 FROM segments WHERE text LIKE '%may hold pictures%'").fetchone()
