@@ -73,8 +73,9 @@ model = "gemma4:e4b"
 embed_model = "nomic-embed-text"      # optional: meaning-based search
 ```
 
-Optional extras: `tesseract` for images, and `whisper.cpp` with `ffmpeg` for audio and video without captions
-(`[backends.ocr]`, `[backends.stt]`; see [configuration.md](configuration.md)). Cloud backends are refused
+Optional extras: `tesseract` for images (`[backends.ocr]`; see [configuration.md](configuration.md)), and `ffmpeg`
+with the speech model for English audio and video without captions (`[backends.stt]`; see
+[backends.md](backends.md#transcription)). Cloud backends are refused
 until you set `[privacy] allow_remote = true`.
 
 ## 3. Save from your phone or mailbox

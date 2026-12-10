@@ -38,14 +38,12 @@ thing; it is written from the documentation of that tool and may not work.
 
 ## Transcription and OCR
 
-- **whisper.cpp** was run for real with v1.9.6 built from source on Linux (arm64) and the `ggml-tiny.en` and
-  `ggml-base.en` models, on short synthesised English speech in WAV, MP3 and MP4 files. Real recordings, other
-  languages, multilingual models and `language = "auto"` are UNVERIFIED. Without it, audio and video with no
-  captions stop and ask for a transcript.
-- Audio with no speech can still produce invented words: `ggml-base.en` wrote "You" for eight seconds of silence.
-  Segments that are only a sound marker such as `[BLANK_AUDIO]` are dropped.
-- A timestamp in a citation covers a whole passage, which for a short clip is the entire clip.
-- Use a multilingual model with `language = "auto"` for non-English audio.
+- **Transcription is English only.** Speech in another language comes out as wrong English-looking text, with no
+  error. Existing captions in other languages are still read as they are.
+- Transcription has been run on a Mac with Apple silicon. Linux, Windows and Intel Macs are UNVERIFIED. Without a
+  transcription backend, audio and video with no captions stop and ask for a transcript.
+- Audio with no speech can still produce invented words. Pith removes exact digital silence as a cause; noisy or
+  unusual non-speech audio is not covered.
 - **Images** are read with tesseract (or a vision model if you configure one). Handwriting and low-quality photos
   read poorly.
 - **Scanned PDFs** are read with tesseract and poppler, and only the first 30 pages. Without both, the item asks

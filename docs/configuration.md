@@ -163,7 +163,7 @@ is honoured (a LAN server you trust), and `pith doctor` warns about it.
 | `cli` | `command`* (list of strings), `prompt_via` (`stdin` default, or `arg`: prompt appended as the last argument), `capabilities` (only `text` and `json_mode` are accepted), `context_window`, `locality`, `timeout` (300), `env` (list of variable names the command may see; it always gets `PATH`, `LANG` and the login variables `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `XDG_*`, nothing else) |
 | `anthropic` | `model`*, `api_key_env`*, `base_url`, `anthropic_version`, `max_tokens` (4096), `context_window`, `timeout` (120); always remote |
 | `tesseract` | `binary` (`tesseract`), `lang` (`eng`), `timeout` (120) |
-| `whisper_cpp` | `binary`*, `model_path`*, `language` (a whisper code, or `auto` to detect it; use `auto` with a multilingual model, never a `*.en.bin` one), `threads`, `timeout` (3600) |
+| `transcribe_cpp` | `model_path`* (the GGUF file, see [backends.md](backends.md#transcription)), `timeout` (3600) |
 
 `*` required. `api_key_env` is the NAME of an environment variable, never the key.
 

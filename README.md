@@ -69,7 +69,7 @@ adding a model, is covered in [Getting started](docs/getting-started.md).
 
 Early (v0.1): one user on one machine. The author uses Telegram bot capture for real. Telegram comments,
 reactions, reminders, attaching a file to a stuck save, chat export import and email are UNVERIFIED, and so is
-Instagram/TikTok fetching. Transcription has been run with whisper.cpp v1.9.6 on synthesised English speech only;
+Instagram/TikTok fetching. Transcription is English only (Cohere Transcribe 2 Nano) and has been run on a Mac with Apple silicon;
 see [known limitations](docs/limitations.md).
 
 ## License

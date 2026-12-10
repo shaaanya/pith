@@ -27,8 +27,8 @@ Telegram bot can also bring back a note on the day you asked to be reminded, if 
 | PDF | Text per page; scanned PDFs are read with tesseract and poppler (first 30 pages) |
 | Word, PowerPoint, Excel | Text extraction |
 | Images, screenshots | OCR (tesseract; wrapped lines joined, stray marks dropped), or a vision model if you configure one |
-| YouTube and other video | Existing captions first; transcription (whisper.cpp) only if there are none. Use a multilingual model with `language = "auto"` for non-English audio |
-| Audio and voice notes | Transcription (whisper.cpp) |
+| YouTube and other video | Existing captions first; transcription (English only) if there are none |
+| Audio and voice notes | Transcription, English only |
 | Instagram, Threads, TikTok | Often works without a login. A login wall or rate limit is retried, then the public caption is saved as a note marked partial. Optional: reuse a throwaway account's browser cookies ([configuration.md](configuration.md#instagram-threads-and-tiktok-login-walled-links)) |
 | Plain text, code, notes | Stored as written |
 
@@ -58,7 +58,7 @@ are assigned automatically; you can edit, reprocess or delete a note, and edits 
 ## Run it your way
 
 - **Models are optional.** With none, a deterministic fallback still stores and searches. Local models
-  (Ollama, whisper.cpp, tesseract) and API-key cloud models plug in per task; see [backends.md](backends.md).
+  (Ollama, transcribe.cpp, tesseract) and API-key cloud models plug in per task; see [backends.md](backends.md).
 - **Local by default.** Text leaves your machine only if you allow remote models, and `pith egress` shows
   exactly what was sent.
 - **Yours.** One folder, SQLite plus plain files. `pith backup`, `pith verify` and `pith restore` protect it;

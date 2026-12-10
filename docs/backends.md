@@ -10,7 +10,7 @@ it so an unsupported use is detected up front instead of failing at call time.
 | `vision` | Can describe images | declared in config on `openai_compat` (chat message with base64 `image_url` parts; UNVERIFIED against a real vision model). No other backend implements it |
 | `embeddings` | Can embed text | `openai_compat` when `embed_model` is set |
 | `rerank` | Can rerank documents | declared in config on `openai_compat` (Jina/Cohere-style `POST /rerank`; UNVERIFIED against a real server). No other backend implements it |
-| `transcribe` | Speech to text | `whisper_cpp`; `openai_compat` when declared |
+| `transcribe` | Speech to text | `transcribe_cpp` (see [Transcription](#transcription)); `openai_compat` when declared |
 | `ocr` | Image to text | `tesseract` only; declaring `ocr` on `openai_compat` or `cli` is a config error (use `vision` to describe images) |
 | `context_window` | Tokens (default 8192) used to size prompts and decide on map-reduce. Match the server's real context: Ollama's `/v1` endpoint truncated a default-sized batch to 4096 prompt tokens without an error, so an Ollama backend should set `context_window = 4096` (or raise the server's context) | `context_window` in config |
 
@@ -45,6 +45,30 @@ A task name selects a chain of backends. The task names are exactly:
   raises `RemoteBlocked`.
 - Unknown backend names in `[tasks]` or unknown `type` values fail when the config is loaded.
 - `ask` uses the `answer` chain minus `heuristic`.
+
+## Transcription
+
+The `transcribe_cpp` backend runs [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
+(Apache-2.0) on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT), on your machine. The runtime
+installs with Pith; you also need `ffmpeg` and the model file (about 320 MB), downloaded once:
+
+```bash
+uvx --from huggingface_hub hf download handy-computer/cohere-transcribe-2.0-nano-gguf \
+  cohere-transcribe-2.0-nano-Q4_K_M.gguf --revision e964315c3683c5c767418452ccce0819f455ac11 \
+  --local-dir ~/.cache/pith
+```
+
+```toml
+[backends.stt]
+type = "transcribe_cpp"
+model_path = "~/.cache/pith/cohere-transcribe-2.0-nano-Q4_K_M.gguf"
+
+[tasks]
+transcribe = ["stt"]
+```
+
+It transcribes **English only**. Each file runs in its own short-lived process, so no model stays in memory.
+The first run after an install is slower while the GPU kernels compile.
 
 ## Subscription models
 
