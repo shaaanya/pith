@@ -149,7 +149,7 @@ def test_whole_export_processes_without_crashing(svc, export):
     outcomes = {mid: type(runner.process(svc, r["id"])) for mid, r in rows(svc).items()}
     assert set(outcomes.values()) <= {Processed, NeedsClarification, Failed}
     assert outcomes[5] is NeedsClarification or outcomes[5] is Processed  # photo: OCR or asks
-    assert outcomes[6] is NeedsClarification  # voice note: no whisper -> asks for text
+    assert outcomes[6] is NeedsClarification  # voice note: no transcriber -> asks for text
 
 
 def test_reimport_is_a_noop(svc, export):

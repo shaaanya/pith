@@ -1,18 +1,12 @@
-"""Real `pith doctor` and a real media submit in an ISOLATED home, with whisper.cpp absent.
+"""Real `pith doctor` and a real media submit in an ISOLATED home, with no transcriber configured.
 
-Covers the degradation path only; tests/e2e/test_live_whisper.py covers a real transcription.
+Covers the degradation path only; tests/e2e/test_live_stt.py covers a real transcription.
 """
 import os
-import shutil
 import subprocess
 import sys
 
-import pytest
 from realtools import make_av, needs
-
-pytestmark = pytest.mark.skipif(shutil.which("whisper-cli") is not None,
-                                reason="whisper-cli is installed: this is the absent-binary check")
-
 
 def cli(tmp_path, *args):
     """Run the real CLI in a throwaway HOME (the real home is never touched)."""
@@ -23,16 +17,21 @@ def cli(tmp_path, *args):
                           text=True, timeout=120, check=False, env=env)
 
 
-def test_doctor_reports_whisper_missing_as_warning_not_failure(tmp_path):
-    """Exit 0; whisper-cli is a WARN line saying it was not found."""
+def test_doctor_reports_a_missing_model_as_warning_not_failure(tmp_path):
+    """Exit 0; the backend line says the model is missing and how to download it."""
+    home = tmp_path / "h" / "Pith"
+    home.mkdir(parents=True)
+    (home / "config.toml").write_text(
+        "[backends.stt]\ntype = 'transcribe_cpp'\nmodel_path = '/no/model.gguf'\n",
+        encoding="utf-8")
     r = cli(tmp_path, "doctor")
     assert r.returncode == 0
-    assert "[WARN ] tool:whisper-cli: 'whisper-cli' not found on PATH" in r.stdout
-    assert not (tmp_path / "h" / "Pith" / "infoparser.db").exists()  # doctor creates nothing
+    assert "model file '/no/model.gguf' not found; download it with: uvx" in r.stdout
+    assert not (home / "infoparser.db").exists()  # doctor creates nothing
 
 
 @needs("ffmpeg", "ffprobe")
-def test_audio_item_degrades_to_needs_clarification_without_whisper(tmp_path):
+def test_audio_item_degrades_to_needs_clarification_without_a_transcriber(tmp_path):
     """submit -> worker: the item waits for pasted text; no failure, no invented transcript."""
     clip = make_av(tmp_path / "talk.mp4", seconds=2)
     assert cli(tmp_path, "init").returncode == 0

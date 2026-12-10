@@ -1,7 +1,7 @@
 """REAL ffmpeg/ffprobe on media generated at test time (a blue clip with a 440 Hz tone).
 
 Genuine external evidence for the media extractor's local-file path (stream probe, 16 kHz mono wav
-extraction, frame extraction). The transcriber and vision backends are scripted: no whisper or
+extraction, frame extraction). The transcriber and vision backends are scripted: no speech model or
 vision model is installed, so the model-side of this path is NOT verified here.
 """
 import pytest
@@ -57,7 +57,7 @@ def test_missing_transcriber_and_silent_video_degrade(svc, tmp_path):
         media.extract(_ctx(tmp_path, svc.blobs, silent))
 
 
-def test_runner_path_without_whisper_is_needs_clarification(svc, tmp_path):
+def test_runner_path_without_a_transcriber_is_needs_clarification(svc, tmp_path):
     """Whole pipeline, default config (no transcribe backend): item -> needs_clarification."""
     clip = make_av(tmp_path / "talk.mp4", seconds=2)
     iid = svc.inbox.submit(adapter="t", file=clip.read_bytes(), filename="talk.mp4").id

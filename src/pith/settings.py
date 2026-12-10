@@ -8,7 +8,7 @@ Safety rules:
 - A save is validated end to end (re-parse, load_config, Registry.from_config) BEFORE the file is
   replaced, so a bad save can never stop the next launch.
 - Only UI_TYPES backends can be added or changed here. Types that name a program to execute (cli,
-  tesseract, whisper_cpp) pass through untouched and can only be edited in the file, so a stolen
+  tesseract) and ones that name a file (transcribe_cpp) pass through untouched and can only be edited in the file, so a stolen
   dashboard token cannot turn into code execution.
 - API keys are never accepted: a backend names an environment variable (api_key_env). The one
   exception is channel secrets (Telegram bot token, mail app password), taken by

@@ -1,5 +1,5 @@
 """Backend registry. Maps config backend `type` -> "module:Class", imported lazily via importlib
-so modules not yet shipped (tesseract/whisper_cpp/anthropic arrive in Task 9) never break a build
+so modules not yet shipped (tesseract/transcribe_cpp/anthropic arrive in Task 9) never break a build
 unless a config actually uses them.
 
 Config shape: cfg.backends = {name: {"type": ..., ...spec}};
@@ -19,13 +19,14 @@ from ..config import Config, ConfigError
 from . import egress
 from .health import Health, probe
 from .ports import Backend, RemoteBlocked
+from .transcribe_cpp import DOWNLOAD, MODEL_FILE
 
 TYPES = {
     "openai_compat": "pith.providers.openai_compat:OpenAICompatBackend",
     "cli": "pith.providers.cli_backend:CliBackend",
     "heuristic": "pith.providers.heuristic:HeuristicBackend",
     "tesseract": "pith.providers.tesseract:TesseractBackend",
-    "whisper_cpp": "pith.providers.whisper_cpp:WhisperCppBackend",
+    "transcribe_cpp": "pith.providers.transcribe_cpp:TranscribeCppBackend",
     "anthropic": "pith.providers.anthropic:AnthropicBackend",
 }
 # task -> required Capabilities field; unknown tasks need "text"
@@ -43,6 +44,10 @@ IMPLICIT_LAST = {"text"}  # capabilities whose chains always end with the heuris
 
 def _build(name: str, spec: dict) -> Backend:
     t = spec.get("type")
+    if t == "whisper_cpp":
+        raise ConfigError(f"backend {name!r}: type 'whisper_cpp' was removed. Use type "
+                          f"'transcribe_cpp' with model_path = '~/.cache/pith/{MODEL_FILE}'. "
+                          f"Download it with: {DOWNLOAD}")
     if t not in TYPES:
         raise ConfigError(f"backend {name!r}: unknown type {t!r} (known: {sorted(TYPES)})")
     for key in ("timeout", "context_window"):  # a string would only fail later, inside a call

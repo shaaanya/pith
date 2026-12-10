@@ -27,12 +27,13 @@ from pith.backup import _sha_file, latest_schema
 from pith.providers.health import sandbox_problem
 from pith.providers.locality import opener  # no redirects, no proxy
 from pith.providers.registry import Registry
+from pith.providers.transcribe_cpp import DOWNLOAD
 
 PROBE_TIMEOUT = 3
 SAMPLE = 20
 _HEX = re.compile(r"[0-9a-f]{64}")
 TOOLS = (("yt-dlp", "yt_dlp_binary", ["--version"]), ("ffmpeg", "ffmpeg_binary", ["-version"]),
-         ("tesseract", None, ["--version"]), ("whisper-cli", None, None),
+         ("tesseract", None, ["--version"]),
          ("pdftotext", None, ["-v"]), ("pdftoppm", None, ["-v"]), ("pdfimages", None, ["-v"]))
 DATA = {"distill": "the extracted text of every item you add", "classify": "item text",
         "embed": "item text and your search queries",
@@ -229,18 +230,16 @@ def _probe_openai(name, head, b, base) -> Check:
 
 
 def _probe_binary(name, head, b, base) -> Check:
-    exe = b.binary
-    miss = [] if shutil.which(exe) else [f"binary {exe!r} not found"]
-    if b.type == "whisper_cpp" and not Path(b.model_path).expanduser().exists():
-        miss.append(f"model file {b.model_path!r} not found")
-    if b.type == "whisper_cpp":
-        if re.search(r"\.en[.\-]", Path(str(b.model_path)).name):
-            miss.append("English-only model: other languages come out as garbage; use a multilingual "
-                        "model such as ggml-small.bin with language = \"auto\"")
-        elif not b.language:
-            miss.append("language is unset and whisper then assumes English; set language = \"auto\"")
+    miss = [] if shutil.which(b.binary) else [f"binary {b.binary!r} not found"]
     return Check(name, "WARN" if miss else "OK", f"{head}; " + ("; ".join(miss) or "binary found"),
                  base)
+
+
+def _probe_stt(name, head, b, base) -> Check:
+    if Path(b.model_path).is_file():
+        return Check(name, "OK", f"{head}; model file found; English only", base)
+    return Check(name, "WARN", f"{head}; model file {b.model_path!r} not found; "
+                 f"download it with: {DOWNLOAD}", base)
 
 
 def _probe(b) -> Check:
@@ -261,8 +260,10 @@ def _probe(b) -> Check:
         return Check(name, "OK" if ok else "WARN",
                      f"{head}; command {exe!r} {'found' if ok else 'not found'} (not executed)",
                      base)
-    if b.type in ("tesseract", "whisper_cpp"):
+    if b.type == "tesseract":
         return _probe_binary(name, head, b, base)
+    if b.type == "transcribe_cpp":
+        return _probe_stt(name, head, b, base)
     return Check(name, "OK", head, base)
 
 

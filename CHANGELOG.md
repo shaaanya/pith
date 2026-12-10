@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 The first version of Pith, a personal knowledge base that runs on your own machine. Anything marked
 **UNVERIFIED** has not been run against the real service or tool. Some inputs need a separate tool installed:
 poppler or pypdf (PDFs), tesseract with poppler (scanned PDFs), tesseract (images), `yt-dlp` (video links) and
-whisper.cpp (transcription).
+a downloaded speech model (transcription).
 
 ### Added
 
@@ -36,9 +36,9 @@ whisper.cpp (transcription).
 - PDF (including scanned pages), Word, PowerPoint, Excel and EPUB files, data tables, calendar, contact and
   email files, plain text and code.
 - Images and screenshots through OCR, or through a vision model (UNVERIFIED).
-- Video and audio: existing captions first, then transcription with whisper.cpp (run with v1.9.6, the
-  `tiny.en` and `base.en` models and synthesised English speech; video links through `yt-dlp` into whisper.cpp are
-  UNVERIFIED).
+- Video and audio: existing captions first, then English transcription with Cohere Transcribe 2 Nano on
+  transcribe.cpp (video links through `yt-dlp` into transcription are UNVERIFIED). It replaces the earlier
+  `whisper_cpp` backend: change `type` to `transcribe_cpp` and point `model_path` at the new model.
 - Instagram, Threads and TikTok links, with an optional browser-cookie setting. UNVERIFIED.
 - When something cannot be read, Pith says so and lets you paste the text or attach a file.
 
