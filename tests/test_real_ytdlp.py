@@ -80,7 +80,7 @@ def test_page_with_video_tag_and_og_video(site, tmp_path):
     assert ex.url == site.base + "/page.html" and ex.text == "scripted transcript"
 
 def test_caption_flags_yield_timed_text_without_a_transcriber(site, tmp_path):
-    """`--write-subs --sub-langs en.*,en --sub-format vtt` fetch the <track>; no whisper needed."""
+    """`--write-subs --sub-langs en.*,en --sub-format vtt` fetch the <track>; no transcriber needed."""
     ex = media.extract(_ctx(tmp_path, site.base + "/cap.html"))
     assert "search & ranking" in ex.text and ex.timed and ex.url == site.base + "/cap.html"
 

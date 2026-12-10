@@ -41,11 +41,8 @@ type = "heuristic"
 # type = "tesseract"            # keys: binary = "tesseract", lang = "eng"
 #
 # [backends.stt]
-# type = "whisper_cpp"          # run with whisper.cpp v1.9.6 and ggml-tiny.en / ggml-base.en
-# binary = "whisper-cli"
-# model_path = "REPLACE_WITH_PATH_TO_GGML_MODEL"
-# language = "en"               # optional
-# threads = 4                   # optional
+# type = "transcribe_cpp"       # English speech to text; download the model first (docs/backends.md)
+# model_path = "~/.cache/pith/cohere-transcribe-2.0-nano-Q4_K_M.gguf"
 #
 # [backends.cloud]
 # type = "anthropic"            # remote: needs [privacy] allow_remote = true; live calls UNVERIFIED

@@ -4,7 +4,7 @@ from pathlib import Path
 
 SRC = Path(__file__).parent.parent / "src" / "pith"
 LAYERS = ["domain", "pipeline", "inbox", "retrieval"]
-BACKENDS = {"heuristic", "openai_compat", "cli_backend", "anthropic", "tesseract", "whisper_cpp"}
+BACKENDS = {"heuristic", "openai_compat", "cli_backend", "anthropic", "tesseract", "transcribe_cpp"}
 
 
 def _bad_imports(path, root=SRC):

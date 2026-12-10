@@ -12,6 +12,7 @@ import subprocess
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
 from .locality import opener
 
@@ -103,7 +104,9 @@ def probe(b, timeout: float = 3.0) -> Health:
         if kind == "anthropic":
             return _anthropic(b, timeout)
         exe = (getattr(b, "command", None) or [None])[0] if kind == "cli" else getattr(b, "binary", None)
-        if kind in ("cli", "tesseract", "whisper_cpp") and exe and not shutil.which(exe):
+        if kind == "transcribe_cpp" and not Path(b.model_path).is_file():
+            return Health(False, f"{b.name}: model file {b.model_path!r} not found")
+        if kind in ("cli", "tesseract") and exe and not shutil.which(exe):
             return Health(False, f"{b.name}: {exe!r} is not installed")
         if kind == "cli" and (why := sandbox_problem(getattr(b, "command", []), timeout)):
             return Health(False, f"{b.name}: {why}")

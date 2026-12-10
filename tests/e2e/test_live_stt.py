@@ -1,7 +1,7 @@
-"""Live whisper.cpp checks on speech synthesised at test time. Skip cleanly without the tools.
+"""Live transcription checks on speech synthesised at test time. Skip cleanly without the tools.
 
-The binary comes from PITH_WHISPER_BIN (else `whisper-cli` on PATH), the English ggml model from
-PITH_WHISPER_MODEL. Speech needs espeak-ng; joining the clips needs ffmpeg.
+The Nano GGUF comes from PITH_TEST_STT_MODEL. Speech needs espeak-ng or macOS `say`; joining the
+clips needs ffmpeg.
 """
 import os
 import shutil
@@ -14,15 +14,15 @@ from pith.pipeline import runner
 from pith.services import build
 from pith.worker import NeedsClarification, Processed
 
-BINARY = os.environ.get("PITH_WHISPER_BIN") or shutil.which("whisper-cli")
-MODEL = os.environ.get("PITH_WHISPER_MODEL")
+MODEL = os.environ.get("PITH_TEST_STT_MODEL")
 GAP = 4  # seconds of silence between the two sentences
+SPEAK = shutil.which("espeak-ng") or shutil.which("say")
 
 pytestmark = [
-    pytest.mark.live_whisper,
-    pytest.mark.skipif(not (BINARY and MODEL), reason="whisper-cli or PITH_WHISPER_MODEL missing"),
-    pytest.mark.skipif(not (shutil.which("espeak-ng") and shutil.which("ffmpeg")),
-                       reason="espeak-ng or ffmpeg not installed"),
+    pytest.mark.live_stt,
+    pytest.mark.skipif(not MODEL, reason="PITH_TEST_STT_MODEL missing"),
+    pytest.mark.skipif(not (SPEAK and shutil.which("ffmpeg")),
+                       reason="espeak-ng (or macOS say) or ffmpeg not installed"),
 ]
 
 
@@ -32,12 +32,11 @@ def _ffmpeg(*args):
 
 @pytest.fixture(name="live")
 def live_fixture(tmp_path):
-    """Services over a fresh home whose only transcribe backend is the real whisper.cpp."""
+    """Services over a fresh home whose only transcribe backend is the real model."""
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(
-        f"[backends.stt]\ntype = 'whisper_cpp'\nbinary = '{BINARY}'\n"
-        f"model_path = '{MODEL}'\nlanguage = 'en'\n", encoding="utf-8")
+        f"[backends.stt]\ntype = 'transcribe_cpp'\nmodel_path = '{MODEL}'\n", encoding="utf-8")
     return build(load_config(env={"PITH_HOME": str(home)}))
 
 
@@ -47,9 +46,13 @@ def talk_fixture(tmp_path):
     parts = []
     for name, sentence in (("a", "The library opens on Tuesday morning."),
                            ("b", "Remember to water the tomato plants.")):
-        parts.append(tmp_path / f"{name}.wav")
-        subprocess.run(["espeak-ng", "-v", "en-us", "-s", "140", "-w", str(parts[-1]), sentence],
-                       check=True)
+        if SPEAK.endswith("say"):
+            parts.append(tmp_path / f"{name}.aiff")
+            subprocess.run([SPEAK, "-v", "Samantha", "-o", str(parts[-1]), sentence], check=True)
+        else:
+            parts.append(tmp_path / f"{name}.wav")
+            subprocess.run([SPEAK, "-v", "en-us", "-s", "140", "-w", str(parts[-1]), sentence],
+                           check=True)
     out = tmp_path / "talk.wav"
     _ffmpeg("-i", parts[0], "-f", "lavfi", "-t", GAP, "-i", "anullsrc=r=22050:cl=mono",
             "-i", parts[1], "-filter_complex", "[0][1][2]concat=n=3:v=0:a=1", out)
@@ -85,7 +88,7 @@ def test_media_file_becomes_a_note_with_a_timed_locator(live, talk, tmp_path, na
 
 
 def test_a_tone_without_speech_asks_for_text(live, tmp_path):
-    """Whatever whisper makes of a plain tone (nothing, or a sound marker), no note is saved."""
+    """A plain tone has no words, so no note is saved."""
     tone = tmp_path / "tone.wav"
     _ffmpeg("-f", "lavfi", "-t", "8", "-i", "sine=f=440:r=16000", tone)
     out = _submit(live, tone)

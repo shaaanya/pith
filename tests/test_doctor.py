@@ -60,7 +60,7 @@ def test_doctor_json_is_valid_and_exit_codes(tmp_path):
 def test_doctor_reports_missing_binary_not_crash(tmp_path):
     cfg = cfg_for(tmp_path, yt_dlp_binary="/no/such/yt-dlp", ffmpeg_binary="/no/such/ffmpeg",
                   backends={"o": {"type": "tesseract", "binary": "/no/such/tesseract"},
-                            "w": {"type": "whisper_cpp", "binary": "/no/such/whisper", "model_path": "/no/model"}})
+                            "w": {"type": "transcribe_cpp", "model_path": "/no/model"}})
     checks = doctor.run(cfg)
     assert by(checks, "tool:yt-dlp").level == "WARN" and "not found" in by(checks, "tool:yt-dlp").detail
     assert by(checks, "backend:o").level == "WARN" and by(checks, "backend:w").level == "WARN"
@@ -248,25 +248,3 @@ def test_every_port_method_is_wrapped():
     names = {n for _, c in inspect.getmembers(ports, inspect.isclass) if getattr(c, "_is_protocol", False) and c is not ports.Backend
              for n, f in vars(c).items() if callable(f) and not n.startswith("_")}
     assert names and names <= set(egress.METHODS)
-
-
-def test_doctor_warns_on_english_only_whisper_model(tmp_path):
-    model = tmp_path / "ggml-base.en.bin"
-    model.write_bytes(b"x")
-    cfg = cfg_for(tmp_path, backends={"w": {"type": "whisper_cpp", "binary": "/no/such/whisper",
-                                            "model_path": str(model), "language": "en"}})
-    d = by(doctor.run(cfg), "backend:w").detail
-    assert "English-only" in d and "ggml-small.bin" in d
-
-
-def test_doctor_catches_quantized_english_only_and_unset_language(tmp_path):
-    q = tmp_path / "ggml-base.en-q5_1.bin"
-    s = tmp_path / "ggml-small.bin"
-    q.write_bytes(b"x")
-    s.write_bytes(b"x")
-    cfg = cfg_for(tmp_path, backends={
-        "q": {"type": "whisper_cpp", "binary": "/no/such/whisper", "model_path": str(q), "language": "en"},
-        "s": {"type": "whisper_cpp", "binary": "/no/such/whisper", "model_path": str(s)}})
-    checks = doctor.run(cfg)
-    assert "English-only" in by(checks, "backend:q").detail
-    assert 'language = "auto"' in by(checks, "backend:s").detail

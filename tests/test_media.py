@@ -477,7 +477,7 @@ def test_login_wall_on_a_non_social_host_is_a_clarification_not_a_junk_note(env,
 
 
 @pytest.mark.parametrize("text", ["[BLANK_AUDIO]", "♪ ♪", "[Music]", "(upbeat music)"])
-def test_non_speech_whisper_output_counts_as_no_speech(env, monkeypatch, text):
+def test_non_speech_marker_output_counts_as_no_speech(env, monkeypatch, text):
     monkeypatch.setenv("FAKE_YTDLP_MODE", "nocaptions")
     out = media.extract(url_ctx(env, transcribe=Transcriber(items=[TimedText(0.0, 5.0, text)])))
     assert out.text == "A talk about search." and "no speech" in out.metadata["partial"]

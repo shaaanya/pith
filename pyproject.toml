@@ -16,7 +16,10 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Text Processing",
 ]
-dependencies = ["numpy"]
+dependencies = [
+    "numpy",
+    "transcribe-cpp==0.6.0",
+]
 
 [project.optional-dependencies]
 mcp = ["mcp>=2.3,<3"]
@@ -47,7 +50,7 @@ where = ["src"]
 testpaths = ["tests"]
 markers = [
   "live_ollama: needs a running local Ollama (skipped by default)",
-  "live_whisper: needs whisper-cli, an English ggml model and espeak-ng (skipped without them)",
+  "live_stt: needs the Nano GGUF in PITH_TEST_STT_MODEL and a speech synthesiser (skipped without them)",
   "slow: slow tests",
 ]
 
