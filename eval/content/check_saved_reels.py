@@ -1,7 +1,7 @@
 """Counts-only check of saved reels/videos in the owner's Pith home. Never prints or stores content.
 
-Flags items whose transcript script differs from the caption script (an English-only whisper
-model reading Russian audio, for example).
+Flags items whose transcript script differs from the caption script (an English-only
+transcriber reading Russian audio, for example).
 Usage: uv run python eval/content/check_saved_reels.py [db]
 """
 import sqlite3

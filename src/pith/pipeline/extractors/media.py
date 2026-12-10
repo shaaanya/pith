@@ -17,7 +17,7 @@ the item falls back to transcription (or asks for clarification). Instagram/TikT
 usually needs cookies/login and is rate-limited; on such a failure we raise
 NeedsClarificationError carrying the page caption (og:description) if reachable. That path is
 tested only against a fake yt-dlp -- real Instagram/TikTok behaviour is UNVERIFIED here.
-The default tests use stub transcribers; tests/e2e/test_live_whisper.py runs a real whisper.cpp.
+The default tests use stub transcribers; tests/e2e/test_live_stt.py runs the real model.
 All subprocess calls use argument lists (no shell), timeouts, and the URL after `--`.
 """
 
@@ -65,7 +65,7 @@ _LOGIN = re.compile(
 # the public caption is kept as a thin note. A reel that is gone or private is not retried.
 RATE_LIMIT_RETRIES = 2
 _GONE = re.compile(r"not available|unavailable|private|deleted|removed|404|does not exist", re.I)
-# whisper marks music as [Music], [BLANK_AUDIO], (upbeat music) or note symbols
+# some transcribers mark music as [Music], [BLANK_AUDIO], (upbeat music) or note symbols
 _NON_SPEECH = re.compile(r"\[[^\]]*\]|\([^)]*\)|[♪♫\s]")
 _OG = re.compile(
     r'<meta[^>]+(?:property|name)=["\'](?:og:)?description["\'][^>]+content=["\']([^"\']*)', re.I
