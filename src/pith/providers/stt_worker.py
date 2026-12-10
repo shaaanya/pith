@@ -60,8 +60,10 @@ def main(argv: list[str]) -> None:
             if e.partial_result is None:
                 raise
             result = e.partial_result
-        words = result.words
-    print(json.dumps({"segments": sentences(words)}))
+        segments = sentences(result.words)
+        if not segments and result.text.strip():  # never drop text that came without word timings
+            segments = [[0.0, len(pcm) / 16000, result.text.strip()]]
+    print(json.dumps({"segments": segments}))
 
 
 if __name__ == "__main__":
