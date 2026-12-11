@@ -201,21 +201,25 @@ export function useUpdateItem(id: string) {
 }
 
 /** Ask, streamed: `retrieved` holds the sources as soon as they are found, `data` the answer once written.
- * `stop()` stops waiting (also on unmount); Pith may still finish the answer in the background. */
+ * The passages stay in `retrieved` when the answer fails or is stopped, so they are never lost.
+ * `stop()` stops waiting (also on unmount); Pith may still finish the answer in the background.
+ * The question goes only in the request body: nothing here writes it to the URL or to storage. */
 export function useAsk() {
   const ctl = useRef<AbortController | null>(null);
   const [retrieved, setRetrieved] = useState<S.Answer | null>(null);
+  const [stopped, setStopped] = useState(false);
   const m = useMutation({
-    mutationFn: async (q: string) => {
+    mutationFn: async ({ q, scope }: { q: string; scope?: Record<string, unknown> }) => {
       ctl.current?.abort();
       const own = new AbortController();
       ctl.current = own;
       setRetrieved(null);
+      setStopped(false);
       const got: { answer?: S.Answer } = {};
       await stream(
         S.AskEvent,
         "/api/ask",
-        { q },
+        scope ? { q, scope } : { q },
         (e) => {
           if (own.signal.aborted) return;
           if (e.type === "error") throw new ApiError(500, e.message);
@@ -232,11 +236,11 @@ export function useAsk() {
   const stop = useCallback(() => {
     ctl.current?.abort();
     ctl.current = null;
-    setRetrieved(null);
+    setStopped(true);
     reset();
   }, [reset]);
   useEffect(() => () => ctl.current?.abort(), []);
-  return { ...m, retrieved, stop };
+  return { ...m, retrieved, stopped, stop };
 }
 
 export const useSaveConfig = () =>

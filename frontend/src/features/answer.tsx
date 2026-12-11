@@ -1,100 +1,158 @@
-import { Fragment } from "react";
+import { Fragment, useCallback } from "react";
 import { Link } from "react-router";
-import { cleanTitle } from "@/lib/format";
+import { jumpToSource, Sources } from "@/features/ask-sources";
 import type { Answer } from "@/lib/schemas";
-import { safeHref } from "@/lib/utils";
+import { listChecks, placeChecks } from "@/lib/sentences";
 
-const TRAIL = [
-  { label: "Home", to: "/" },
-  { label: "Ask", to: "/search?mode=ask" },
-];
+const UNCITED_COUNT = /^\d+ answer sentence\(s\) carry no citation$/;
 
-/** The numbered passages an answer is written from, each linking to its note and the original. */
-export function Sources({ a }: { a: Answer }) {
-  if (a.retrieved.length === 0) return null;
-  const used = new Set(a.citations);
+/** `[1]` and `[1, 2]` as links that move focus to the passage, the rest as plain text. */
+function WithCites({ text }: { text: string }) {
   return (
-    <section style={{ marginTop: 32 }}>
-      <h2 className="lab">From your saves</h2>
-      <ol className="rows" style={{ marginTop: 4 }} aria-label="Sources">
-        {a.retrieved.map((e) => {
-          const link = safeHref(e.deep_link ?? e.url);
-          const target = e.note_id ?? e.item_id;
-          const title = cleanTitle(e.title, e.text);
-          const meta = [e.locator && !e.locator.startsWith("char=") ? e.locator : "", used.has(e.n) ? "cited" : ""].filter(Boolean);
-          return (
-            <li key={e.n} id={`excerpt-${e.n}`} className="row flat scroll-mt-28">
-              <span className="cite" style={{ marginTop: 4 }}>
-                {e.n}
-              </span>
-              {target ? (
-                <Link to={`/note/${target}`} state={{ trail: TRAIL }} className="grow">
-                  <h3>{title}</h3>
-                  <p className="snip">{e.text}</p>
-                  {meta.length > 0 && <div className="m">{meta.join(" · ")}</div>}
-                </Link>
-              ) : (
-                <div className="grow">
-                  <h3>{title}</h3>
-                  <p className="snip">{e.text}</p>
-                </div>
-              )}
-              {link && (
-                <a href={link} target="_blank" rel="noopener noreferrer" className="link relative z-10 shrink-0">
-                  Open at source
-                </a>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+    <>
+      {text.split(/(\[\d+(?:, \d+)*\])/g).map((part, i) => {
+        if (!/^\[/.test(part)) return <Fragment key={i}>{part}</Fragment>;
+        return part
+          .slice(1, -1)
+          .split(", ")
+          .map((n) => (
+            <a
+              key={`${i}-${n}`}
+              href={`#excerpt-${n}`}
+              className="cite no-underline hover:underline"
+              aria-label={`Source ${n}`}
+              onClick={(e) => {
+                e.preventDefault();
+                jumpToSource(Number(n));
+              }}
+            >
+              {n}
+            </a>
+          ));
+      })}
+    </>
   );
 }
 
-/** A cited answer, or a plain "no answer was written", above the passages it came from. */
-export function AnswerCard({ a }: { a: Answer }) {
-  const answered = a.mode === "answer" && !!a.interpretation;
-  const body = (a.interpretation ?? "").split(/(\[\d+\])/g);
+/** The answer's sentences, each unverified one followed by one muted line. Matched sentences get nothing. */
+function AnswerText({ a }: { a: Answer }) {
+  const text = a.interpretation ?? "";
+  const placed = placeChecks(text, a.verification);
+  const blocks = placed ?? [{ text, note: null }];
+  const loose = placed ? [] : listChecks(a.verification);
+  return (
+    <>
+      {blocks.map((b, i) => (
+        <Fragment key={i}>
+          <p className="ans whitespace-pre-line">
+            <WithCites text={b.text} />
+          </p>
+          {b.note && <p className="note chk">{b.note}</p>}
+        </Fragment>
+      ))}
+      {loose.map((l) => (
+        <p key={l} className="note chk">
+          {l}
+        </p>
+      ))}
+    </>
+  );
+}
+
+/** What to say when no answer was written, by the server's reason. The server's own message follows as detail. */
+function missing(a: Answer): { lead: string; settings: string | null } {
+  switch (a.reason) {
+    case "remote_blocked":
+      return { lead: "No answer was written: models that run in the cloud are turned off.", settings: "Privacy settings" };
+    case "model_failed":
+      return { lead: "The model could not write an answer.", settings: "Model settings" };
+    case "declined":
+      return { lead: "The model found no answer in these passages.", settings: null };
+    case "ungrounded":
+      return { lead: "The model's reply did not cite your notes, so Pith did not use it.", settings: null };
+    case "stopped":
+      return { lead: "Stopped before an answer was written.", settings: null };
+    case "retrieval_failed":
+      return { lead: "Pith could not search your notes just now.", settings: null };
+    case "no_results":
+      return { lead: "Nothing in your notes matched this question.", settings: null };
+    default:
+      return { lead: a.retrieved.length === 0 ? "Nothing in your notes matched this question." : "No answer was written.", settings: "Model settings" };
+  }
+}
+
+/**
+ * The answer of one question, in one of four calm shapes: written (cited, with check notes), abstained (nothing
+ * clearly answers it), retrieval-only (no answer was written) or empty. The passages are always kept.
+ * `scopeLine` is where this answer looked, when that was not everything; `onWiden` is given only for a narrow scope.
+ */
+export function AnswerCard({ a, scopeLine, onWiden }: { a: Answer; scopeLine: string | null; onWiden?: () => void }) {
+  // Focus lands on the answer's first line once, when the card appears.
+  const head = useCallback((el: HTMLElement | null) => el?.focus(), []);
+  const written = !a.abstained && a.mode === "answer" && !!a.interpretation;
+  const remote = a.egress.filter((x): x is string => typeof x === "string");
+  const warnings = a.warnings.filter((w) => !(a.verification.length > 0 && UNCITED_COUNT.test(w)));
+  const gone = missing(a);
+  const widen = onWiden && (
+    <button type="button" className="link" onClick={onWiden}>
+      Widen to everything
+    </button>
+  );
+
   return (
     <div>
-      {answered ? (
+      {written ? (
         <>
-          <p className="ans whitespace-pre-line">
-            {body.map((part, i) => {
-              const m = /^\[(\d+)\]$/.exec(part);
-              return m ? (
-                <a key={i} href={`#excerpt-${m[1]}`} className="cite no-underline hover:underline" aria-label={`Source ${m[1]}`}>
-                  {m[1]}
-                </a>
-              ) : (
-                <Fragment key={i}>{part}</Fragment>
-              );
-            })}
-          </p>
-          <p className="note">
-            Written by {a.generated_by ?? "a model"} from the {a.retrieved.length} passages below. Check the sources before relying on it.
-          </p>
+          <h2 ref={head} tabIndex={-1} className="lab outline-offset-4">
+            Written by {a.generated_by ?? "a model"} from the passages below.
+          </h2>
+          {scopeLine && <p className="note">{scopeLine}</p>}
+          <AnswerText a={a} />
+          <p className="note">Written by a model. Check the sources before relying on it.</p>
+          {remote.length > 0 && <p className="note">Sent to {remote.join(", ")}.</p>}
           {a.invalid_citations.length > 0 && (
             <p className="note text-warn">
               The answer pointed to sources that do not exist ({a.invalid_citations.join(", ")}). Ignore those references.
             </p>
           )}
         </>
-      ) : (
-        <div>
-          <p className="ans">No answer was written.</p>
-          <p className="note">
-            {a.message || "No model is set up to answer, or it could not. These are the most relevant passages from your notes."}
+      ) : a.abstained ? (
+        <>
+          {scopeLine && <p className="note">{scopeLine}</p>}
+          <p ref={head} tabIndex={-1} className="ans outline-offset-4">
+            {a.message}
           </p>
-        </div>
+          <p className="note">Try different words{widen ? ", or look wider." : "."}</p>
+          {widen}
+        </>
+      ) : (
+        <>
+          {scopeLine && <p className="note">{scopeLine}</p>}
+          <p ref={head} tabIndex={-1} className="ans outline-offset-4">
+            {gone.lead}
+          </p>
+          {a.retrieved.length > 0 && <p className="note">{a.message || "These are the most relevant passages from your notes."}</p>}
+          {a.retrieved.length === 0 ? (
+            widen
+          ) : (
+            gone.settings && (
+              <Link to="/settings" className="link">
+                {gone.settings}
+              </Link>
+            )
+          )}
+        </>
       )}
-      {a.warnings.map((w) => (
+      {warnings.map((w) => (
         <p key={w} className="note text-warn">
           {w}
         </p>
       ))}
-      <Sources a={a} />
+      <Sources
+        passages={a.retrieved}
+        cited={a.abstained ? [] : a.citations}
+        heading={a.abstained ? "Closest passages" : "From your saves"}
+      />
     </div>
   );
 }

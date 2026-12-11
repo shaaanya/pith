@@ -136,6 +136,7 @@ function ReaderContent({ id, trail, onBack }: { id: string; trail: Crumb[]; onBa
             <button type="button" onClick={() => void copy()}>
               Copy as Markdown
             </button>
+            <Link to={`/search?mode=ask&ids=${encodeURIComponent(item.id)}&focus=1`}>Ask about this note</Link>
             <button type="button" onClick={() => setEditing(true)}>
               Edit
             </button>

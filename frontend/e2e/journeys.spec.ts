@@ -158,7 +158,8 @@ test("7b · A slow answer can be stopped, and the question asked again", async (
   await answer.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(answer.getByRole("status").first()).toContainText("Reading your notes");
   await answer.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(answer.getByRole("status")).toHaveCount(0);
+  await expect(answer.getByText("Stopped. Pith may still finish this in the background.")).toBeVisible();
+  await expect(answer.getByText("Reading your notes")).toHaveCount(0);
   await expect(answer.getByRole("button", { name: "Ask", exact: true })).toBeEnabled();
   release();
   await page.unroute("**/api/ask");

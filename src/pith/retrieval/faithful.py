@@ -55,12 +55,23 @@ def _reasons(claim: str, cited: str) -> list[str]:
     return out
 
 
+def _sentences(answer: str):
+    """(sentence, start, end) of each non-empty sentence, offsets into `answer` itself."""
+    pos = 0
+    for piece in _SENT.split(answer):
+        start = answer.index(piece, pos) if piece else pos
+        pos = start + len(piece)
+        lead = len(piece) - len(piece.lstrip())
+        yield piece.strip(), start + lead, start + lead + len(piece.strip())
+
+
 def check(answer: str, excerpts) -> list[dict]:
-    """-> one entry per sentence of `answer`: text, cited numbers, status, reasons and, when
-    unverified, a quiet note. `excerpts` carry `.n` and `.text`; nothing is removed or rewritten."""
+    """-> one entry per sentence of `answer`: text, cited numbers, status, reasons, a quiet note
+    when unverified, and `start`/`end`, the sentence's offsets in `answer` (markers included).
+    `excerpts` carry `.n` and `.text`; nothing is removed or rewritten."""
     by_n = {e.n: e.text for e in excerpts}
     out = []
-    for sent in (s.strip() for s in _SENT.split(answer)):
+    for sent, start, end in _sentences(answer):
         claim = _MARK.sub("", sent).strip()
         if not terms(claim):
             continue
@@ -71,5 +82,5 @@ def check(answer: str, excerpts) -> list[dict]:
             "check this against " + ", ".join(f"[{n}]" for n in cites) if cites
             else "check this: no source is cited")
         out.append({"text": claim, "cites": cites, "status": status, "reasons": reasons,
-                    "note": note})
+                    "note": note, "start": start, "end": end})
     return out
