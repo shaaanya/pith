@@ -321,3 +321,73 @@ def test_a_pending_connector_job_does_not_block_the_auto_trigger(svc, embed):
     svc.queue.enqueue_delivery(other, did, 1)
     grouping.maybe_organize(svc)
     assert svc.conn.execute("SELECT auto_loose FROM desk_state WHERE singleton=1").fetchone()[0] == 5
+
+
+def test_deleting_notes_keeps_the_desk_consistent(svc, embed):
+    """Deleting drops the notes from their groups, dissolves an auto group left empty, keeps a
+    user group (even empty), and the dissolve moves the revision so a stale save is refused."""
+    from pith.dashboard import api  # pylint: disable=import-outside-toplevel
+    mine = [add(svc, f"mine {i}", 3, i) for i in range(3)]
+    desk.replace(svc.conn, {"revision": 0, "groups": [user_group("mine", mine)]})
+    auto = [add(svc, f"auto {i}", 0, i) for i in range(4)]
+    grouping.organize(svc)
+    api.item_delete(svc, auto[0])
+    marks = ",".join("?" * len(auto))
+    assert svc.conn.execute(f"SELECT COUNT(*) FROM desk_group_items WHERE item_id IN ({marks})",
+                            auto).fetchone()[0] == 3
+    before = desk.read(svc.conn)["revision"]
+    for i in auto[1:]:
+        api.item_delete(svc, i)
+    after = desk.read(svc.conn)
+    assert [g["id"] for g in after["groups"]] == ["mine"] and after["revision"] > before
+    assert svc.conn.execute("SELECT COUNT(*) FROM desk_group_items").fetchone()[0] == 3
+    for i in mine:
+        api.item_delete(svc, i)
+    kept = desk.read(svc.conn)["groups"]
+    assert [(g["id"], g["item_ids"]) for g in kept] == [("mine", [])]
+
+
+def test_deleting_again_or_deleting_unrelated_notes_changes_no_group(svc, embed):
+    """A repeated delete is refused without touching the desk, and deleting a note outside every
+    group leaves groups and the revision exactly as they were."""
+    from pith.dashboard import api  # pylint: disable=import-outside-toplevel
+    members = [add(svc, f"keep {i}", 0, i) for i in range(4)]
+    grouping.organize(svc)
+    loose = add(svc, "loose note", 5, 0)
+    state = desk.read(svc.conn)
+    api.item_delete(svc, loose)
+    with pytest.raises(KeyError):
+        api.item_delete(svc, loose)
+    knowledge.delete_item(svc.conn, loose)
+    after = desk.read(svc.conn)
+    assert (after["groups"], after["revision"]) == (state["groups"], state["revision"])
+    assert sorted(i for g in state["groups"] for i in g["item_ids"]) == sorted(members)
+
+
+def test_reprocessing_that_leaves_an_auto_group_empty_dissolves_it(svc, embed):
+    """The same rule holds when a note is replaced rather than deleted: with no replacement the
+    group Pith made goes and the revision moves; a replacement keeps the group."""
+    notes = [add(svc, f"auto {i}", 0, i) for i in range(4)]
+    grouping.organize(svc)
+    gid = desk.read(svc.conn)["groups"][0]["id"]
+    desk.rebind(svc.conn, notes[:2], notes[2])
+    assert desk.read(svc.conn)["groups"][0]["item_ids"] == notes[2:]
+    before = desk.read(svc.conn)["revision"]
+    desk.rebind(svc.conn, notes[2:], None)
+    after = desk.read(svc.conn)
+    assert gid not in [g["id"] for g in after["groups"]] and after["revision"] > before
+
+
+def test_a_group_the_user_edited_survives_losing_every_note(svc, embed):
+    """Renaming a group Pith made hands it to the user, so emptying it later keeps it."""
+    from pith.dashboard import api  # pylint: disable=import-outside-toplevel
+    notes = [add(svc, f"auto {i}", 0, i) for i in range(4)]
+    grouping.organize(svc)
+    snap = desk.read(svc.conn)
+    keys = ("id", "title", "description", "icon", "focused", "item_ids")
+    groups = [{k: g[k] for k in keys} for g in snap["groups"]]
+    groups[0]["title"] = "My name"
+    desk.replace(svc.conn, {"revision": snap["revision"], "groups": groups})
+    for i in notes:
+        api.item_delete(svc, i)
+    assert [(g["title"], g["item_ids"]) for g in desk.read(svc.conn)["groups"]] == [("My name", [])]
