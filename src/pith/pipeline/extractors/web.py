@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse, urlunparse
 
 from pith import netguard
+from pith.domain import dates
 from pith.pipeline import parsers
 from pith.pipeline.extractors import netopen
 from pith.pipeline.extractors.base import (
@@ -39,6 +40,7 @@ class FetchResult:
     content_type: str
     body: bytes
     final_url: str
+    last_modified: str | None = None
 
 
 def _read_capped(resp, max_bytes: int) -> bytes:
@@ -104,12 +106,22 @@ def _get(opener, req, url: str, max_bytes: int, timeout: float) -> FetchResult:
             resp.headers.get("Content-Type", ""),
             _read_capped(resp, max_bytes),
             resp.geturl(),
+            resp.headers.get("Last-Modified"),
         )
 
 
 def _decode(res: FetchResult) -> str:
     m = re.search(r"charset=([\w-]+)", res.content_type)
     return decode(res.body, m.group(1) if m else None)
+
+
+def _with_http_dates(metadata: dict, res: FetchResult) -> dict:
+    """The page's metadata, with the Last-Modified header as its modified date when the page declares none."""
+    found = metadata.get("dates") or {}
+    if "modified" in found:
+        return metadata
+    header = dates.http_modified(res.last_modified)
+    return {**metadata, "dates": dates.pack(found.get("published"), header)} if header else metadata
 
 
 def _reddit(url: str, ctx: ExtractCtx) -> Extracted:
@@ -136,7 +148,9 @@ def _reddit(url: str, ctx: ExtractCtx) -> Extracted:
         "web",
         "\n\n".join(t for _, t in sections),
         sections=sections,
-        metadata={"subreddit": post.get("subreddit")},
+        metadata={"subreddit": post.get("subreddit"),
+                  "dates": dates.pack(dates.make(post.get("created_utc"), "reddit:created_utc"),
+                                      dates.make(post.get("edited"), "reddit:edited"))},
         original_sha=ctx.blobs.put_bytes(res.body),
     )
 
@@ -185,6 +199,6 @@ def extract(ctx: ExtractCtx) -> Extracted:
         "web",
         page.text,
         sections=page.sections,
-        metadata=page.metadata,
+        metadata=_with_http_dates(page.metadata, res),
         original_sha=sha,
     )

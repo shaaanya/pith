@@ -23,6 +23,7 @@ class PdfText:
     pages: list[str]
     truncated: bool = False
     tables: list[tuple[int, str]] = field(default_factory=list)
+    info: dict | None = None  # raw document info the file declares: {"created": ..., "modified": ...}
 
 
 def _fit(pages: list[str], limits: ParseLimits) -> PdfText:
@@ -45,11 +46,24 @@ def pypdf_pages(data: bytes, limits: ParseLimits) -> PdfText | None:
         from pypdf import PdfReader  # pylint: disable=import-outside-toplevel
     except ImportError:
         return None
-    pages = PdfReader(io.BytesIO(data)).pages
+    reader = PdfReader(io.BytesIO(data))
+    pages = reader.pages
     n = min(len(pages), limits.max_pages)
     out = _fit([(pages[i].extract_text() or "") for i in range(n)], limits)
     out.truncated = out.truncated or len(pages) > limits.max_pages
+    out.info = _declared_dates(reader)
     return out
+
+
+def _declared_dates(reader) -> dict | None:
+    """The raw /CreationDate and /ModDate strings of the document info; None when unreadable or absent."""
+    try:
+        meta = reader.metadata
+        got = {"created": meta.get("/CreationDate"), "modified": meta.get("/ModDate")} if meta else {}
+    except Exception:  # pylint: disable=broad-exception-caught  # damaged info must not fail the read
+        return None
+    got = {k: str(v) for k, v in got.items() if v}
+    return got or None
 
 
 def _run_pdftotext(exe: str, data: bytes, limits: ParseLimits, layout: bool = False) -> tuple[bytes, bool]:

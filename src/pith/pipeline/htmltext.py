@@ -25,6 +25,12 @@ class _Node:  # pylint: disable=too-few-public-methods  # plain slotted tree nod
         self.sem = False  # contains an <article>/<main> descendant
 
 
+# meta tags that carry a page's own published or modified date (read by pagedates)
+DATE_META = frozenset({"article:published_time", "og:article:published_time", "citation_publication_date",
+                       "citation_date", "dc.date.issued", "dcterms.issued", "article:modified_time",
+                       "og:article:modified_time", "og:updated_time"})
+
+
 class _Builder(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -177,5 +183,6 @@ def _extract_main(html: str, base_url: str):
         title = re.sub(r"\s+", " ", "".join(tmp)).strip()
     meta = {"author": b.meta.get("author") or b.meta.get("article:author"),
             "published": b.meta.get("article:published_time"),
-            "description": b.meta.get("description")}
+            "description": b.meta.get("description"),
+            "date_meta": {k: v for k, v in b.meta.items() if k in DATE_META}}
     return title, _clean(out), links, {k: v for k, v in meta.items() if v}

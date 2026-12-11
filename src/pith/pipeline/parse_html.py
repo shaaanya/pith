@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from pith.pipeline import structured
+from pith.pipeline import pagedates, structured
 from pith.pipeline.htmltext import extract_main
 from pith.pipeline.parse_limits import ParseLimits
 
@@ -48,7 +48,12 @@ def parse_html(data: bytes, url_hint: str, limits: ParseLimits, charset: str | N
     """Main content of an HTML page. url_hint resolves relative links and titles a page without one."""
     html = decode(data, charset)
     title, text, links, meta = extract_main(html, url_hint)
-    rec = structured.best_record(structured.json_ld(html) + structured.microdata(html))
+    ld = structured.json_ld(html)
+    rec = structured.best_record(ld + structured.microdata(html))
+    meta = dict(meta)
+    declared = pagedates.from_page(meta.pop("date_meta", {}), ld)
+    if declared:
+        meta["dates"] = declared
     if rec and rec.kind != "article" and rec.name.lower() not in f"{title} {_heading(text)}".lower():
         rec = None  # site-wide markup (every page says "LocalBusiness"): only the page's own subject counts
     walled = len(text) < 200 or (len(text) < 1500 and _WALL.search(text))

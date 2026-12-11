@@ -19,14 +19,15 @@ NOTE_SQL = ("(k.kind='note' OR (k.kind='summary' AND NOT EXISTS (SELECT 1 FROM k
 
 # pylint: disable-next=too-many-arguments  # one keyword per sources column
 def save_source(
-    conn, *, url, title, author, platform, content_type, blob_sha256, text_sha256, extractor
+    conn, *, url, title, author, platform, content_type, blob_sha256, text_sha256, extractor,
+    dates_json=None
 ) -> str:
     """Insert a source row and return its id."""
     sid = new_id()
     conn.execute(
         "INSERT INTO sources(id,url,title,author,platform,content_type,fetched_at,"
-        "blob_sha256,text_sha256,extractor)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "blob_sha256,text_sha256,extractor,dates_json)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (
             sid,
             url,
@@ -38,6 +39,7 @@ def save_source(
             blob_sha256,
             text_sha256,
             extractor,
+            dates_json,
         ),
     )
     return sid

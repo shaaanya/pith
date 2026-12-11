@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from pith import procs
+from pith.domain import dates
 from pith.pipeline import parsers
 from pith.pipeline.extractors.base import (
     Extracted, ExtractCtx, NeedsClarificationError, register)
@@ -120,6 +121,9 @@ def extract(ctx: ExtractCtx) -> Extracted:
         heavy = image_heavy_pages(path, LIMITS.max_pages) if parsers.reader is None else []
         meta |= {"image_heavy_pages": heavy} if heavy else {}
         sections = _with_tables(sections, got.tables)
+    declared = got.info or {}
+    meta["dates"] = dates.pack(dates.make(declared.get("created"), "pdf:CreationDate"),
+                               dates.make(declared.get("modified"), "pdf:ModDate"))
     if not sections:
         got = _ocr_pages(ctx, path, len(pages))
         if isinstance(got, str):
