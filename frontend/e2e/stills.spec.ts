@@ -46,3 +46,18 @@ test("a note with no video has no pictures section", async ({ page, request }) =
   await open(page, `/note/${await noteId(request, "A random thought about naming things")}`);
   await expect(page.getByRole("region", { name: /from the video/ })).toHaveCount(0);
 });
+
+test("@mobile the steps strip fits a phone without sideways scroll and opens full size", async ({ page, request }) => {
+  await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
+  const steps = page.getByRole("region", { name: "Steps from the video" });
+  await expect(steps.getByRole("button")).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: "test-results/stills-mobile.png" });
+  await steps.getByRole("button").first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("img")).toBeVisible();
+  const box = await dialog.getByRole("img").boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(await axeViolations(page)).toEqual([]);
+});
