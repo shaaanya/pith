@@ -26,15 +26,15 @@ def speaker_and_steps(tmp_path, audio=False):
 
 
 def test_shots_split_on_a_cut_and_on_slow_drift():
-    flat = [0.2] * 16
-    assert stills.shots([flat, flat, [0.8] * 16, [0.8] * 16]) == [[0, 1], [2, 3]]
-    drift = [[0.2 + 0.02 * i] * 16 for i in range(6)]  # each step is small, the whole is not
+    flat = [0.2] * 48
+    assert stills.shots([flat, flat, [0.8] * 48, [0.8] * 48]) == [[0, 1], [2, 3]]
+    drift = [[0.2 + 0.05 * i] * 48 for i in range(6)]  # each step is small, the whole is not
     assert len(stills.shots(drift)) > 1
     assert stills.shots([]) == []
 
 
 def test_a_picture_that_keeps_returning_is_the_backdrop_not_a_step():
-    speaker, a, b, c = ([v] * 16 for v in (0.1, 0.4, 0.6, 0.9))
+    speaker, a, b, c = ([v] * 48 for v in (0.1, 0.4, 0.6, 0.9))
     sigs = [speaker] * 2 + [a] * 2 + [speaker] * 2 + [b] * 2 + [speaker] * 2 + [c] * 2 + [speaker] * 2
     kind, picks = stills.choose(sigs, 1.0)
     assert kind == "step" and [round(p[0]) for p in picks] == [3, 7, 11]
@@ -43,7 +43,7 @@ def test_a_picture_that_keeps_returning_is_the_backdrop_not_a_step():
 
 
 def test_single_sample_blips_are_ignored_when_sampling_is_dense():
-    a, blip, b = [0.1] * 16, [0.5] * 16, [0.9] * 16
+    a, blip, b = [0.1] * 48, [0.5] * 48, [0.9] * 48
     kind, picks = stills.choose([a, a, blip, b, b], 0.4)
     assert kind == "cover" and len(picks) == 1
 

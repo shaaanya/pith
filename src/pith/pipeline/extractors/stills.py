@@ -23,9 +23,10 @@ from pith.providers.ports import TimedText
 
 MAX_STILLS = 12
 MAX_SAMPLES, MIN_STEP, MAX_STEP = 160, 0.4, 2.0  # samples per video, and the closest and widest spacing (s)
-SAMPLE_W, SAMPLE_H = 16, 9  # colour samples, area-averaged: subtitles and small motion wash out
-SAME, CUT = 0.045, 0.11  # mean colour difference (0..1) that starts a new shot from its first sample / from the last
-REPEAT = 3  # a picture seen in this many separate shots is the backdrop (the speaker), not a step
+SAMPLE_W, SAMPLE_H = 32, 18  # colour samples, area-averaged
+CELL = 0.12  # a cell changed when any colour differs by more than this (0..1)
+SAME, CUT, GROUP = 0.03, 0.2, 0.06  # share of cells changed: a shot ends past SAME from its first sample or CUT from the last; shots within GROUP of a picture show it again
+REPEAT = 4  # a picture seen in this many separate shots is the backdrop (the speaker), not a step
 HOW_TO = 3  # distinct pictures that make a how-to; fewer give one cover still
 JPEG_WIDTH, JPEG_BYTES, JPEG_QUALITIES = 640, 80_000, (5, 8, 12, 16)
 OCR_SECONDS = 40  # wall-clock budget for reading the captions of one video
@@ -46,7 +47,10 @@ def samples(ff: Ffmpeg, video: Path, step: float) -> list[list[float]]:
 
 
 def _dist(a: list[float], b: list[float]) -> float:
-    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+    """Share of cells (three values each, red green blue) in which any colour differs by more than CELL."""
+    changed = sum(max(abs(a[i] - b[i]), abs(a[i + 1] - b[i + 1]), abs(a[i + 2] - b[i + 2])) > CELL
+                  for i in range(0, len(a), 3))
+    return changed / (len(a) // 3)
 
 
 def shots(sigs: list[list[float]]) -> list[list[int]]:
@@ -77,7 +81,7 @@ def choose(sigs: list[list[float]], step: float) -> tuple[str, list[tuple[float,
     groups: list[tuple[list[float], list[list[int]]]] = []  # picture, the shots that show it
     for r in runs:
         sig = sigs[r[len(r) // 2]]
-        home = next((g for g in groups if _dist(sig, g[0]) <= SAME), None)
+        home = next((g for g in groups if _dist(sig, g[0]) <= GROUP), None)
         if home is None:
             groups.append((sig, [r]))
         else:
