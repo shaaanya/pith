@@ -797,6 +797,91 @@ a.sheet.last:hover {
   color: var(--ink);
 }
 
+/* Pictures kept from a video */
+.stills {
+  margin-top: 32px;
+}
+.stills h2 {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--soft);
+  margin: 0 0 12px;
+}
+.stills ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scroll-snap-type: x proximity;
+}
+.stills li {
+  flex: none;
+  scroll-snap-align: start;
+}
+.stills ol.steps li {
+  width: 132px;
+}
+.stills ol.cover li {
+  width: 168px;
+}
+.stills li button {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.stills li img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  background: var(--side);
+  border-radius: 12px;
+}
+.stills .n {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  text-align: center;
+}
+.stills .cap {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.stills li button:hover img,
+.stills li button:focus-visible img {
+  outline: 2px solid var(--mut);
+  outline-offset: 2px;
+}
+.still-view img {
+  display: block;
+  max-width: 100%;
+  max-height: 68dvh;
+  margin: 0 auto;
+  border-radius: 12px;
+}
+.still-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 /* Ask */
 .ans {
   font: 400 clamp(18px, 0.4vw + 15px, 22px) / 1.65 var(--font-serif);

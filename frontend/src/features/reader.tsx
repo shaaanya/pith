@@ -9,6 +9,7 @@ import { Crumbs, type Crumb } from "@/components/page";
 import { useToast } from "@/components/toast";
 import { RemindMe } from "@/components/remind";
 import { DoneToggle, MoveMenu } from "@/components/shelf-bits";
+import { Stills } from "@/features/stills";
 import { UnitSource } from "@/features/unit-source";
 import { Button, Checkbox, EmptyState, ErrorState, Input, Label, Skeleton, Textarea } from "@/components/ui";
 import { ApiError, blobUrl } from "@/lib/api";
@@ -131,6 +132,7 @@ function ReaderContent({ id, trail, onBack }: { id: string; trail: Crumb[]; onBa
       {editing ? <Editor key={item.id} item={item} done={() => setEditing(false)} /> : <NoteBody key={item.id} item={item} />}
       {!editing && (
         <>
+          <Stills item={item} />
           <Aside item={item} trail={[...trail, { label: cleanTitle(item.title), to: `/note/${item.id}` }]} />
           <div className="qa" role="toolbar" aria-label="Note actions">
             <button type="button" onClick={() => void copy()}>
