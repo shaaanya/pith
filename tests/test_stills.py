@@ -3,6 +3,8 @@ import subprocess
 
 import dataclasses
 
+from pith.config import load_config
+
 from pith.pipeline.extractors import media, stills
 from pith.providers.ports import TimedText
 from test_media import Transcriber, env, needs_ffmpeg  # noqa: F401  # pylint: disable=unused-import
@@ -80,8 +82,10 @@ def test_an_unreadable_picture_still_keeps_its_still(tmp_path):
 @needs_ffmpeg
 def test_a_video_file_note_carries_its_stills_and_a_config_switch_turns_them_off(env, tmp_path):  # noqa: F811  # pylint: disable=redefined-outer-name
     video = speaker_and_steps(tmp_path, audio=True)
+    env.cfg = dataclasses.replace(env.cfg, video_stills=True)
     ex = media.extract(ctx_for(env, tmp_path, video, transcribe=Transcriber([TimedText(2.0, 4.0, "the first step")])))
     assert [s.kind for s in ex.stills] == ["step"] * 3 and ex.stills[0].caption == "the first step"
     off = dataclasses.replace(env.cfg, video_stills=False)
     ctx = dataclasses.replace(ctx_for(env, tmp_path, video, transcribe=Transcriber()), cfg=off)
     assert media.extract(ctx).stills == []
+    assert load_config(env={"PITH_HOME": str(tmp_path / "h2")}).video_stills is False  # off unless opted in

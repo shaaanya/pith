@@ -123,7 +123,7 @@ The dashboard port is not a config key: `pith run --port N` / `pith dashboard --
 |---|---|---|
 | `yt_dlp` | `yt-dlp` | Executable for video metadata and captions. Also `PITH_YT_DLP` |
 | `ffmpeg` | `ffmpeg` | Executable for audio conversion and frames. Also `PITH_FFMPEG` |
-| `stills` | `true` | Keep step pictures (several, in order) or one cover picture from a video, stored with the note and deleted with it. Needs `ffmpeg`; set `false` to keep no pictures |
+| `stills` | `false` | Opt-in. Keep step pictures (several, in order) or one cover picture from a video, stored with the note and deleted with it. Needs `ffmpeg`. Linked videos of up to 3 minutes are downloaded for it; local video files are used as they are |
 | `cookies_from_browser` | unset (off) | Opt-in. A `yt-dlp` `BROWSER[:PROFILE]` value such as `firefox:pith`; `yt-dlp` then reads that browser profile's cookies for the hosts in `cookie_domains`. See below |
 | `cookie_domains` | `["instagram.com", "threads.net", "threads.com", "tiktok.com"]` | The only hosts (and their subdomains) the cookies are used for |
 | `cookie_gap_seconds` | `20` | Minimum seconds between logged-in fetches to one host, so the account is not hit in bursts |
