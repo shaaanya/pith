@@ -113,6 +113,8 @@ ROUTES: tuple[Route, ...] = (
           lambda h, s, x, q: api.item_update(s, x[1], h.json_body())),
     Route("items.delete", "DELETE", rf"/api/items/{_ID}",
           lambda h, s, x, q: api.item_delete(s, x[1])),
+    Route("items.still_remove", "DELETE", rf"/api/items/{_ID}/stills/{_ID}",
+          lambda h, s, x, q: api.still_remove(s, x[1], x[2])),
     Route("items.reprocess", "POST", rf"/api/items/{_ID}/reprocess",
           lambda h, s, x, q: _body_then(h, lambda: api.item_reprocess(s, x[1]))),
     Route("items.note", "POST", rf"/api/items/{_ID}/note",

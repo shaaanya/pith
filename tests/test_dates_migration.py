@@ -12,6 +12,7 @@ from pith.store.db import migrate
 
 
 def _roll_back_to_013(conn):
+    conn.execute("DROP TABLE source_stills")
     conn.execute("ALTER TABLE sources DROP COLUMN dates_json")
     conn.execute("PRAGMA user_version=13")
 
@@ -21,8 +22,8 @@ def test_014_over_an_existing_library_keeps_every_row_and_leaves_dates_unknown(s
     before = {t: svc.conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
               for t in ("sources", "knowledge_items", "segments", "inbox_items")}
     _roll_back_to_013(svc.conn)
-    assert migrate(svc.conn) == 14
-    assert migrate(svc.conn) == 14
+    assert migrate(svc.conn) == 15
+    assert migrate(svc.conn) == 15
     after = {t: svc.conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in before}
     assert after == before
     assert svc.conn.execute("SELECT count(*) FROM sources WHERE dates_json IS NOT NULL").fetchone()[0] == 0
@@ -53,7 +54,7 @@ def test_a_013_backup_restores_under_014_and_reads_unknown(svc, tmp_path, monkey
     cfg2 = other(tmp_path)
     backup.restore(out, cfg2.home)
     s2 = build(cfg2)
-    assert s2.conn.execute("PRAGMA user_version").fetchone()[0] == 14
+    assert s2.conn.execute("PRAGMA user_version").fetchone()[0] == 15
     iid = s2.conn.execute("SELECT id FROM knowledge_items WHERE kind IN ('note','summary')").fetchone()[0]
     d = api.item_detail(s2, iid)["dates"]
     assert d["published"] is None and d["modified"] is None

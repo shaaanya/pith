@@ -118,6 +118,8 @@ classify = ["local", "heuristic"]
 # [media]
 # yt_dlp = "yt-dlp"
 # ffmpeg = "ffmpeg"
+# Keep step pictures (or one cover picture) from videos, stored with the note and deleted with it.
+# stills = true
 # Instagram/Threads/TikTok links need a login: use a THROWAWAY account in a dedicated browser profile
 # (docs/configuration.md). Off by default.
 # cookies_from_browser = "firefox:pith"

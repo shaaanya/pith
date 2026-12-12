@@ -242,5 +242,5 @@ def test_prune_drops_only_old_rows_and_old_homes_migrate(svc, tmp_path):
         for stmt in db._split(sql):  # pylint: disable=protected-access
             old.execute(stmt)
         old.execute(f"PRAGMA user_version={v}")
-    assert db.migrate(old) == 14
+    assert db.migrate(old) == 15
     assert old.execute("SELECT count(*) FROM job_memo").fetchone()[0] == 0

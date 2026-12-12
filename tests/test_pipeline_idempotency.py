@@ -121,7 +121,7 @@ def test_refresh_of_a_shared_source_keeps_the_first_url(svc):
     svc.conn.execute("UPDATE inbox_items SET source_id=? WHERE id=?", (sid, second))
     ex = type("E", (), {"title": "t", "author": None, "extractor": "web",
                         "url": "https://b.example/y", "text": "q", "original_sha": None,
-                        "metadata": {}})()
+                        "metadata": {}, "stills": []})()
     runner._save(svc, svc.inbox.get(second), ex, "web", ([], [], "test"))  # pylint: disable=protected-access
     assert svc.conn.execute("SELECT url FROM sources WHERE id=?", (sid,)).fetchone()[0] \
         == "https://a.example/x"

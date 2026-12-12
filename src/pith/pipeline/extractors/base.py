@@ -29,6 +29,19 @@ class RateLimited(RuntimeError):
     pasted the content (the runner then uses the paste)."""
 
 
+@dataclass(frozen=True)
+class Still:
+    """One picture kept from a video: where it is, the JPEG itself, and what the video said or showed
+    then. `origin` says where the caption came from: "ocr" (text on screen), "speech", or "" (none).
+    `kind` is "step" (one of several ordered pictures) or "cover" (the single reminder picture)."""
+
+    t: float
+    jpeg: bytes
+    caption: str = ""
+    origin: str = ""
+    kind: str = "step"
+
+
 @dataclass
 class Extracted:  # pylint: disable=too-many-instance-attributes  # flat record
     """Result of extraction: text plus provenance fields."""
@@ -43,6 +56,7 @@ class Extracted:  # pylint: disable=too-many-instance-attributes  # flat record
     metadata: dict = field(default_factory=dict)
     original_sha: str | None = None
     extractor: str | None = None  # defaults to the content type
+    stills: list[Still] = field(default_factory=list)
 
 
 @dataclass

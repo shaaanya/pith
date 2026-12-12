@@ -50,3 +50,7 @@ class BlobStore:
         """Store a file's bytes; returns its sha256."""
         # ponytail: reads whole file into memory; stream if max_fetch_bytes grows
         return self.put_bytes(Path(path).read_bytes())
+
+    def delete(self, sha: str) -> None:
+        """Remove blob `sha` if present (validated like `path`)."""
+        self.path(sha).unlink(missing_ok=True)
