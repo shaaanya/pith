@@ -4,6 +4,7 @@ import pytest
 from pith.dashboard import api
 from pith.pipeline.extractors.base import Still
 from pith.store import stills
+from pith.store.db import transaction
 from test_dashboard_api import NOTE, process
 
 JPEG = b"\xff\xd8\xff\xe0" + b"pith"
@@ -88,3 +89,23 @@ def test_the_same_picture_shared_by_two_sources_stays_until_the_last_is_gone(svc
     assert svc.blobs.exists(sha)
     stills.purge(svc.conn, svc.blobs, "twin")
     assert not svc.blobs.exists(sha)
+
+
+def test_a_rolled_back_save_keeps_the_old_pictures(svc):
+    iid, sid = a_note(svc)
+    stills.replace(svc.conn, svc.blobs, sid, [still(2.0, "a")])
+    old = api.item_detail(svc, iid)["stills"][0]["blob_sha256"]
+    with pytest.raises(RuntimeError):
+        with transaction(svc.conn):
+            stills.replace(svc.conn, svc.blobs, sid, [still(8.0, "b")])
+            raise RuntimeError("later step failed")
+    assert svc.blobs.exists(old) and [g["t"] for g in api.item_detail(svc, iid)["stills"]] == [2.0]
+
+
+def test_a_picture_another_inbox_item_stores_survives_the_note_delete(svc):
+    iid, sid = a_note(svc)
+    sha = svc.blobs.put_bytes(JPEG + b"shared")
+    stills.replace(svc.conn, svc.blobs, sid, [still(2.0, "shared")])
+    svc.conn.execute("UPDATE inbox_items SET blob_sha256=? WHERE source_id=?", (sha, sid))
+    api.item_delete(svc, iid)
+    assert svc.blobs.exists(sha)

@@ -6,19 +6,24 @@ from pith.store.db import transaction
 TOMBSTONE_SECONDS = 1.0  # a new still this close to one the user removed is the same picture
 
 
-def _unused(conn, blobs, shas) -> None:
-    """Delete blob files no live (not removed) `source_stills` row points to any more."""
+def sweep(conn, blobs, shas) -> None:
+    """Delete the blob files of `shas` that no live still, inbox item or source uses. Call it after the
+    transaction that dropped their rows has committed, so a rollback never loses a file."""
     for sha in set(shas):
-        if not conn.execute("SELECT 1 FROM source_stills WHERE blob_sha256=? AND removed=0", (sha,)).fetchone():
+        used = conn.execute(
+            "SELECT 1 FROM source_stills WHERE blob_sha256=? AND removed=0 UNION ALL"
+            " SELECT 1 FROM inbox_items WHERE blob_sha256=? UNION ALL"
+            " SELECT 1 FROM sources WHERE blob_sha256=? LIMIT 1", (sha, sha, sha)).fetchone()
+        if not used:
             blobs.delete(sha)
 
 
-def replace(conn, blobs, source_id: str, stills) -> None:
+def replace(conn, blobs, source_id: str, stills) -> list[str]:
     """Make `stills` (Still values) the source's stills: earlier ones go (their blobs too), except those
     the user removed, whose times stay so the same picture does not return. No stills leaves the old
-    ones alone."""
+    ones alone. Returns the blob shas to `sweep` once the surrounding transaction has committed."""
     if not stills:
-        return
+        return []
     stored = [(s, blobs.put_bytes(s.jpeg)) for s in stills]
     with transaction(conn):
         old = conn.execute("SELECT blob_sha256 FROM source_stills WHERE source_id=? AND removed=0",
@@ -30,7 +35,7 @@ def replace(conn, blobs, source_id: str, stills) -> None:
         for pos, (s, sha) in enumerate(keep):
             conn.execute("INSERT INTO source_stills(source_id, t, blob_sha256, caption, origin, kind, pos)"
                          " VALUES (?,?,?,?,?,?,?)", (source_id, s.t, sha, s.caption, s.origin, s.kind, pos))
-        _unused(conn, blobs, [r["blob_sha256"] for r in old] + [sha for _, sha in stored])
+    return [r["blob_sha256"] for r in old] + [sha for _, sha in stored]
 
 
 def for_source(conn, source_id: str | None) -> list[dict]:
@@ -50,7 +55,7 @@ def remove(conn, blobs, still_id: int) -> None:
         if r is None:
             raise KeyError(still_id)
         conn.execute("UPDATE source_stills SET removed=1 WHERE id=?", (still_id,))
-        _unused(conn, blobs, [r["blob_sha256"]])
+    sweep(conn, blobs, [r["blob_sha256"]])
 
 
 def purge(conn, blobs, source_id: str | None) -> None:
@@ -61,7 +66,7 @@ def purge(conn, blobs, source_id: str | None) -> None:
         shas = [r["blob_sha256"] for r in conn.execute(
             "SELECT blob_sha256 FROM source_stills WHERE source_id=?", (source_id,))]
         conn.execute("DELETE FROM source_stills WHERE source_id=?", (source_id,))
-        _unused(conn, blobs, shas)
+    sweep(conn, blobs, shas)
 
 
 def owns(conn, sha: str) -> bool:
