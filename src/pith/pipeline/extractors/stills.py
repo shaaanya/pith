@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import time
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Callable
 
@@ -33,6 +34,7 @@ HOW_TO = 3  # distinct pictures that make a how-to; fewer give one cover still
 JPEG_WIDTH, JPEG_BYTES, JPEG_QUALITIES = 640, 80_000, (5, 8, 12, 16, 24, 31)
 OCR_SECONDS = 40  # wall-clock budget for reading the captions of one video
 CAPTION_CHARS, CAPTION_WORDS = 90, 10
+SAID = 0.6  # share of an OCR line's letters found in one run of the speech: the screen shows what is said
 _WORD = re.compile(r"\w{3,}|\d+", re.UNICODE)
 
 Ffmpeg = visual.Ffmpeg
@@ -96,6 +98,31 @@ def _words(text: str) -> set[str]:
     return {w.lower() for w in _WORD.findall(text)}
 
 
+def _tidy(part: str) -> str:
+    """One column of a screen line without the number of the next column ("1) Pulse to confirm   6)")."""
+    return re.sub(r"(\s+\d{1,2}[.)])+\s*$", "", part.strip())
+
+
+def _unfuse(line: str, vocab: frozenset[str]) -> str:
+    """Split a word OCR fused over a fast subtitle ("toconfirm") into words the video's speech uses."""
+    def fix(word: str) -> str:
+        w = word.lower()
+        if w in vocab or len(w) < 6:
+            return word
+        for i in range(2, len(w) - 1):
+            if w[:i] in vocab and w[i:] in vocab:
+                return f"{word[:i]} {word[i:]}"
+        return word
+    return " ".join(fix(w) for w in line.split())
+
+
+def _said(line: str, spoken: str) -> bool:
+    """True when most of the letters of `line` run on inside the speech once spaces are ignored. OCR over
+    a fast subtitle fuses and clips words ("toconfirm 6)"), so the word sets miss that it is the speech."""
+    a, b = (re.sub(r"[\W\d_]+", "", s.lower()) for s in (line, spoken))
+    return len(a) >= 6 and SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size >= SAID * len(a)
+
+
 def _readable(line: str) -> bool:
     """True for a line of real words: OCR over a photo returns scraps like `a 4s` or `JIC |`. At least 85%
     letters, digits and spaces, and either two or more words or one word of five or more letters."""
@@ -105,13 +132,13 @@ def _readable(line: str) -> bool:
             and (len(words) >= 2 or len(words[0]) >= 5) and sum(c.isalpha() for c in line) >= 5)
 
 
-def caption(ocr_text: str, spoken: str) -> tuple[str, str]:
+def caption(ocr_text: str, spoken: str, vocab: frozenset[str] = frozenset()) -> tuple[str, str]:
     """(text, origin): a line of text on screen that the speech does not say (a step title), else the
     words spoken during the shot, else nothing."""
     said = _words(spoken)
-    for line in (ln.strip() for ln in ocr_text.splitlines()):
+    for line in (_unfuse(_tidy(part), vocab) for ln in ocr_text.splitlines() for part in ln.split("|")):
         words = _words(line)
-        if _readable(line) and words and len(words & said) / len(words) < 0.5:
+        if _readable(line) and words and len(words & said) / len(words) < 0.5 and not _said(line, spoken):
             return line[:CAPTION_CHARS], "ocr"
     if spoken:
         return spoken[:CAPTION_CHARS].rstrip(), "speech"
@@ -134,6 +161,17 @@ def _jpeg(ff: Ffmpeg, video: Path, t: float, out: Path) -> bytes | None:
     return data
 
 
+def _key(line: str) -> str:
+    return re.sub(r"\W+", "", line.lower())
+
+
+def _banners(texts: list[str]) -> set[str]:
+    """Screen lines shown on several pictures of one video (the reel's title, a logo, a handle): they
+    name the video, not a step, so they are no caption."""
+    seen = [{_key(ln) for ln in text.splitlines() if _key(ln)} for text in texts]
+    return {k for s in seen for k in s if sum(k in o for o in seen) >= 2}
+
+
 def select(ff: Ffmpeg, ocr, video: Path, work: Path, duration: float | None, timed: list[TimedText],
            clock: Callable[[], float] = time.monotonic) -> list[Still]:
     """The stills of a video, in time order. `ocr` may be None (captions then come from speech)."""
@@ -143,7 +181,7 @@ def select(ff: Ffmpeg, ocr, video: Path, work: Path, duration: float | None, tim
         return []
     kind, picks = choose(sigs, step)
     work.mkdir(parents=True, exist_ok=True)
-    out, start = [], clock()
+    shots, start = [], clock()
     for t, t0, t1 in picks:
         jpeg = _jpeg(ff, video, t, work / "still.jpg")
         if jpeg is None:
@@ -155,6 +193,11 @@ def select(ff: Ffmpeg, ocr, video: Path, work: Path, duration: float | None, tim
                 text = clean_ocr((ocr.read(work / "read.jpg") or "").replace("\x00", "").strip())
             except Exception:  # pylint: disable=broad-exception-caught  # a caption is optional
                 text = ""
-        words, origin = caption(text, _spoken(timed, t0, t1))
+        shots.append((t, jpeg, text, _spoken(timed, t0, t1)))
+    vocab = frozenset(w for x in timed for w in _words(x.text))
+    banner = _banners([text for _, _, text, _ in shots])
+    out = []
+    for t, jpeg, text, spoken in shots:
+        words, origin = caption("\n".join(ln for ln in text.splitlines() if _key(ln) not in banner), spoken, vocab)
         out.append(Still(round(t, 2), jpeg, words, origin, kind))
     return out
