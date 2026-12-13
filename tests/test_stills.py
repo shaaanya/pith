@@ -102,3 +102,15 @@ def test_a_busy_frame_is_shrunk_until_it_fits_the_size_cap(tmp_path, monkeypatch
     monkeypatch.setattr(stills, "JPEG_BYTES", 20_000)
     data = stills._jpeg(ff, noisy, 0.2, tmp_path / "x.jpg")
     assert data is not None and len(data) <= 20_000
+
+
+@needs_ffmpeg
+def test_a_linked_reel_with_no_reported_duration_still_gets_stills(env, tmp_path, monkeypatch):  # noqa: F811  # pylint: disable=redefined-outer-name
+    info = tmp_path / "info.json"
+    info.write_text('{"id": "r1", "title": "A reel", "uploader": "u", "description": "caption"}')
+    monkeypatch.setenv("FAKE_YTDLP_INFO", str(info))
+    monkeypatch.setenv("FAKE_YTDLP_VIDEO", str(speaker_and_steps(tmp_path)))
+    ctx = media.ExtractCtx({"canonical_url": "https://www.instagram.com/reel/r1/", "blob_sha256": None,
+                            "original_filename": None, "payload_text": ""}, None,
+                           type("R", (), {"first": lambda self, t: Transcriber() if t == "transcribe" else None})(), env.cfg)
+    assert len(media.extract(ctx).stills) >= 3
