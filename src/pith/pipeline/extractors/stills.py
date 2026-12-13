@@ -30,7 +30,7 @@ GROUP = 0.06  # share of cells changed below which two samples show the same pic
 PER_STILL = 3.5  # seconds of video per candidate still
 REPEAT = 4  # a picture shown by this many candidates is the backdrop (the speaker), not a step
 HOW_TO = 3  # distinct pictures that make a how-to; fewer give one cover still
-JPEG_WIDTH, JPEG_BYTES, JPEG_QUALITIES = 640, 80_000, (5, 8, 12, 16)
+JPEG_WIDTH, JPEG_BYTES, JPEG_QUALITIES = 640, 80_000, (5, 8, 12, 16, 24, 31)
 OCR_SECONDS = 40  # wall-clock budget for reading the captions of one video
 CAPTION_CHARS, CAPTION_WORDS = 90, 10
 _WORD = re.compile(r"\w{3,}|\d+", re.UNICODE)
@@ -119,17 +119,18 @@ def caption(ocr_text: str, spoken: str) -> tuple[str, str]:
 
 
 def _jpeg(ff: Ffmpeg, video: Path, t: float, out: Path) -> bytes | None:
-    """One frame at `t` as a JPEG at most JPEG_WIDTH wide and JPEG_BYTES long (quality drops until it fits)."""
+    """One frame at `t` as a JPEG of at most JPEG_BYTES: quality drops first, then the width shrinks."""
     data = None
-    for q in JPEG_QUALITIES:
-        ff(["-hide_banner", "-loglevel", "error", "-ss", f"{t:g}", "-i", str(video), "-an", "-frames:v", "1",
-            "-vf", f"scale='min({JPEG_WIDTH},iw)':-2", "-q:v", str(q), str(out)], visual.TIMEOUT)
-        if not out.exists():
-            return None
-        data = out.read_bytes()
-        out.unlink()
-        if len(data) <= JPEG_BYTES:
-            break
+    for width in (JPEG_WIDTH, JPEG_WIDTH * 3 // 4, JPEG_WIDTH // 2):
+        for q in JPEG_QUALITIES:
+            ff(["-hide_banner", "-loglevel", "error", "-ss", f"{t:g}", "-i", str(video), "-an", "-frames:v", "1",
+                "-vf", f"scale='min({width},iw)':-2", "-q:v", str(q), str(out)], visual.TIMEOUT)
+            if not out.exists():
+                return None
+            data = out.read_bytes()
+            out.unlink()
+            if len(data) <= JPEG_BYTES:
+                return data
     return data
 
 

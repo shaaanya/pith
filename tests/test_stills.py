@@ -92,3 +92,13 @@ def test_a_video_file_note_carries_its_stills_and_a_config_switch_turns_them_off
     ctx = dataclasses.replace(ctx_for(env, tmp_path, video, transcribe=Transcriber()), cfg=off)
     assert media.extract(ctx).stills == []
     assert load_config(env={"PITH_HOME": str(tmp_path / "h2")}).video_stills is False  # off unless opted in
+
+
+@needs_ffmpeg
+def test_a_busy_frame_is_shrunk_until_it_fits_the_size_cap(tmp_path, monkeypatch):
+    noisy = tmp_path / "noise.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "nullsrc=s=720x1280:d=1:r=5,geq=random(1)*255:128:128",
+                    "-pix_fmt", "yuv420p", str(noisy)], check=True)
+    monkeypatch.setattr(stills, "JPEG_BYTES", 20_000)
+    data = stills._jpeg(ff, noisy, 0.2, tmp_path / "x.jpg")
+    assert data is not None and len(data) <= 20_000
