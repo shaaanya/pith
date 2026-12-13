@@ -58,6 +58,10 @@ def test_caption_prefers_screen_text_the_speech_does_not_say():
     assert stills.caption("squats today", "squats today") == ("squats today", "speech")  # the speech says it already
     assert stills.caption("a 4s\nJIC |", "hold for thirty seconds") == ("hold for thirty seconds", "speech")
     assert stills.caption("", "") == ("", "")
+    heard = "pulse to confirm success. don't just say saved"
+    assert stills.caption("Ipulsetoconfrm 6)", heard) == (heard, "speech")  # fused, clipped subtitle of the speech
+    assert stills.caption("1) pulse toconfirm 6)", heard) == (heard, "speech")
+    assert stills.caption("1) Mobility drills 6)|Stage the focus", "ok") == ("1) Mobility drills", "ocr")  # next column cut off
 
 
 @needs_ffmpeg
@@ -114,3 +118,15 @@ def test_a_linked_reel_with_no_reported_duration_still_gets_stills(env, tmp_path
                             "original_filename": None, "payload_text": ""}, None,
                            type("R", (), {"first": lambda self, t: Transcriber() if t == "transcribe" else None})(), env.cfg)
     assert len(media.extract(ctx).stills) >= 3
+
+
+def test_a_screen_line_shown_on_several_pictures_is_the_video_title_not_a_caption():
+    texts = ["10 Design tips for better UI/UX\nPulse to confirm", "10 Design tips for better UI/UX", "Stage the focus"]
+    assert stills._banners(texts) == {"10designtipsforbetterui/ux".replace("/", "")}
+
+
+def test_a_word_fused_by_a_fast_subtitle_is_split_into_words_the_speech_uses():
+    vocab = frozenset({"to", "confirm", "the", "same", "element", "expand"})
+    assert stills._unfuse("1) pulse toconfirm", vocab) == "1) pulse to confirm"
+    assert stills._unfuse("Expandthe sameelement", vocab) == "Expand the same element"
+    assert stills._unfuse("kubernetes", vocab) == "kubernetes"
