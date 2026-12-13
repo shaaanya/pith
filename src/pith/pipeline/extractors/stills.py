@@ -1,12 +1,13 @@
 """Pictures worth keeping from a video, chosen with no model.
 
 A how-to video shows each step for a second or two, often over a face that never leaves the screen and
-under subtitles that change every word. The pipeline: sample small grey pictures densely, group
-consecutive samples into shots (a shot is a run of samples that stay close to its first one), keep the
-middle of each shot, drop shots that repeat an earlier picture, and drop the picture the video keeps
-returning to (the speaker). Three or more distinct pictures make a how-to: those are the step stills.
-Fewer make one cover still. Each kept picture is captioned from text on screen the speech does not say,
-else from the words spoken then.
+under subtitles that change every word. Sampling it evenly (one candidate per few seconds) finds the steps
+better than looking for scene changes, because the steps often share one background. The pipeline: sample
+small colour pictures densely, take one candidate per slot of the video at its calmest sample, drop
+candidates that repeat an earlier picture, and drop the picture the video keeps returning to (the
+speaker). Three or more distinct pictures make a how-to: those are the step stills. Fewer make one cover
+still. Each kept picture is captioned from text on screen the speech does not say, else from the words
+spoken then.
 """
 
 from __future__ import annotations
@@ -25,8 +26,9 @@ MAX_STILLS = 12
 MAX_SAMPLES, MIN_STEP, MAX_STEP = 160, 0.4, 2.0  # samples per video, and the closest and widest spacing (s)
 SAMPLE_W, SAMPLE_H = 32, 18  # colour samples, area-averaged
 CELL = 0.12  # a cell changed when any colour differs by more than this (0..1)
-SAME, CUT, GROUP = 0.03, 0.2, 0.06  # share of cells changed: a shot ends past SAME from its first sample or CUT from the last; shots within GROUP of a picture show it again
-REPEAT = 4  # a picture seen in this many separate shots is the backdrop (the speaker), not a step
+GROUP = 0.06  # share of cells changed below which two samples show the same picture
+PER_STILL = 3.5  # seconds of video per candidate still
+REPEAT = 4  # a picture shown by this many candidates is the backdrop (the speaker), not a step
 HOW_TO = 3  # distinct pictures that make a how-to; fewer give one cover still
 JPEG_WIDTH, JPEG_BYTES, JPEG_QUALITIES = 640, 80_000, (5, 8, 12, 16)
 OCR_SECONDS = 40  # wall-clock budget for reading the captions of one video
@@ -53,48 +55,37 @@ def _dist(a: list[float], b: list[float]) -> float:
     return changed / (len(a) // 3)
 
 
-def shots(sigs: list[list[float]]) -> list[list[int]]:
-    """Runs of consecutive sample indexes that show one picture: a sample joins the run while it stays
-    near both its first sample (slow drift ends a shot) and the sample before it (a cut ends a shot)."""
-    runs: list[list[int]] = [[0]] if sigs else []
-    for i in range(1, len(sigs)):
-        first, last = runs[-1][0], runs[-1][-1]
-        if _dist(sigs[i], sigs[first]) > SAME or _dist(sigs[i], sigs[last]) > CUT:
-            runs.append([i])
-        else:
-            runs[-1].append(i)
-    return runs
-
-
-def _thin(items: list, limit: int) -> list:
-    """At most `limit` items, spread evenly."""
-    if len(items) <= limit:
-        return items
-    return [items[int(i * len(items) / limit)] for i in range(limit)]
+def _calm(sigs: list[list[float]], lo: int, hi: int) -> int:
+    """The sample in lo..hi that differs least from its neighbours: a held picture, not a transition."""
+    def motion(i: int) -> float:
+        near = [sigs[j] for j in (i - 1, i + 1) if 0 <= j < len(sigs)]
+        return sum(_dist(sigs[i], n) for n in near) / max(len(near), 1)
+    return min(range(lo, hi + 1), key=motion)
 
 
 def choose(sigs: list[list[float]], step: float) -> tuple[str, list[tuple[float, float, float]]]:
-    """("step" or "cover", [(time, shot start, shot end)]) in time order. A shot of one sample at a
-    sampling step under a second is a transition blip and is ignored."""
-    need = 1 if step >= 1.0 else 2
-    runs = [r for r in shots(sigs) if len(r) >= need]
-    groups: list[tuple[list[float], list[list[int]]]] = []  # picture, the shots that show it
-    for r in runs:
-        sig = sigs[r[len(r) // 2]]
-        home = next((g for g in groups if _dist(sig, g[0]) <= GROUP), None)
+    """("step" or "cover", [(time, window start, window end)]) in time order. One candidate per PER_STILL
+    seconds (3 to MAX_STILLS), each moved to the calmest sample in its slot. A candidate that shows an
+    earlier picture is dropped, and so is a picture shown by REPEAT or more candidates (the speaker)
+    when enough other pictures remain."""
+    total = len(sigs) * step
+    count = min(MAX_STILLS, max(HOW_TO, round(total / PER_STILL)), len(sigs))
+    slot = len(sigs) / count
+    picks = [_calm(sigs, int(k * slot), max(int(k * slot), min(len(sigs) - 1, int((k + 1) * slot) - 1)))
+             for k in range(count)]
+    groups: list[tuple[list[float], list[int]]] = []  # picture, the candidates that show it
+    for i in picks:
+        home = next((g for g in groups if _dist(sigs[i], g[0]) <= GROUP), None)
         if home is None:
-            groups.append((sig, [r]))
+            groups.append((sigs[i], [i]))
         else:
-            home[1].append(r)
-
-    def at(r: list[int]) -> tuple[float, float, float]:
-        return (r[len(r) // 2] * step, r[0] * step, (r[-1] + 1) * step)
-
-    firsts = sorted(g[1][0] for g in groups if len(g[1]) < REPEAT)
-    if len(firsts) >= HOW_TO:
-        return "step", [at(r) for r in _thin(firsts, MAX_STILLS)]
-    pool = firsts or [max((g[1][0] for g in groups), key=len, default=[0])]
-    return "cover", [at(max(pool, key=len))]
+            home[1].append(i)
+    steps = [g for g in groups if len(g[1]) < REPEAT]
+    keep = steps if len(steps) >= HOW_TO else groups
+    if len(keep) >= HOW_TO:
+        return "step", [(i * step, (i - 1) * step, (i + 1) * step) for i in sorted(g[1][0] for g in keep)]
+    best = max(groups, key=lambda g: len(g[1]))[1][0]
+    return "cover", [(best * step, (best - 1) * step, (best + 1) * step)]
 
 
 def _spoken(timed: list[TimedText], t0: float, t1: float) -> str:

@@ -27,27 +27,30 @@ def speaker_and_steps(tmp_path, audio=False):
     return out
 
 
-def test_shots_split_on_a_cut_and_on_slow_drift():
-    flat = [0.2] * 48
-    assert stills.shots([flat, flat, [0.8] * 48, [0.8] * 48]) == [[0, 1], [2, 3]]
-    drift = [[0.2 + 0.05 * i] * 48 for i in range(6)]  # each step is small, the whole is not
-    assert len(stills.shots(drift)) > 1
-    assert stills.shots([]) == []
+def test_a_candidate_moves_to_the_calmest_sample_of_its_slot():
+    a, mid, b = [0.1] * 48, [0.5] * 48, [0.9] * 48
+    sigs = [a, mid, b, b, b, mid, a, a]  # slot of 8 samples at 3 candidates: each slot picks a held picture
+    assert stills._calm(sigs, 1, 4) == 3
+    assert stills._calm(sigs, 5, 7) == 7
 
 
 def test_a_picture_that_keeps_returning_is_the_backdrop_not_a_step():
-    speaker, a, b, c = ([v] * 48 for v in (0.1, 0.4, 0.6, 0.9))
-    sigs = [speaker] * 2 + [a] * 2 + [speaker] * 2 + [b] * 2 + [speaker] * 2 + [c] * 2 + [speaker] * 2
+    speaker = [0.05] * 48
+    colours = [[v] * 48 for v in (0.25, 0.4, 0.55, 0.7, 0.85, 1.0)]
+    sigs = [x for c in colours for x in ([speaker] * 4 + [c] * 4)]  # 48 samples: 12 candidates, 6 on the speaker
     kind, picks = stills.choose(sigs, 1.0)
-    assert kind == "step" and [round(p[0]) for p in picks] == [3, 7, 11]
-    assert stills.choose([speaker] * 4 + [a] * 4, 1.0)[0] == "cover"  # two pictures are not a how-to
-    assert stills.choose([speaker] * 6, 1.0)[1][0][0] == 3  # one picture: its middle
+    assert kind == "step" and len(picks) == 6 and [p[0] for p in picks] == sorted(p[0] for p in picks)
+    assert all(sigs[int(p[0])] != speaker for p in picks)
+    assert stills.choose([speaker] * 4 + [colours[0]] * 4, 1.0)[0] == "cover"  # two pictures are not a how-to
+    assert len(stills.choose([speaker] * 6, 1.0)[1]) == 1  # one picture: one still
 
 
-def test_single_sample_blips_are_ignored_when_sampling_is_dense():
-    a, blip, b = [0.1] * 48, [0.5] * 48, [0.9] * 48
-    kind, picks = stills.choose([a, a, blip, b, b], 0.4)
-    assert kind == "cover" and len(picks) == 1
+def test_candidates_follow_the_length_of_the_video_up_to_the_cap():
+    def pics(n):
+        return [[i * 0.9 / n] * 48 for i in range(n)]
+    assert len(stills.choose(pics(8), 1.0)[1]) == 3  # short: at least three
+    assert len(stills.choose(pics(20), 1.0)[1]) == 6  # one per 3.5 seconds
+    assert len(stills.choose(pics(80), 2.0)[1]) <= stills.MAX_STILLS
 
 
 def test_caption_prefers_screen_text_the_speech_does_not_say():
@@ -61,9 +64,9 @@ def test_caption_prefers_screen_text_the_speech_does_not_say():
 def test_steps_over_a_returning_speaker_become_ordered_step_stills(tmp_path):
     timed = [TimedText(2.0, 4.0, "first the red step"), TimedText(6.0, 8.0, "then green")]
     got = stills.select(ff, None, speaker_and_steps(tmp_path), tmp_path / "w", 14.0, timed)
-    assert [s.kind for s in got] == ["step"] * 3
-    assert [round(s.t) for s in got] == [3, 7, 11]
-    assert got[0].caption == "first the red step" and got[0].origin == "speech" and got[2].caption == ""
+    assert [s.kind for s in got] == ["step"] * 4  # the speaker once, then the three steps
+    assert [round(s.t) for s in got] == [0, 3, 7, 10]
+    assert got[1].caption == "first the red step" and got[1].origin == "speech" and got[3].caption == ""
     assert all(s.jpeg[:2] == b"\xff\xd8" and len(s.jpeg) <= stills.JPEG_BYTES for s in got)
 
 
@@ -84,7 +87,7 @@ def test_a_video_file_note_carries_its_stills_and_a_config_switch_turns_them_off
     video = speaker_and_steps(tmp_path, audio=True)
     env.cfg = dataclasses.replace(env.cfg, video_stills=True)
     ex = media.extract(ctx_for(env, tmp_path, video, transcribe=Transcriber([TimedText(2.0, 4.0, "the first step")])))
-    assert [s.kind for s in ex.stills] == ["step"] * 3 and ex.stills[0].caption == "the first step"
+    assert [s.kind for s in ex.stills] == ["step"] * 4 and ex.stills[1].caption == "the first step"
     off = dataclasses.replace(env.cfg, video_stills=False)
     ctx = dataclasses.replace(ctx_for(env, tmp_path, video, transcribe=Transcriber()), cfg=off)
     assert media.extract(ctx).stills == []
