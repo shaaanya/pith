@@ -801,11 +801,11 @@ a.sheet.last:hover {
 .stills {
   margin-top: 32px;
 }
-.stills h2 {
-  font-size: 15px;
-  font-weight: 500;
+.stills summary {
+  cursor: pointer;
+  font-size: 14px;
   color: var(--soft);
-  margin: 0 0 12px;
+  margin: 8px 0 12px;
 }
 .stills ol {
   list-style: none;

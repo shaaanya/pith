@@ -10,9 +10,11 @@ async function noteId(request: APIRequestContext, title: string) {
 
 test("steps from a video are listed in order, open full size, and one can be removed", async ({ page, request }) => {
   await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
-  const steps = page.getByRole("region", { name: "Steps from the video" });
+  const steps = page.getByRole("region", { name: "Pictures from the video" });
   await expect(steps).toBeVisible();
-  const buttons = steps.getByRole("button");
+  await expect(steps.getByRole("button")).toHaveCount(1);
+  await steps.getByText("Show all 3 pictures, in order").click();
+  const buttons = steps.locator("details").getByRole("button");
   await expect(buttons).toHaveCount(3);
   await expect(buttons.nth(0)).toContainText("Wall kneel");
   await expect(buttons.nth(2)).toContainText("Lift your hips");
@@ -30,8 +32,8 @@ test("steps from a video are listed in order, open full size, and one can be rem
 
   await dialog.getByRole("button", { name: "Remove picture" }).click();
   await page.getByRole("dialog", { name: "Remove this picture?" }).getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(steps.getByRole("button")).toHaveCount(2);
-  await expect(steps.getByRole("button").nth(1)).toContainText("Lift your hips");
+  await expect(buttons).toHaveCount(2);
+  await expect(buttons.nth(1)).toContainText("Lift your hips");
 });
 
 test("a video with one cover picture shows it without a steps heading", async ({ page, request }) => {
@@ -49,11 +51,12 @@ test("a note with no video has no pictures section", async ({ page, request }) =
 
 test("@mobile the steps strip fits a phone without sideways scroll and opens full size", async ({ page, request }) => {
   await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
-  const steps = page.getByRole("region", { name: "Steps from the video" });
-  await expect(steps.getByRole("button")).toHaveCount(3);
+  const steps = page.getByRole("region", { name: "Pictures from the video" });
+  await steps.getByText("Show all 3 pictures, in order").click();
+  await expect(steps.locator("details").getByRole("button")).toHaveCount(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "test-results/stills-mobile.png" });
-  await steps.getByRole("button").first().click();
+  await steps.locator("details").getByRole("button").first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("img")).toBeVisible();
   const box = await dialog.getByRole("img").boundingBox();
