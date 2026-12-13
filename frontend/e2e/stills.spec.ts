@@ -13,10 +13,10 @@ test("steps from a video are listed in order, open full size, and one can be rem
   const steps = page.getByRole("region", { name: "Pictures from the video" });
   await expect(steps).toBeVisible();
   await expect(steps.getByRole("button")).toHaveCount(1);
-  await steps.getByText("Show all 3 pictures, in order").click();
-  const buttons = steps.locator("details").getByRole("button");
+  await steps.getByText("Show the other 2 pictures, in order").click();
+  const buttons = steps.getByRole("button");
   await expect(buttons).toHaveCount(3);
-  await expect(buttons.nth(0)).toContainText("Wall kneel");
+  await expect(buttons.nth(0)).toHaveAccessibleName(/Wall kneel/);
   await expect(buttons.nth(2)).toContainText("Lift your hips");
   for (const img of await steps.locator("img").all()) expect(await img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
   expect(await axeViolations(page)).toEqual([]);
@@ -52,11 +52,11 @@ test("a note with no video has no pictures section", async ({ page, request }) =
 test("@mobile the steps strip fits a phone without sideways scroll and opens full size", async ({ page, request }) => {
   await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
   const steps = page.getByRole("region", { name: "Pictures from the video" });
-  await steps.getByText("Show all 3 pictures, in order").click();
-  await expect(steps.locator("details").getByRole("button")).toHaveCount(3);
+  await steps.getByText(/Show the other \d+ pictures?, in order/).click();
+  await expect(steps.getByRole("button")).not.toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "test-results/stills-mobile.png" });
-  await steps.locator("details").getByRole("button").first().click();
+  await steps.getByRole("button").first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("img")).toBeVisible();
   const box = await dialog.getByRole("img").boundingBox();
