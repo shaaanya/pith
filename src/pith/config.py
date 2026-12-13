@@ -169,7 +169,7 @@ class Config:  # pylint: disable=too-many-instance-attributes  # flat settings r
     max_fetch_bytes: int = 50_000_000
     yt_dlp_binary: str = "yt-dlp"
     ffmpeg_binary: str = "ffmpeg"
-    video_stills: bool = False  # [media] stills: keep step pictures or a cover picture from videos
+    video_stills: bool = True  # [media] stills: keep step pictures or a cover picture from videos
     cookies_from_browser: str | None = None  # opt-in: yt-dlp --cookies-from-browser value
     cookie_domains: list[str] = field(default_factory=lambda: list(COOKIE_DOMAINS))
     cookie_gap_seconds: int = 20  # minimum gap between logged-in fetches to one host
@@ -288,7 +288,7 @@ def load_config(path: Path | None = None, env: Mapping | None = None) -> Config:
         max_fetch_bytes=_int(data, "limits", "max_fetch_bytes", 50_000_000, 1),
         yt_dlp_binary=env.get("PITH_YT_DLP") or _str(data, "media", "yt_dlp", "yt-dlp"),
         ffmpeg_binary=env.get("PITH_FFMPEG") or _str(data, "media", "ffmpeg", "ffmpeg"),
-        video_stills=_bool(data, "media", "stills", False),
+        video_stills=_bool(data, "media", "stills", True),
         cookies_from_browser=_browser(data),
         cookie_domains=[d.lower().lstrip(".") for d in _strs(
             _table(data, "media").get("cookie_domains", list(COOKIE_DOMAINS)),

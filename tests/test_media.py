@@ -2,6 +2,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -80,6 +81,7 @@ def test_parse_vtt_dedupes_rolling_captions_and_timestamps():
 
 
 def test_media_uses_captions_without_downloading(env):
+    env.cfg = dataclasses.replace(env.cfg, video_stills=False)
     ex = media.extract(url_ctx(env))
     assert ex.content_type == "video" and ex.title == "Search and ranking 101" and ex.author == "Some Channel"
     assert [t.text for t in ex.timed][0] == "hello and welcome to the channel" and "ranking" in ex.text
