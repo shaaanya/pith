@@ -37,7 +37,7 @@ from pith import memo, netguard, procs
 from pith.domain import dates
 from pith.domain.display import submitted_url
 
-from pith.pipeline.extractors import visual, web
+from pith.pipeline.extractors import stills as stills_mod, visual, web
 from pith.pipeline.extractors.base import (
     Extracted,
     ExtractCtx,
@@ -52,6 +52,7 @@ INFO_TIMEOUT = 60  # seconds; module-level so tests can shorten
 DOWNLOAD_TIMEOUT = 900
 FFMPEG_TIMEOUT = 600
 MAX_FRAMES, SHORT_TRANSCRIPT = 8, 200
+MAX_STILLS_SECONDS = 180  # only short videos (reels, shorts) are downloaded just for stills
 MAX_VISUAL_SECONDS = 1800  # a linked video longer than this is not downloaded just for its frames
 NO_TRANSCRIBER = "no captions and no transcription backend"
 _SOCIAL = ("instagram.com", "threads.net", "threads.com", "tiktok.com")
@@ -332,6 +333,16 @@ def _add_visual(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: f
         return timed, found.sections, f"{type(e).__name__}: {getattr(e, 'reason', e)}"
 
 
+def _stills(ctx, video: Path, tmp: Path, timed: list[TimedText], duration: float | None):
+    """The pictures worth keeping from the video (see `stills.py`); returns (stills, error_or_None).
+    Best effort: a failure here never loses the transcript."""
+    try:
+        return stills_mod.select(_ff(ctx.cfg), ctx.registry.first("ocr"), video, Path(tmp) / "stills",
+                                 duration, timed), None
+    except Exception as e:  # pylint: disable=broad-exception-caught  # stills are optional
+        return [], f"stills: {type(e).__name__}: {getattr(e, 'reason', e)}"
+
+
 def _wav16(cfg, src: Path, tmp: Path) -> Path:
     wav = Path(tmp) / "audio16k.wav"
     _ffmpeg(cfg, ["-i", str(src), "-vn", "-ac", "1", "-ar", "16000", str(wav)])
@@ -369,9 +380,12 @@ def extract(ctx: ExtractCtx) -> Extracted:
             timed = _transcribe(ctx, path, tmp)
         elif not (has_video and (ctx.registry.first("describe") or ctx.registry.first("ocr"))):
             raise NeedsClarificationError("media has no audio track to transcribe")
-        ferr, sections = None, []
+        ferr, sections, kept = None, [], []
         if has_video:
             timed, sections, ferr = _add_visual(ctx, path, tmp, timed, duration)
+            if cfg.video_stills:
+                kept, serr = _stills(ctx, path, tmp, timed, duration)
+                ferr = ferr or serr
         return _result(
             row["original_filename"] or "Media file",
             None,
@@ -381,6 +395,7 @@ def extract(ctx: ExtractCtx) -> Extracted:
             sha,
             ferr,
             sections=sections,
+            stills=kept,
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -406,7 +421,7 @@ def _upload_dates(info: dict) -> dict | None:
 
 
 def _result(title, author, url, ctype, timed, sha=None, frames_error=None,
-            description=None, sections=None, upload=None) -> Extracted:
+            description=None, sections=None, upload=None, stills=None) -> Extracted:
     timed = [t for t in timed if t.text.strip()]
     if not timed and not sections:
         raise NeedsClarificationError("no speech or text could be extracted from the media")
@@ -425,6 +440,7 @@ def _result(title, author, url, ctype, timed, sha=None, frames_error=None,
         sections=sections or None,
         original_sha=sha,
         metadata=meta,
+        stills=stills or [],
     )
 
 
@@ -455,12 +471,17 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
                 raise NeedsClarificationError(NO_TRANSCRIBER)
             audio = yt.download_audio(url, tmp)
             timed = _transcribe(ctx, audio, tmp)
-        ferr, sections, length = None, [], info.get("duration")
+        ferr, sections, kept, length = None, [], [], info.get("duration")
         describe = ctx.registry.first("describe") and sum(len(t.text) for t in timed) < SHORT_TRANSCRIPT
         screen = ctx.registry.first("ocr") is not None and (length is None or length <= MAX_VISUAL_SECONDS)
-        if describe or screen:
+        want = ctx.cfg.video_stills and length is not None and length <= MAX_STILLS_SECONDS
+        if describe or screen or want:
             try:
-                timed, sections, ferr = _add_visual(ctx, yt.download_video(url, tmp), tmp, timed, length)
+                video = yt.download_video(url, tmp)
+                timed, sections, ferr = _add_visual(ctx, video, tmp, timed, length)
+                if want:
+                    kept, serr = _stills(ctx, video, tmp, timed, length)
+                    ferr = ferr or serr
             except (
                 MediaToolError,
                 RuntimeError,
@@ -479,6 +500,7 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
     if caption and not any(_NON_SPEECH.sub("", t.text) for t in timed):  # music-only reel: the caption is all there is
         return Extracted(info.get("title"), info.get("uploader"), cited, ctype, caption,
                          metadata={"partial": "caption only: no speech in the audio",
-                                   "dates": _upload_dates(info)})
+                                   "dates": _upload_dates(info)}, stills=kept)
     return _result(info.get("title"), info.get("uploader"), cited, ctype, timed, frames_error=ferr,
-                   description=info.get("description"), sections=sections, upload=_upload_dates(info))
+                   description=info.get("description"), sections=sections, upload=_upload_dates(info),
+                   stills=kept)

@@ -28,7 +28,7 @@ from pith.pipeline.extractors.base import (
     RateLimited,
 )
 from pith.retrieval import index
-from pith.store import entries as entry_store, knowledge, shelves
+from pith.store import entries as entry_store, knowledge, shelves, stills
 from pith.store.db import transaction
 from pith.worker import Failed, NeedsClarification, Processed
 
@@ -331,11 +331,13 @@ def _save(s, row, ex, ct, distilled, flag=(None, None, 0)):
                 text_sha256=text_sha, extractor=ex.extractor or ct, dates_json=dates_json)
             s.conn.execute("INSERT INTO provenance_log(source_id, inbox_id, url, added_at)"
                            " VALUES (?,?,?,?)", (sid, inbox_id, ex.url, utcnow()))
+        dropped = stills.replace(s.conn, s.blobs, sid, ex.stills)
         seg_ids = knowledge.save_segments(s.conn, sid, segs)
         item_ids = knowledge.save_items(s.conn, sid, cands, by, seg_ids)
         provenance.recheck_edited(s.conn, sid)
         s.conn.execute("UPDATE inbox_items SET source_id=?, content_type=?, model_state=?,"
                        " model_note=?, model_tries=? WHERE id=?", (sid, ct, *flag, inbox_id))
+    stills.sweep(s.conn, s.blobs, dropped)
     return sid, item_ids
 
 

@@ -126,6 +126,17 @@ export type NoteUnit = z.infer<typeof NoteUnit>;
 export const Entry = z.object({ id: str, text: str, done_at: optStr, remind_at: optStr, position: z.number().optional() });
 export type Entry = z.infer<typeof Entry>;
 
+/** A picture kept from a video: `kind` "step" (several, in order) or "cover" (one reminder picture). */
+export const Still = z.object({
+  id: z.number(),
+  t: z.number(),
+  blob_sha256: str,
+  caption: z.string().default(""),
+  origin: z.string().default(""),
+  kind: z.enum(["step", "cover"]).catch("step"),
+});
+export type Still = z.infer<typeof Still>;
+
 export const ItemDetail = z.object({
   id: str,
   kind: str,
@@ -165,6 +176,7 @@ export const ItemDetail = z.object({
   inbox: z.array(z.object({ inbox_id: str, url: optStr, added_at: optStr })).default([]),
   topics: z.array(str).default([]),
   entities: z.array(str).default([]),
+  stills: z.array(Still).default([]),
 });
 export type ItemDetail = z.infer<typeof ItemDetail>;
 

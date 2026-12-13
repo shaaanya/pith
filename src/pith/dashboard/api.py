@@ -19,7 +19,7 @@ from pith.retrieval import search as search_mod
 from pith.retrieval import time_context
 from pith import resurface as resurface_mod
 from pith.pipeline import heal as heal_mod, place as place_mod, runner as runner_mod
-from pith.store import entries as entry_store, knowledge, shelves as shelf_store, state as state_store
+from pith.store import entries as entry_store, knowledge, shelves as shelf_store, state as state_store, stills
 from pith.pipeline import evidence, group, shapes
 from pith.store import desk as desk_store
 
@@ -308,6 +308,7 @@ def item_detail(s, item_id: str) -> dict:
         }
         if src
         else None,
+        "stills": stills.for_source(c, it["source_id"]),
         "citations": cites,
         "related": rel,
         "inbox": inbox,
@@ -453,6 +454,19 @@ def item_delete(s, item_id: str) -> dict:
     for (i,) in s.conn.execute("SELECT id FROM knowledge_items WHERE deleted_at IS NULL AND"
                                " (id=? OR source_id=?)", (item_id, it["source_id"])).fetchall():
         knowledge.delete_item(s.conn, i)
+    stills.purge(s.conn, s.blobs, it["source_id"])
+    return {"ok": True}
+
+
+def still_remove(s, item_id: str, still_id: str) -> dict:
+    """The user removes one still from a note's source (KeyError when it is not that source's)."""
+    it = _live_item(s, item_id)
+    if not still_id.isdigit():
+        raise KeyError(still_id)
+    row = s.conn.execute("SELECT source_id FROM source_stills WHERE id=?", (int(still_id),)).fetchone()
+    if row is None or row["source_id"] != it["source_id"]:
+        raise KeyError(still_id)
+    stills.remove(s.conn, s.blobs, int(still_id))
     return {"ok": True}
 
 
@@ -775,8 +789,10 @@ def blob(s, sha: str) -> tuple[Path, str, bool]:
     row = s.conn.execute(
         "SELECT original_filename FROM inbox_items WHERE blob_sha256=? LIMIT 1", (sha,)
     ).fetchone()
+    still = stills.owns(s.conn, sha)
     if (
         row is None
+        and not still
         and not s.conn.execute(
             "SELECT 1 FROM sources WHERE blob_sha256=? LIMIT 1", (sha,)
         ).fetchone()
@@ -784,6 +800,8 @@ def blob(s, sha: str) -> tuple[Path, str, bool]:
         raise KeyError(sha)
     if not path.is_file():
         raise KeyError(sha)
+    if still and row is None and path.read_bytes()[:2] == b"\xff\xd8":  # a kept picture, always a JPEG
+        return path, "image/jpeg", True
     ext = Path((row["original_filename"] if row else "") or "").suffix.lower()
     ctype = _INLINE.get(ext)
     if ctype:

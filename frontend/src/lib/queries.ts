@@ -188,6 +188,9 @@ export const useDeleteItem = () =>
     "desk",
   ]);
 
+export const useRemoveStill = (itemId: string) =>
+  useInvalidating((stillId: number) => request(S.Ok, "DELETE", `/api/items/${itemId}/stills/${stillId}`), keys.item(itemId));
+
 export function useUpdateItem(id: string) {
   const qc = useQueryClient();
   return useMutation({
