@@ -29,6 +29,7 @@ SAMPLE_W, SAMPLE_H = 32, 18  # colour samples, area-averaged
 CELL = 0.12  # a cell changed when any colour differs by more than this (0..1)
 GROUP = 0.06  # share of cells changed below which two samples show the same picture
 PER_STILL = 3.5  # seconds of video per candidate still
+SHORT, PER_STILL_SHORT = 45.0, 2.5  # a video shorter than this shows a step for about 2 s: sample it denser
 REPEAT = 4  # a picture shown by this many candidates is the backdrop (the speaker), not a step
 HOW_TO = 3  # distinct pictures that make a how-to; fewer give one cover still
 JPEG_WIDTH, JPEG_BYTES, JPEG_QUALITIES = 640, 80_000, (5, 8, 12, 16, 24, 31)
@@ -71,7 +72,7 @@ def choose(sigs: list[list[float]], step: float) -> tuple[str, list[tuple[float,
     earlier picture is dropped, and so is a picture shown by REPEAT or more candidates (the speaker)
     when enough other pictures remain."""
     total = len(sigs) * step
-    count = min(MAX_STILLS, max(HOW_TO, round(total / PER_STILL)), len(sigs))
+    count = min(MAX_STILLS, max(HOW_TO, round(total / (PER_STILL_SHORT if total < SHORT else PER_STILL))), len(sigs))
     slot = len(sigs) / count
     picks = [_calm(sigs, int(k * slot), max(int(k * slot), min(len(sigs) - 1, int((k + 1) * slot) - 1)))
              for k in range(count)]
