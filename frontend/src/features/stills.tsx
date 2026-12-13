@@ -36,8 +36,8 @@ export function Stills({ item }: { item: ItemDetail }) {
       <ol className="cover">{thumb(stills[0]!, 0, false)}</ol>
       {steps && (
         <details>
-          <summary>Show all {stills.length} pictures, in order</summary>
-          <ol className="steps">{stills.map((s, i) => thumb(s, i, true))}</ol>
+          <summary>Show the other {stills.length - 1} pictures, in order</summary>
+          <ol className="steps">{stills.slice(1).map((s, i) => thumb(s, i + 1, true))}</ol>
         </details>
       )}
       <Modal
