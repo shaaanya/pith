@@ -145,6 +145,16 @@ class JobQueue:
             )
             return "retry"
 
+    def defer(self, job_id: str, reason: str, delay: float, worker_id: str | None = None) -> bool:
+        """Put a running job back for `delay` seconds and allow it one more attempt, so waiting
+        costs no retry. `attempts` still counts up: it stays unique per run. False if stale."""
+        cur = self.conn.execute(
+            "UPDATE jobs SET state='pending', last_error=?, lease_expires_at=NULL, run_after=?,"
+            " max_attempts=COALESCE(max_attempts, ?)+1"
+            " WHERE id=? AND state='running' AND (? IS NULL OR worker_id=?)",
+            (reason, _at(delay), self.cfg.max_attempts, job_id, worker_id, worker_id))
+        return cur.rowcount == 1
+
     def reclaim_expired(self) -> int:
         """Requeue (or fail) every job whose lease expired; returns how many."""
         with transaction(self.conn):
@@ -154,7 +164,7 @@ class JobQueue:
         """Expired leases go back to pending; a job that already used all attempts dies instead."""
         n = 0
         for r in self.conn.execute(
-            "SELECT id, inbox_id, attempts, kind, delivery_id FROM jobs WHERE state='running'"
+            "SELECT id, inbox_id, attempts, kind, delivery_id, max_attempts FROM jobs WHERE state='running'"
             " AND lease_expires_at<=?", (now,)
         ).fetchall():
             n += 1
@@ -167,7 +177,7 @@ class JobQueue:
                 self.conn.execute("UPDATE deliveries SET status='failed', detail=?, updated_at=?"
                                   " WHERE id=?", (err, now, r["delivery_id"]))
                 log_event(self.conn, r["inbox_id"], r["id"], "dead", "error", err)
-            elif r["attempts"] >= self.cfg.max_attempts:
+            elif r["attempts"] >= (r["max_attempts"] or self.cfg.max_attempts):
                 err = "lease expired after max attempts"
                 self.conn.execute("UPDATE jobs SET state='failed', last_error=?,"
                                   " lease_expires_at=NULL WHERE id=?", (err, r["id"]))
