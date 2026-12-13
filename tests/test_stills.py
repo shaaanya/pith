@@ -91,7 +91,7 @@ def test_a_video_file_note_carries_its_stills_and_a_config_switch_turns_them_off
     off = dataclasses.replace(env.cfg, video_stills=False)
     ctx = dataclasses.replace(ctx_for(env, tmp_path, video, transcribe=Transcriber()), cfg=off)
     assert media.extract(ctx).stills == []
-    assert load_config(env={"PITH_HOME": str(tmp_path / "h2")}).video_stills is False  # off unless opted in
+    assert load_config(env={"PITH_HOME": str(tmp_path / "h2")}).video_stills is True
 
 
 @needs_ffmpeg
