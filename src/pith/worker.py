@@ -34,7 +34,14 @@ class Failed:
     error: str
 
 
-Outcome = Processed | NeedsClarification | Failed
+@dataclass
+class Deferred:
+    """Capacity is not available yet: run again after `delay` seconds without using up a retry."""
+    reason: str
+    delay: float
+
+
+Outcome = Processed | NeedsClarification | Failed | Deferred
 Processor = Callable[[str], Outcome]
 
 
@@ -42,6 +49,8 @@ def _outcome_label(out: Outcome) -> str:
     """The outcome for a log line: its name and, for a failure, the error class only (messages can hold user content)."""
     if isinstance(out, Failed):
         return "failed " + out.error.split(":", 1)[0]
+    if isinstance(out, Deferred):
+        return "deferred"
     return "processed" if isinstance(out, Processed) else "needs_clarification"
 
 
@@ -141,6 +150,12 @@ class Worker:  # pylint: disable=too-many-instance-attributes  # wiring record
                 else:
                     self.inbox.set_status(iid, Status.NEEDS_CLARIFICATION, out.reason)
                     log_event(self.conn, iid, job.id, "needs_clarification", "info", out.reason)
+            elif isinstance(out, Deferred):
+                if not self.queue.defer(job.id, out.reason, out.delay, wid):
+                    self._stale(job)
+                    return
+                self.inbox.set_status(iid, Status.PENDING, out.reason)
+                log_event(self.conn, iid, job.id, "deferred", "info", out.reason)
             else:
                 verdict = self.queue.fail(job.id, out.error, wid)
                 if verdict == "stale":

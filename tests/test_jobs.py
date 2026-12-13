@@ -115,3 +115,28 @@ def test_backoff_is_capped(env):
     assert q.fail(q.conn.execute("SELECT id FROM jobs").fetchone()[0], "e") == "retry"
     ra = q.conn.execute("SELECT run_after FROM jobs").fetchone()[0]
     assert calendar.timegm(time.strptime(ra, "%Y-%m-%dT%H:%M:%SZ")) - time.time() <= 3601
+
+
+def test_deferring_costs_no_retry(env):
+    inbox, q, cfg = env
+    inbox.submit(adapter="t", text="one")
+    for run in range(1, cfg.max_attempts + 3):
+        j = q.claim("w1")
+        assert j.attempts == run  # unique per run, so per-run records never collide
+        assert q.defer(j.id, "waiting", 60, "w1")
+        assert q.claim("w1") is None  # not before its delay
+        due(q.conn)
+    j = q.claim("w1")
+    assert q.fail(j.id, "boom", "w1") == "retry"
+    due(q.conn)
+    q.claim("w1")
+    expire(q.conn)
+    q.reclaim_expired()
+    assert q.conn.execute("SELECT state FROM jobs").fetchone()[0] == "pending"
+
+
+def test_only_the_lease_holder_can_defer(env):
+    inbox, q, _ = env
+    inbox.submit(adapter="t", text="one")
+    j = q.claim("w1")
+    assert not q.defer(j.id, "waiting", 60, "w2")
