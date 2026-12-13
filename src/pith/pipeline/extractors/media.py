@@ -474,12 +474,13 @@ def _from_url(ctx: ExtractCtx, url: str, tmp: Path) -> Extracted:
         ferr, sections, kept, length = None, [], [], info.get("duration")
         describe = ctx.registry.first("describe") and sum(len(t.text) for t in timed) < SHORT_TRANSCRIPT
         screen = ctx.registry.first("ocr") is not None and (length is None or length <= MAX_VISUAL_SECONDS)
-        want = ctx.cfg.video_stills and length is not None and length <= MAX_STILLS_SECONDS
+        want = ctx.cfg.video_stills and (length is None or length <= MAX_STILLS_SECONDS)
         if describe or screen or want:
             try:
                 video = yt.download_video(url, tmp)
+                length = length or _streams(ctx.cfg, video)[2]  # reels report no duration; the file knows
                 timed, sections, ferr = _add_visual(ctx, video, tmp, timed, length)
-                if want:
+                if want and length is not None and length <= MAX_STILLS_SECONDS:
                     kept, serr = _stills(ctx, video, tmp, timed, length)
                     ferr = ferr or serr
             except (
