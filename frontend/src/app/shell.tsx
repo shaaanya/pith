@@ -1,4 +1,4 @@
-import { BookOpen, Home, Inbox, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, TriangleAlert } from "lucide-react";
+import { Home, Inbox, Plus, Settings, TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useRouteError } from "react-router";
@@ -7,25 +7,27 @@ import { TooltipProvider } from "@/components/overlay";
 import { Button, EmptyState } from "@/components/ui";
 import { ApiError, offlineStore } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
+import { setFocusMode, useFocusMode } from "@/lib/focus";
 import { useAppState, useCapabilities } from "@/lib/queries";
 import { CaptureProvider, useCapture } from "./capture";
 import "@/v5-shell.css";
 import "@/pith.css";
+import "@/kept.css";
 
 const SHORTCUTS: [string, string][] = [
   ["n", "Save a link, text or file"],
   ["/  or  ⌘K", "Search and ask"],
   ["g h", "Home"],
-  ["g l", "Library"],
+  ["g l", "All saves"],
   ["g s", "Shelves"],
-  ["g i", "Needs you"],
+  ["g i", "Inbox"],
   ["g ,", "Settings"],
   ["j / k", "Next / previous in a list"],
   ["Enter", "Open the selected note"],
-  ["x", "Select the focused row (Library)"],
+  ["x", "Select the focused row (All saves)"],
   ["e", "Edit the open note"],
   ["c", "Copy the open note as Markdown"],
-  ["Esc", "Back / close"],
+  ["Esc", "Back / close / leave Focus"],
   ["?", "Show this list"],
 ];
 
@@ -44,12 +46,11 @@ function Frame() {
   const loc = useLocation();
   const { open } = useCapture();
   const [help, setHelp] = useState(false);
-  const [slim, setSlim] = useState(() => localStorage.getItem("pith.menu") === "slim");
-  const toggleSlim = () =>
-    setSlim((v) => {
-      localStorage.setItem("pith.menu", v ? "full" : "slim");
-      return !v;
-    });
+  const focus = useFocusMode();
+  const toggleFocus = () => {
+    setFocusMode(!focus);
+    if (loc.pathname !== "/") nav("/");
+  };
   const state = useAppState();
   const caps = useCapabilities();
   const offline = useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
@@ -83,128 +84,111 @@ function Frame() {
     "g l": () => nav("/library"),
     "g i": () => nav("/inbox"),
     "g ,": () => nav("/settings"),
+    // A dialog that took this Escape (Radix marks it handled) must not also leave Focus.
+    Escape: (event) => {
+      if (focus && !event.defaultPrevented && !document.querySelector('[role="dialog"], dialog[open]')) setFocusMode(false);
+    },
   });
   useEffect(() => {
     const main = document.getElementById("main");
     if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
   }, [loc.pathname]);
   const blocked = (state.data?.backends ?? []).find((backend) => backend.blocked_reason);
-  const inLibrary = loc.pathname === "/library" || loc.pathname.startsWith("/shelf/") || loc.pathname.startsWith("/group/");
   const linkClass = ({ isActive }: { isActive: boolean }) => `v5-shell-nav-link${isActive ? " current" : ""}`;
-  const needsLabel = attention > 0 ? "Needs you" : "Inbox";
-  const needsCount = attention > 0 ? attention : working;
+  const tabClass = ({ isActive }: { isActive: boolean }) => `v5-shell-tab${isActive ? " current" : ""}`;
+  const count = attention > 0 ? attention : working;
+  const countLabel = attention > 0 ? `${attention} need you` : `${working} being read`;
+  // Focus is a way of seeing Home; any other page keeps the usual frame.
+  const focusing = focus && loc.pathname === "/";
   return (
-    <div className="v5-shell">
+    <div className={`v5-shell${focusing ? " focusing" : ""}`}>
       <a href="#main" className="v5-shell-skip">
         Skip to content
       </a>
-      <div className={`v5-shell-panel${slim ? " slim" : ""}`}>
-        <aside className="v5-shell-sidebar" aria-label="Primary">
-          <div className="v5-shell-brand">
-            <span className="lbl">Pith</span>
-            <button
-              type="button"
-              className="v5-shell-fold"
-              onClick={toggleSlim}
-              aria-label={slim ? "Expand menu" : "Collapse menu"}
-              aria-expanded={!slim}
-            >
-              {slim ? <PanelLeftOpen size={18} aria-hidden /> : <PanelLeftClose size={18} aria-hidden />}
+      <aside className="v5-shell-sidebar" aria-label="Primary">
+        {!focusing && (
+          <>
+            <span className="v5-shell-brand">Pith</span>
+            <button type="button" className="v5-shell-save" onClick={open}>
+              <Plus size={18} aria-hidden />
+              Save
             </button>
-          </div>
-          <button type="button" className="v5-shell-save" onClick={open} aria-label="Save">
-            <Plus size={17} aria-hidden />
-            <span className="lbl">Save</span>
-          </button>
-          <nav className="v5-shell-nav" aria-label="Main navigation">
-            <NavLink to="/" end className={linkClass} title="Home">
-              <Home size={18} aria-hidden />
-              <span className="lbl">Home</span>
-            </NavLink>
-            <NavLink to="/library" className={({ isActive }) => linkClass({ isActive: isActive || inLibrary })} title="Library">
-              <BookOpen size={18} aria-hidden />
-              <span className="lbl">Library</span>
-            </NavLink>
-            <NavLink to="/search" className={linkClass} title="Search & Ask">
-              <Search size={18} aria-hidden />
-              <span className="lbl">Search &amp; Ask</span>
-            </NavLink>
-            <NavLink to="/inbox" className={linkClass} title={needsLabel}>
-              <Inbox size={18} aria-hidden />
-              <span className="lbl">{needsLabel}</span>
-              {needsCount > 0 && (
-                <span className="v5-shell-count" aria-label={attention > 0 ? `${attention} need you` : `${working} being read`}>
-                  {needsCount}
-                </span>
-              )}
-            </NavLink>
-          </nav>
-          <div className="v5-shell-bottom">
-            {blocked && (
-              <Link to="/settings" className="v5-shell-nav-link">
-                <TriangleAlert size={18} aria-hidden />
-                <span className="lbl">Model unavailable</span>
-              </Link>
-            )}
-            <NavLink to="/settings" className={linkClass} title="Settings">
-              <Settings size={18} aria-hidden />
-              <span className="lbl">Settings</span>
-            </NavLink>
-            <button type="button" className="v5-shell-nav-link quiet" onClick={() => setHelp(true)}>
-              <span className="lbl">Keyboard shortcuts</span>
-            </button>
-          </div>
-        </aside>
-        <div className="v5-shell-content">
-          <main id="main" tabIndex={-1} className="v5-shell-main">
-            <div className={loc.pathname === "/" ? "v5-shell-col wide" : "v5-shell-col"}>
-              {offline && (
-                <p role="status" className="v5-shell-offline">
-                  Pith is not running. Showing your last saved copy. Saving and editing are paused.
-                </p>
-              )}
-              {(caps.ai.paused || caps.ai.quota || caps.ai.message) && (
-                <p role="status" className="v5-shell-offline" data-testid="ai-banner">
-                  {caps.ai.paused ? (caps.ai.message ?? "AI is paused. Saving, reading and search still work.") : (caps.ai.message ?? "")}
-                  {caps.ai.quota && ` ${caps.ai.quota.used} of ${caps.ai.quota.limit} AI notes used.`}
-                </p>
-              )}
-              <Outlet />
-            </div>
-          </main>
-        </div>
-      </div>
-      <nav className="v5-shell-tabs" aria-label="Primary">
-        <NavLink to="/" end className={({ isActive }) => `v5-shell-tab${isActive ? " current" : ""}`}>
-          <Home size={20} aria-hidden />
-          Home
-        </NavLink>
-        <NavLink to="/library" className={({ isActive }) => `v5-shell-tab${isActive || inLibrary ? " current" : ""}`}>
-          <BookOpen size={20} aria-hidden />
-          Library
-        </NavLink>
-        <NavLink to="/search" className={({ isActive }) => `v5-shell-tab${isActive ? " current" : ""}`}>
-          <Search size={20} aria-hidden />
-          Search
-        </NavLink>
-        <button type="button" className="v5-shell-tab" onClick={open}>
-          <Plus size={20} aria-hidden />
-          Save
+            <nav className="v5-shell-nav" aria-label="Main navigation">
+              <NavLink to="/" end className={linkClass}>
+                <Home size={18} aria-hidden />
+                Home
+              </NavLink>
+              <NavLink to="/inbox" className={linkClass}>
+                <Inbox size={18} aria-hidden />
+                Inbox
+                {count > 0 && (
+                  <span className="v5-shell-count" aria-label={countLabel}>
+                    {count}
+                  </span>
+                )}
+              </NavLink>
+              <div className="last">
+                {blocked && (
+                  <Link to="/settings" className="v5-shell-nav-link">
+                    <TriangleAlert size={18} aria-hidden />
+                    Model unavailable
+                  </Link>
+                )}
+                <NavLink to="/settings" className={linkClass}>
+                  <Settings size={18} aria-hidden />
+                  Settings
+                </NavLink>
+                <button type="button" className="v5-shell-nav-link quiet" onClick={() => setHelp(true)}>
+                  Keyboard shortcuts
+                </button>
+              </div>
+            </nav>
+          </>
+        )}
+        <button type="button" className="v5-focus" role="switch" aria-checked={focus} onClick={toggleFocus}>
+          Focus
+          <i aria-hidden />
         </button>
-        <NavLink to="/inbox" className={({ isActive }) => `v5-shell-tab${isActive ? " current" : ""}`}>
-          <Inbox size={20} aria-hidden />
-          {needsLabel}
-          {needsCount > 0 && (
-            <span className="v5-shell-count" aria-hidden>
-              {needsCount}
-            </span>
-          )}
-        </NavLink>
-        <NavLink to="/settings" className={({ isActive }) => `v5-shell-tab${isActive ? " current" : ""}`}>
-          <Settings size={20} aria-hidden />
-          Settings
-        </NavLink>
-      </nav>
+      </aside>
+      <div className="v5-shell-content">
+        <main id="main" tabIndex={-1} className="v5-shell-main">
+          <div className={loc.pathname === "/" && !focusing ? "v5-shell-col wide" : "v5-shell-col"}>
+            {offline && (
+              <p role="status" className="v5-shell-offline">
+                Pith is not running. Showing your last saved copy. Saving and editing are paused.
+              </p>
+            )}
+            {(caps.ai.paused || caps.ai.quota || caps.ai.message) && (
+              <p role="status" className="v5-shell-offline" data-testid="ai-banner">
+                {caps.ai.paused ? (caps.ai.message ?? "AI is paused. Saving, reading and search still work.") : (caps.ai.message ?? "")}
+                {caps.ai.quota && ` ${caps.ai.quota.used} of ${caps.ai.quota.limit} AI notes used.`}
+              </p>
+            )}
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      {!focusing && (
+        <nav className="v5-shell-tabs" aria-label="Primary">
+          <NavLink to="/" end className={tabClass}>
+            <Home size={20} aria-hidden />
+            Home
+          </NavLink>
+          <NavLink to="/inbox" className={tabClass}>
+            <Inbox size={20} aria-hidden />
+            Inbox
+            {count > 0 && (
+              <span className="v5-shell-count" aria-hidden>
+                {count}
+              </span>
+            )}
+          </NavLink>
+          <NavLink to="/settings" className={tabClass}>
+            <Settings size={20} aria-hidden />
+            Settings
+          </NavLink>
+        </nav>
+      )}
       {help && (
         <DeskDialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <div className="v5-dialog-body">

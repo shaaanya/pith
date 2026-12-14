@@ -1,15 +1,14 @@
-import { ExternalLink, RotateCcw, ClipboardPaste, Paperclip, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { captionOf, COOKIE_HELP, explainError, needsLogin, when } from "@/lib/format";
+import { captionOf, COOKIE_HELP, explainError, needsLogin } from "@/lib/format";
 import { useAttach, useClarify, useRemoveInbox, useRetry } from "@/lib/queries";
 import type { InboxRow } from "@/lib/schemas";
 import { safeHref } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
 import { Confirm } from "./overlay";
-import { Button, Chip, Textarea } from "./ui";
+import { Textarea } from "./ui";
 import { useToast } from "./toast";
 
 const Pasted = z.object({ text: z.string().trim().min(1, "Paste the text you want Pith to use.") });
@@ -93,100 +92,43 @@ export function LoginHelp({ error, className }: { error: string | null | undefin
   );
 }
 
-export function AttentionCard({
-  row,
-  compact,
-}: {
-  row: Pick<InboxRow, "id" | "status" | "error" | "what" | "url" | "submitted_at" | "attempts">;
-  compact?: boolean;
-}) {
+/** The fixes for one stuck save. Its name and what went wrong are on the line that opened it. */
+export function AttentionCard({ row }: { row: Pick<InboxRow, "id" | "status" | "error" | "what" | "url"> }) {
   const why = explainError(row.status, row.error);
-  const [pasting, setPasting] = useState(false);
   const rec = useRecover();
   const form = useForm<z.infer<typeof Pasted>>({ resolver: zodResolver(Pasted), defaultValues: { text: captionOf(row.error) } });
   const href = safeHref(row.url);
   return (
-    <div className="rounded-lg border border-line bg-raise p-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Chip tone={row.status === "failed" ? "bad" : "warn"}>{row.status === "failed" ? "Failed" : "Needs you"}</Chip>
-        <span className="text-[12.5px] text-mut">{when(row.submitted_at)}</span>
-        {!!row.attempts && row.attempts > 1 && <span className="text-[12.5px] text-mut">· tried {row.attempts} times</span>}
-      </div>
-      <p className="mt-1.5 line-clamp-2 font-medium break-all">{row.what}</p>
-      <p className="mt-0.5 text-[13.5px] text-soft">
-        <span className="font-medium">{why.title}.</span> <span className="text-mut">{compact ? "" : why.detail}</span>
-      </p>
-      {!compact && <LoginHelp error={row.error} className="mt-1 text-[13px] text-mut" />}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => rec.retry(row.id)} disabled={rec.busy}>
-          <RotateCcw className="size-3.5" aria-hidden /> Try again
-        </Button>
-        {why.canPaste && (
-          <Button size="sm" variant={pasting ? "ghost" : "secondary"} onClick={() => setPasting((p) => !p)} aria-expanded={pasting}>
-            <ClipboardPaste className="size-3.5" aria-hidden /> Paste text instead
-          </Button>
-        )}
-        <AttachFile
-          id={row.id}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-soft hover:bg-panel hover:text-ink disabled:opacity-50"
-        >
-          <Paperclip className="size-3.5" aria-hidden /> Attach the video or a screenshot
-        </AttachFile>
-        {href && (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-soft hover:bg-panel hover:text-ink"
-          >
-            <ExternalLink className="size-3.5" aria-hidden /> Open original
-          </a>
-        )}
-        <RemoveSave
-          id={row.id}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-soft hover:bg-panel hover:text-ink disabled:opacity-50"
-        >
-          <Trash2 className="size-3.5" aria-hidden /> Remove
-        </RemoveSave>
-      </div>
-      {pasting && (
-        <form
-          className="mt-3"
-          onSubmit={form.handleSubmit((v) => rec.clarify(row.id, v.text, () => setPasting(false)))}
-          aria-label="Paste the content for this item"
-        >
+    <div>
+      {why.detail && why.detail !== why.title && <p className="text-soft">{why.detail}</p>}
+      <LoginHelp error={row.error} className="mt-1 text-[14px] text-mut" />
+      <p className="mt-1 text-[14px] text-mut break-all">{row.what}</p>
+      {why.canPaste && (
+        <form className="mt-3" onSubmit={form.handleSubmit((v) => rec.clarify(row.id, v.text))} aria-label="Paste the content for this item">
           <Textarea
-            rows={4}
-            aria-label="Text to use instead"
-            placeholder="Paste the text of the page or video. It replaces the content Pith could not read."
+            rows={3}
+            aria-label="Paste the caption or transcript"
+            placeholder="Paste the caption or transcript. It replaces the content Pith could not read."
             {...form.register("text")}
           />
           {form.formState.errors.text && <p className="mt-1 text-[13px] text-bad">{form.formState.errors.text.message}</p>}
-          <div className="mt-2 flex justify-end">
-            <Button size="sm" variant="primary" type="submit" loading={rec.busy}>
-              Use this text
-            </Button>
-          </div>
+          <button type="submit" className="btn mt-2" disabled={rec.busy}>
+            Save text
+          </button>
         </form>
       )}
-    </div>
-  );
-}
-
-/** One dense line for Home: what failed, why in plain words, and the one-click retry. Paste/inspect live in the Inbox. */
-export function AttentionLine({ row }: { row: Pick<InboxRow, "id" | "status" | "error" | "what" | "submitted_at"> }) {
-  const why = explainError(row.status, row.error);
-  const rec = useRecover();
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
-      <Chip tone={row.status === "failed" ? "bad" : "warn"}>{row.status === "failed" ? "Failed" : "Needs you"}</Chip>
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="truncate font-medium">{row.what}</p>
-        <p className="text-[13px] text-mut">{why.title}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-x-2">
+        <button type="button" className="btn ghost" onClick={() => rec.retry(row.id)} disabled={rec.busy}>
+          Try again
+        </button>
+        <AttachFile id={row.id} className="btn ghost" />
+        {href && (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="btn ghost">
+            Open original
+          </a>
+        )}
+        <RemoveSave id={row.id} className="btn ghost" />
       </div>
-      <Button size="sm" onClick={() => rec.retry(row.id)} disabled={rec.busy}>
-        <RotateCcw className="size-3.5" aria-hidden /> Try again
-      </Button>
-    </li>
+    </div>
   );
 }

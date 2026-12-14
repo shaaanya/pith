@@ -1,10 +1,9 @@
-import { AlertTriangle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Confirm } from "@/components/overlay";
+import { Confirm, Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/overlay";
 import { Crumbs, type Crumb } from "@/components/page";
 import { useToast } from "@/components/toast";
 import { RemindMe } from "@/components/remind";
@@ -56,7 +55,7 @@ const Edit = z.object({
 
 const HOME_LIBRARY: Crumb[] = [
   { label: "Home", to: "/" },
-  { label: "Library", to: "/library" },
+  { label: "All saves", to: "/library" },
 ];
 
 /** A note, from mock B: a quiet trail of where you came from, the title, what it is, then the text. */
@@ -134,30 +133,33 @@ function ReaderContent({ id, trail, onBack }: { id: string; trail: Crumb[]; onBa
         <>
           <Stills item={item} />
           <Aside item={item} trail={[...trail, { label: cleanTitle(item.title), to: `/note/${item.id}` }]} />
-          <div className="qa" role="toolbar" aria-label="Note actions">
-            <button type="button" onClick={() => void copy()}>
-              Copy as Markdown
-            </button>
-            <Link to={`/search?mode=ask&ids=${encodeURIComponent(item.id)}&focus=1`}>Ask about this note</Link>
-            <button type="button" onClick={() => setEditing(true)}>
-              Edit
-            </button>
-            <RemindMe at={item.state.remind_at} onSet={(at) => mind.remind(item.id, at)} />
-            <button
-              type="button"
-              disabled={re.isPending}
-              onClick={() =>
-                re.mutate(item.id, {
-                  onSuccess: () => toast("Reading it again. Your edits are kept."),
-                  onError: (e) => toast(e instanceof ApiError ? e.message : "Could not queue that.", { bad: true }),
-                })
-              }
-            >
-              Read again
-            </button>
-            <button type="button" onClick={() => setConfirm(true)}>
-              Delete
-            </button>
+          <div className="note-actions" role="toolbar" aria-label="Note actions">
+            <Link className="btn" to={`/search?mode=ask&ids=${encodeURIComponent(item.id)}&focus=1`}>
+              Ask about this note
+            </Link>
+            <RemindMe at={item.state.remind_at} onSet={(at) => mind.remind(item.id, at)} className="btn ghost" />
+            <Menu>
+              <MenuTrigger asChild>
+                <button type="button" className="btn ghost">
+                  More
+                </button>
+              </MenuTrigger>
+              <MenuContent align="start">
+                <MenuItem onSelect={() => setEditing(true)}>Edit</MenuItem>
+                <MenuItem onSelect={() => void copy()}>Copy as Markdown</MenuItem>
+                <MenuItem
+                  onSelect={() =>
+                    re.mutate(item.id, {
+                      onSuccess: () => toast("Reading it again. Your edits are kept."),
+                      onError: (e) => toast(e instanceof ApiError ? e.message : "Could not queue that.", { bad: true }),
+                    })
+                  }
+                >
+                  Read again
+                </MenuItem>
+                <MenuItem onSelect={() => setConfirm(true)}>Delete</MenuItem>
+              </MenuContent>
+            </Menu>
           </div>
         </>
       )}
@@ -346,109 +348,67 @@ function Units({ units, platform, url, entries }: { units: NoteUnit[]; platform?
     const href = deepLink(platform, url, u.locator);
     const label = niceLocator(u.locator);
     return href ? (
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="rounded border border-line px-1.5 py-px font-sans text-[11.5px] whitespace-nowrap text-mut hover:border-acc hover:text-acc"
-        title="Open the source at this point"
-      >
+      <a href={href} target="_blank" rel="noopener noreferrer" className="locator" title="Open the source at this point">
         {label}
       </a>
     ) : (
-      <span className="rounded border border-hair px-1.5 py-px font-sans text-[11.5px] whitespace-nowrap text-mut">{label}</span>
+      <span className="locator">{label}</span>
     );
   };
-  const weak = (u: NoteUnit) => <UnitSource unit={u} />;
 
   return (
-    <div className="prose-pith space-y-7">
+    <div className="units">
       {groups.map(([kind, list]) => (
         <section key={kind} aria-label={UNIT_TITLE[kind]}>
-          {groups.length > 1 && <h2 className={cn("!mt-0 mb-2", kind === "warning" && "text-bad")}>{UNIT_TITLE[kind]}</h2>}
-          {kind === "resource" ? (
-            <ul className="!list-none !pl-0">
-              {list.length > 1 && (
-                <li className="!mt-0 mb-2 font-sans text-[12.5px] text-mut">
-                  {list.filter((u) => entryOf.get(normText(u.text))?.done_at).length} of {list.length} done · each one is tracked on its own
-                </li>
-              )}
-              {list.map((u, i) => {
-                const entry = entryOf.get(normText(u.text));
-                const done = !!entry?.done_at;
-                return (
-                  <li key={i} className="flex items-start gap-3 !mt-1.5 rounded-md py-1">
+          {groups.length > 1 && <h2 className={cn("lab", kind === "warning" && "!text-bad")}>{UNIT_TITLE[kind]}</h2>}
+          {kind === "resource" && list.length > 1 && (
+            <p className="note">
+              {list.filter((u) => entryOf.get(normText(u.text))?.done_at).length} of {list.length} done · each one is tracked on its own
+            </p>
+          )}
+          <ul className="sheets">
+            {list.map((u, i) => {
+              const entry = kind === "resource" ? entryOf.get(normText(u.text)) : undefined;
+              const done = !!entry?.done_at;
+              const mark = (
+                <>
+                  {u.focus && <small className="flag">Your focus</small>}
+                  {kind === "warning" && <small className="flag bad">Watch out</small>}
+                </>
+              );
+              return (
+                <li key={i} className="unit">
+                  {kind === "step" && (
+                    <span className="num" aria-hidden>
+                      {i + 1}
+                    </span>
+                  )}
+                  {kind === "resource" && (
                     <Checkbox
-                      className="mt-[7px]"
+                      className="box"
                       checked={done}
                       disabled={!entry}
                       onCheckedChange={(c) => entry && mind.entry(entry.id, c === true)}
                       aria-label={`${done ? "Mark as to do" : "Mark as done"}: ${u.text}`}
                     />
-                    <span className={cn(done && "text-mut line-through decoration-mut/50")}>
-                      <Inline text={u.text} />{" "}
-                      <span className="ml-1 inline-flex items-center gap-1.5 align-middle">
-                        {loc(u)}
-                        {weak(u)}
-                        {entry && !done && (
-                          <RemindMe
-                            at={entry.remind_at}
-                            what={u.text ?? "this"}
-                            onSet={(at) => mind.remindEntry(entry.id, at)}
-                            className={cn("font-sans text-[12px] hover:text-acc", entry.remind_at ? "text-soft" : "text-mut")}
-                          />
-                        )}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : kind === "step" ? (
-            <ol>
-              {list.map((u, i) => (
-                <li key={i} className="pl-1">
-                  <Inline text={u.text} />{" "}
-                  <span className="ml-1 inline-flex items-center gap-1.5 align-middle">
-                    {loc(u)}
-                    {weak(u)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : kind === "warning" ? (
-            <ul className="!list-none !pl-0 space-y-2">
-              {list.map((u, i) => (
-                <li key={i} className="flex gap-2.5 rounded-lg border border-bad/30 bg-bad-tint px-3 py-2 !font-serif">
-                  <AlertTriangle className="mt-1.5 size-4 shrink-0 text-bad" aria-hidden />
-                  <span>
-                    <Inline text={u.text} />{" "}
-                    <span className="ml-1 inline-flex items-center gap-1.5 align-middle">
-                      {loc(u)}
-                      {weak(u)}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <ul>
-              {list.map((u, i) => (
-                <li key={i}>
-                  {u.focus && (
-                    <span className="mr-1.5 rounded bg-acc-tint px-1 font-sans text-[11px] font-semibold text-acc uppercase">
-                      your focus
-                    </span>
                   )}
-                  <Inline text={u.text} />{" "}
-                  <span className="ml-1 inline-flex items-center gap-1.5 align-middle">
-                    {loc(u)}
-                    {weak(u)}
-                  </span>
+                  <div className={cn("unit-body", done && "done")}>
+                    <UnitSource unit={u} head={<>{mark}<Inline text={u.text} /></>}>
+                      {loc(u)}
+                    </UnitSource>
+                  </div>
+                  {entry && !done && (
+                    <RemindMe
+                      at={entry.remind_at}
+                      what={u.text ?? "this"}
+                      onSet={(at) => mind.remindEntry(entry.id, at)}
+                      className="remind"
+                    />
+                  )}
                 </li>
-              ))}
-            </ul>
-          )}
+              );
+            })}
+          </ul>
         </section>
       ))}
     </div>

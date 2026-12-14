@@ -1,6 +1,6 @@
 import { leadOf } from "@/features/home/worth-doing";
 import type { Placed } from "@/lib/shelves";
-import { cleanTitle, clip, plainMd, urlLabel } from "./format";
+import { cleanTitle, clip, plainMd, urlLabel, byMonth } from "./format";
 
 // The same cases as tests/test_display.py, so the frontend and backend helpers agree.
 describe("plain titles and leads", () => {
@@ -59,5 +59,17 @@ describe("plain titles and leads", () => {
     expect(leadOf(placed("Keep 50g starter and feed the s", "Keep 50g starter and feed the starter daily"))).toBe(
       "Keep 50g starter and feed the starter daily",
     );
+  });
+});
+
+describe("byMonth", () => {
+  it("groups in the given order and names the year only when it is not this one", () => {
+    const now = new Date("2026-12-14T12:00:00Z");
+    const dates = ["2026-12-02T12:00:00Z", "2026-11-20T12:00:00Z", "2026-12-01T12:00:00Z", "2025-12-05T12:00:00Z"];
+    expect(byMonth(dates, (d) => d, now)).toEqual([
+      ["December", [dates[0], dates[2]]],
+      ["November", [dates[1]]],
+      ["December 2025", [dates[3]]],
+    ]);
   });
 });

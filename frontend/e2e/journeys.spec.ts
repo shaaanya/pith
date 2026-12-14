@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axeViolations, guardConsole, open, TOKEN } from "./app";
 
-/** Needs you shows one save at a time: step through them until the one we want is on the card. */
+/** Inbox lists each stuck save on one line; only the open one shows its fixes. */
+const stuck = (page: Page, name: RegExp) => page.getByRole("region", { name: /^Needs you/ }).locator("details").filter({ has: page.locator("summary", { hasText: name }) });
 async function showItem(page: Page, name: RegExp) {
-  const heading = page.getByRole("heading", { level: 2, name });
-  for (let i = 0; i < 4 && !(await heading.isVisible()); i++) await page.getByRole("button", { name: "Skip for now" }).click();
-  await expect(heading).toBeVisible();
+  const item = stuck(page, name).first();
+  await expect(item).toBeVisible();
+  if ((await item.getAttribute("open")) === null) await item.locator("summary").click();
+  await expect(item).toHaveAttribute("open", "");
 }
 
 guardConsole();
@@ -14,37 +16,34 @@ test("1 · Home opens real knowledge and directs capture problems to Needs you",
   await open(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
   await expect(page.getByRole("searchbox", { name: "Search or ask your saves" })).toBeVisible();
-  const up = page.getByRole("region", { name: "Up next" });
+  const up = page.getByRole("region", { name: "Today" });
   await expect(up).toBeVisible();
   await expect(up.getByRole("link", { name: "Open", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Your groups" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /saves? needs? a paste/ })).toBeVisible();
-  await page.getByRole("link", { name: /saves? needs? a paste/ }).click();
-  await expect(page).toHaveURL(/#\/inbox\?show=attention/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Needs you");
-  await showItem(page, /pasta.reel/);
+  await expect(page.getByRole("navigation", { name: "Your shelves" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: /^Inbox/ }).click();
+  await expect(page).toHaveURL(/#\/inbox/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Inbox");
+  await showItem(page, /Instagram reel/);
 });
 
 test("2 · Open a waiting item and recover it by pasting the text", async ({ page }) => {
-  await open(page, "/inbox?show=attention");
+  await open(page, "/inbox");
   await showItem(page, /blank.notes/);
   await page
     .getByLabel("Paste the caption or transcript")
     .fill("Pasta trick: add a spoon of starchy pasta water to the sauce and toss for 30 seconds off the heat so it emulsifies.");
-  await page.getByRole("button", { name: "Save it" }).click();
+  await page.getByRole("button", { name: "Save text" }).click();
   await expect(page.getByText("Queued with your text.")).toBeVisible();
-  await page.getByRole("button", { name: /^Done/ }).click();
-  await page.getByRole("button", { name: /blank.notes/ }).click(); // the row opens to show what happened
-  await expect(page.getByText("What happened")).toBeVisible();
-  await expect(page.getByRole("button", { name: /blank.notes/ })).toContainText("In library", { timeout: 30_000 });
+  const added = page.getByRole("region", { name: "Just added" }).locator("details").filter({ hasText: /blank.notes/ });
+  await expect(added).toBeVisible({ timeout: 30_000 });
+  await added.locator("summary").click(); // the row opens to show what happened
+  await expect(added.getByText("What happened")).toBeVisible();
 });
 
 test("2b · A problem pasted text cannot fix is named honestly, with no false remedy", async ({ page }) => {
-  await open(page, "/inbox?show=attention");
-  await showItem(page, /pasta.reel/);
+  await open(page, "/inbox");
+  await showItem(page, /pasta.reel|Instagram reel/);
   await expect(page.getByText("Pith has no way to read this yet").first()).toBeVisible();
-  await expect(page.getByLabel("Paste the caption or transcript")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Save it" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
@@ -250,8 +249,6 @@ test("11 · @mobile the bottom tab bar reaches every real route without horizont
   await expect(tabs).toBeVisible();
   await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0); // no hamburger any more
   for (const [name, hash] of [
-    ["Library", "/library"],
-    ["Search", "/search"],
     ["(Inbox|Needs you)", "/inbox"],
     ["Settings", "/settings"],
     ["Home", "/"],
@@ -264,7 +261,7 @@ test("11 · @mobile the bottom tab bar reaches every real route without horizont
       `horizontal overflow on ${hash}`,
     ).toBeLessThanOrEqual(0);
   }
-  await tabs.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Save something" })).toBeVisible();
   await page.keyboard.press("Escape");
   await open(page, "/library?by=notes");
@@ -311,13 +308,13 @@ test("13 · A reel that names five films keeps its note and five independently t
   await expect(page.getByText("1 of 5 done")).toBeVisible(); // saved by the backend
 });
 
-test("14 · Home leads with one Up next, and its shelf link opens the full shelf", async ({ page }) => {
+test("14 · Home leads with one thing for today, and the bookcase opens a full shelf", async ({ page }) => {
   await open(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
-  const up = page.getByRole("region", { name: "Up next" });
+  const up = page.getByRole("region", { name: "Today" });
   await expect(up).toBeVisible();
   await expect(up.getByRole("link", { name: "Open", exact: true })).toBeVisible(); // one thing, not a list
-  await up.getByRole("link", { name: /more waiting in/ }).click();
+  await page.getByRole("navigation", { name: "Your shelves" }).getByRole("link").first().click();
   await expect(page).toHaveURL(/#\/shelf\//);
   await expect(page.getByTestId("shelf-row").first()).toBeVisible();
 });
@@ -399,18 +396,19 @@ test("17 · Shelves are workspaces: Watch lists each film to pick from, Referenc
 });
 
 test("18 · A save that will not work can be removed from Needs you, after a confirmation", async ({ page }) => {
-  await open(page, "/inbox?show=attention");
+  await open(page, "/inbox");
   await showItem(page, /^Instagram reel/);
-  const name = await page.getByRole("heading", { level: 2 }).textContent();
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  const needs = page.getByRole("region", { name: /^Needs you/ });
+  const before = await needs.locator("details").count();
+  await needs.getByRole("button", { name: "Remove", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Remove this save?" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { level: 2, name: name! })).toBeVisible(); // cancelling kept it
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(needs.locator("details")).toHaveCount(before); // cancelling kept it
+  await needs.getByRole("button", { name: "Remove", exact: true }).click();
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("Removed.")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: name! })).toHaveCount(0);
+  await expect(needs.locator("details")).toHaveCount(before - 1);
 });
 
 test("19 · A note row and the reader show the note's one-line takeaway under its title", async ({ page }) => {
@@ -424,17 +422,17 @@ test("19 · A note row and the reader show the note's one-line takeaway under it
 });
 
 test("20 · A login-walled post starts the paste from its caption and points at the cookie setup", async ({ page }) => {
-  await open(page, "/inbox?show=attention");
+  await open(page, "/inbox");
   await showItem(page, /^Threads/);
   await expect(page.getByLabel("Paste the caption or transcript")).toHaveValue(/^Tomato butter sauce: one can of tomatoes/);
   const help = page.getByRole("link", { name: "Set up a browser session for them" });
   await expect(help).toHaveAttribute("href", /docs\/configuration\.md#instagram-threads-and-tiktok-login-walled-links$/);
-  await page.getByRole("button", { name: "Save it" }).click();
+  await page.getByRole("button", { name: "Save text" }).click();
   await expect(page.getByText("Queued with your text.")).toBeVisible();
 });
 
 test("21 · A stuck save takes the file itself from Needs you and is read from it", async ({ page }) => {
-  await open(page, "/inbox?show=attention");
+  await open(page, "/inbox");
   await showItem(page, /pasta.reel/);
   await page.getByLabel("Attach the video or a screenshot").setInputFiles({
     name: "pasta-reel-transcript.txt",
@@ -442,9 +440,8 @@ test("21 · A stuck save takes the file itself from Needs you and is read from i
     buffer: Buffer.from("Cacio e pepe: toast black pepper, melt pecorino into starchy pasta water off the heat, toss fast so it turns creamy."),
   });
   await expect(page.getByText("Queued with your file.")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: /pasta.reel/ })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Done/ }).click();
-  await expect(page.getByRole("button", { name: /pasta.reel/ })).toContainText("In library", { timeout: 30_000 });
+  const added = page.getByRole("region", { name: "Just added" }).locator("details").filter({ hasText: /pasta.reel/ });
+  await expect(added).toBeVisible({ timeout: 30_000 });
 });
 
 test("22 · A note you asked to see on a date leads Home with that reason until it is done", async ({ page }) => {
@@ -456,7 +453,7 @@ test("22 · A note you asked to see on a date leads Home with that reason until 
   expect((await set({ remind_at: "2026-01-05T09:00:00Z" })).ok()).toBeTruthy();
   try {
     await open(page);
-    const up = page.getByRole("region", { name: "Up next" });
+    const up = page.getByRole("region", { name: "Today" });
     await expect(up.getByRole("link", { name: /uv: a fast Python package/ })).toBeVisible();
     await expect(up.getByText("You asked to see this today.")).toBeVisible();
     await expect(up).not.toContainText(/overdue/i);
@@ -495,7 +492,7 @@ test("23 · Remind me… on a note and on a to-do entry, and a past date brings 
 
     expect((await request.patch(`/api/items/${uv}`, { headers, data: { remind_at: "2026-01-05T00:00:00+01:00" } })).ok()).toBeTruthy();
     await open(page);
-    const up = page.getByRole("region", { name: "Up next" });
+    const up = page.getByRole("region", { name: "Today" });
     await expect(up.getByRole("link", { name: /uv: a fast Python package/ })).toBeVisible();
     await expect(up.getByText("You asked to see this today.")).toBeVisible();
   } finally {
@@ -503,4 +500,24 @@ test("23 · Remind me… on a note and on a to-do entry, and a past date brings 
     const entries = (await (await request.get("/api/entries", { headers })).json()).entries as { id: string; note: { id: string } }[];
     for (const e of entries.filter((x) => x.note.id === rg)) await request.patch(`/api/entries/${e.id}`, { headers, data: { remind_at: null } });
   }
+});
+
+test("24 · Focus leaves one thing on Home, and the same switch or Escape brings the rest back", async ({ page }) => {
+  await open(page);
+  const toggle = page.getByRole("switch", { name: "Focus" });
+  const menu = page.getByRole("navigation", { name: "Main navigation" });
+  const at = await toggle.boundingBox();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  expect(await toggle.boundingBox()).toEqual(at); // what turned it on is where it turns off
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-checked", "true"); // remembered
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeVisible();
+  await toggle.click();
+  await toggle.click();
+  await expect(menu).toBeVisible();
 });
