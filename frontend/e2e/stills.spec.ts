@@ -18,7 +18,7 @@ test("steps from a video are listed in order, open full size, and one can be rem
   await expect(buttons).toHaveCount(3);
   await expect(buttons.nth(0)).toHaveAccessibleName(/Wall kneel/);
   await expect(buttons.nth(2)).toContainText("Lift your hips");
-  for (const img of await steps.locator("img").all()) expect(await img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  for (const img of await steps.locator("img").all()) await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
   expect(await axeViolations(page)).toEqual([]);
 
   await buttons.nth(0).click();
@@ -41,7 +41,7 @@ test("a video with one cover picture shows it without a steps heading", async ({
   const cover = page.getByRole("region", { name: "Picture from the video" });
   await expect(cover.getByRole("button")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Steps from the video" })).toHaveCount(0);
-  expect(await cover.locator("img").evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => cover.locator("img").evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("a note with no video has no pictures section", async ({ page, request }) => {
