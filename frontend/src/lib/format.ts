@@ -33,6 +33,17 @@ export function when(iso: string | null | undefined, now = new Date()): string {
 
 export const fullDate = (iso: string) => full.format(toDate(iso));
 
+/** Consecutive items under their month, keeping the given order: "November", or "November 2025" for another year. */
+export function byMonth<T>(items: T[], dateOf: (item: T) => string, now = new Date()): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const d = toDate(dateOf(item));
+    const month = d.toLocaleDateString("en-GB", { month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+    groups.set(month, [...(groups.get(month) ?? []), item]);
+  }
+  return [...groups];
+}
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** Poorly extracted text must not show raw Markdown: keep the words, drop the markup. Mirrors `plain` in domain/display.py. */

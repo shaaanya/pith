@@ -44,6 +44,7 @@ export function Finder({
   label,
   placeholder,
   busy,
+  action,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -51,6 +52,8 @@ export function Finder({
   label: string;
   placeholder: string;
   busy?: boolean;
+  /** A visible submit button, where Enter alone is not obvious. */
+  action?: string;
 }) {
   return (
     <form
@@ -73,7 +76,7 @@ export function Finder({
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
       />
-      <kbd aria-hidden>/</kbd>
+      {action ? <button type="submit">{action}</button> : <kbd aria-hidden>/</kbd>}
     </form>
   );
 }

@@ -13,7 +13,7 @@ async function reset(request: APIRequestContext) {
 async function open(page: Page) {
   await page.goto("/?token=e2e-token-0123456789");
   await page.goto("/#/library");
-  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "All saves" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Groups", exact: true })).toHaveAttribute("aria-pressed", "true");
 }
 const door = (page: Page, name: string) => page.getByRole("link", { name: new RegExp(name) }).first();
@@ -91,7 +91,8 @@ test("Real groups persist, open as a page, notes trail back, Keep on Home and Re
   await page.screenshot({ path: "test-results/groups-note-desktop.png" });
   // The trail names where the note was opened from.
   await expect(page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link")).toHaveText(["Home", "Database work"]);
-  await page.getByRole("toolbar", { name: "Note actions" }).getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Note actions" }).getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(page.getByRole("dialog", { name: "Delete this note?" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Delete this note?" })).toHaveCount(0);
@@ -124,7 +125,7 @@ test("Real groups persist, open as a page, notes trail back, Keep on Home and Re
   await page.getByRole("button", { name: "Remove group" }).click();
   await page.getByRole("group", { name: "Remove this group?" }).getByRole("button", { name: "Remove group" }).click();
   await expect(page).toHaveURL(/#\/library/);
-  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "All saves" })).toBeVisible();
   await expect(door(page, "Database work")).toHaveCount(0);
   expect((await getDesk(request)).groups).toEqual([]);
   expect((await request.get(`/api/items/${saved.groups[0].item_ids[0]}`, { headers })).ok()).toBeTruthy(); // the note itself is untouched
@@ -149,12 +150,12 @@ test("Mixed groups, arrange, Keep on Home ordering, editing a group and live con
   await page.getByRole("button", { name: "Move Weekend plans up" }).click();
   await expect(page.locator("a.dd").first()).toContainText("Weekend plans");
   expect((await getDesk(request)).groups[0].title).toBe("Weekend plans");
-  // Keep the second group on Home: it leads the piles there.
+  // Keep the second group on Home: it is listed there.
   await door(page, "Database work").click();
   await page.getByRole("button", { name: "Keep on Home" }).click();
   await expect(page.getByRole("button", { name: "Stop keeping on Home" })).toBeVisible();
   await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Home" }).click();
-  await expect(page.getByRole("navigation", { name: "Your groups" }).locator("a.pile").first()).toContainText("Database work");
+  await expect(page.getByRole("navigation", { name: "Your groups" }).getByRole("link").first()).toContainText("Database work");
   // Edit a group from its page: the editor keeps what it had and adds what you tick.
   await page
     .getByRole("navigation", { name: "Your groups" })
@@ -255,20 +256,4 @@ test("@mobile real groups, modal focus and light/dark accessibility", async ({ p
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(edit).toBeFocused();
-});
-
-test("the card pile under a Home group follows the theme", async ({ page }) => {
-  await open(page);
-  await create(page, "Databases");
-  await page.goto("/#/");
-  const stack = page.locator(".pile:not(.more) .stack").first();
-  const shadow = () => stack.evaluate((e) => getComputedStyle(e).boxShadow);
-  const cream = /rgb\(247, 243, 236\)|rgb\(239, 234, 224\)/;
-  await page.emulateMedia({ colorScheme: "light" });
-  expect(await shadow()).toMatch(cream);
-  await page.emulateMedia({ colorScheme: "dark" });
-  expect(await shadow()).not.toMatch(cream);
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
-  expect(await shadow()).not.toMatch(cream);
 });

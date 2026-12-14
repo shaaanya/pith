@@ -43,15 +43,15 @@ test("Markdown, bare-URL titles and long leads read as clean text on Home and in
   for (const text of await rows.allInnerTexts()) expect(text).not.toMatch(raw);
 
   try {
-    // A past reminder puts each seeded note in Up next, with its lead shown under the title.
+    // A past reminder puts each seeded note on Home, with its lead shown under the title.
     for (const [n, id] of ids.entries()) {
       expect((await request.patch(`/api/items/${id}`, { headers, data: { remind_at: "2026-01-05T09:00:00Z" } })).ok()).toBeTruthy();
       await open(page);
-      const up = page.getByRole("region", { name: "Up next" });
+      const up = page.getByRole("region", { name: "Today" });
       await expect(up.getByRole("link", { name: SEEDED[n]!.title, exact: true })).toBeVisible();
       expect(await up.innerText()).not.toMatch(raw);
       if (n === 2) {
-        const lead = (await up.locator(".ex").innerText()).trim();
+        const lead = (await up.locator(".fact").innerText()).trim();
         expect(lead).toMatch(/ by hand…$/); // the 220th character falls inside "without": the cut lands on the word before
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.screenshot({ path: "test-results/clean-text-home-1440.png" });

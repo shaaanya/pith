@@ -11,6 +11,8 @@ import { useEntries } from "@/lib/queries";
 import { useShelfData } from "@/lib/shelf-data";
 import { BUILTIN, layout, mind, shelfById, usePrefs, type Placed } from "@/lib/shelves";
 import { leadOf, unlessTitle } from "./home/worth-doing";
+import { shelfTint } from "./home/bookcase";
+import { Months } from "./home/months";
 
 const PAGE = 20;
 /** Shelves where each extracted title is the thing you choose between (a film, an album, a game, a place). */
@@ -31,7 +33,6 @@ export function ShelfPage() {
   const data = useShelfData();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState("");
-  const [limit, setLimit] = useState(PAGE);
   const [confirm, setConfirm] = useState(false);
   const shelf = shelfById(data.shelves, id);
   const topic = params.get("topic") ?? "";
@@ -63,7 +64,6 @@ export function ShelfPage() {
     return [...c].sort((a, b) => b[1] - a[1]).slice(0, 24);
   }, [all]);
   const setParam = (k: string, v: string) => {
-    setLimit(PAGE);
     setParams((o) => { const n = new URLSearchParams(o); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
   };
 
@@ -73,10 +73,7 @@ export function ShelfPage() {
   const isOther = shelf.id === "other";
   const queue = shelf.todo && (QUEUE.has(shelf.id) || !shelf.builtin);
   const reference = !shelf.todo && !isOther;
-  const trail = [
-    { label: "Home", to: "/" },
-    { label: "Library", to: "/library?by=shelves" },
-  ];
+  const trail = [{ label: "Home", to: "/" }];
 
   const body = !data.ready ? (
     <div aria-busy className="space-y-2">
@@ -89,27 +86,25 @@ export function ShelfPage() {
   ) : rows.length === 0 ? (
     <Empty shelfName={shelf.name} custom={!shelf.builtin} filtered={!!q || !!topic} done={show === "done"} anyDone={doneN > 0} />
   ) : (
-    <>
-      <ul className="rows" aria-label={`${shelf.name} notes`}>
-        {rows.slice(0, limit).map((p) =>
-          reference ? (
-            <RefRow key={p.item.id} placed={p} />
-          ) : (
-            <ShelfRow key={p.item.id} placed={p} todo={shelf.todo} doneLabel={shelf.doneLabel} entries={shelf.todo ? entryMap.get(p.item.id) : undefined} openable={shelf.todo} />
-          ),
-        )}
-      </ul>
-      {rows.length > limit && (
-        <button type="button" className="link" onClick={() => setLimit((l) => l + PAGE)}>
-          {rows.length - limit} more
-        </button>
-      )}
-    </>
+    <Months
+      items={rows}
+      dateOf={(p) => p.item.created_at}
+      label={`${shelf.name} notes`}
+      searching={!!q.trim()}
+      row={(p) =>
+        reference ? (
+          <RefRow key={p.item.id} placed={p} />
+        ) : (
+          <ShelfRow key={p.item.id} placed={p} todo={shelf.todo} doneLabel={shelf.doneLabel} entries={shelf.todo ? entryMap.get(p.item.id) : undefined} openable={shelf.todo} />
+        )
+      }
+    />
   );
 
   return (
     <div className="enter">
-      <Crumbs trail={trail} title={shelf.name} sub={reference ? `${plural(all.length, "note")} to keep and look up. Nothing here is a to-do.` : shelf.blurb} />
+      <Crumbs trail={trail} title={shelf.name} sub={reference ? `${plural(all.length, "save")} to keep and look up. Nothing here is a to-do.` : shelf.blurb} />
+      <div className="shelf-bar" style={{ "--tint": shelfTint(data, shelf.id) } as React.CSSProperties} aria-hidden />
       {all.length > 0 && (
         <p style={{ marginTop: 12 }}>
           <Link className="link" to={`/search?mode=ask&shelf=${encodeURIComponent(id)}&focus=1`}>
@@ -133,8 +128,8 @@ export function ShelfPage() {
           </button>
         </div>
       )}
-      {(reference ? all.length > 5 : all.length > 8) && !queue && (
-        <div className="mt-4 max-w-80">
+      {all.length > 1 && !queue && (
+        <div className="my-4">
           <Input aria-label={`Filter ${shelf.name}`} placeholder={`Find in ${shelf.name}`} value={q} onChange={(e) => setQ(e.target.value)} className="h-11" />
         </div>
       )}
@@ -151,7 +146,7 @@ export function ShelfPage() {
         </details>
       )}
       {body}
-      {data.truncated && <p className="note">Showing shelves for your newest 3,000 notes. Older notes stay in All notes and search.</p>}
+      {data.truncated && <p className="note">Showing shelves for your newest 3,000 notes. Older notes stay in All saves and search.</p>}
       <div className="qa">
         {!queue && all.length > 3 && (
           <button type="button" onClick={() => setParam("sort", oldest ? "" : "oldest")}>

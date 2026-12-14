@@ -32,7 +32,7 @@ type By = "groups" | "shelves" | "notes";
 const BY: [By, string][] = [
   ["groups", "Groups"],
   ["shelves", "Shelves"],
-  ["notes", "All notes"],
+  ["notes", "Notes"],
 ];
 
 /** Library: one place, three plain-text views of the same notes. Groups are topics, shelves are what each is for, All notes is everything. */
@@ -42,7 +42,7 @@ export function Library() {
   const by: By = raw === "shelves" || raw === "notes" ? raw : "groups";
   return (
     <div>
-      <Crumbs trail={[{ label: "Home", to: "/" }]} title="Library" />
+      <Crumbs trail={[{ label: "Home", to: "/" }]} title="All saves" />
       <div className="seg" role="group" aria-label="Show">
         {BY.map(([key, label]) => (
           <button

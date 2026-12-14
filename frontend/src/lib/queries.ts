@@ -166,7 +166,17 @@ export const useSubmit = () =>
 
 export const useRetry = () => useInvalidating((id: string) => request(S.Ok, "POST", `/api/inbox/${id}/retry`, {}), ...refresh);
 
-export const useRemoveInbox = () => useInvalidating((id: string) => request(S.Ok, "DELETE", `/api/inbox/${id}`), ...refresh);
+export function useRemoveInbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request(S.Ok, "DELETE", `/api/inbox/${id}`),
+    onSuccess: (_, id) => {
+      // The removed save's own detail is gone: refetching it (it shares the list's prefix) would only 404.
+      for (const p of [keys.state, ["library"]]) void qc.invalidateQueries({ queryKey: p });
+      void qc.invalidateQueries({ queryKey: keys.inbox, predicate: (q) => q.queryKey[1] !== id });
+    },
+  });
+}
 
 export const useClarify = () =>
   useInvalidating((v: { id: string; text: string }) => request(S.Ok, "POST", `/api/inbox/${v.id}/clarify`, { text: v.text }), ...refresh);
