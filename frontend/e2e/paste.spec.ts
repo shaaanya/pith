@@ -43,7 +43,10 @@ test("pasting into the Save dialog: text stays in the field, an image becomes a 
   await expect(chip).toHaveCount(3);
   const names = await chip.locator("span").allTextContents();
   expect(new Set(names).size).toBe(3);
-  await dialog(page).getByRole("button", { name: /^Remove / }).first().click();
+  await dialog(page)
+    .getByRole("button", { name: /^Remove / })
+    .first()
+    .click();
   await expect(chip).toHaveCount(2);
 });
 
