@@ -10,19 +10,22 @@ const caps = (channels: boolean) => ({
   ai: { paused: false, message: null, quota: null },
 });
 
-const status = (over: object) => ({ enabled: true, secret: "file", submitted: 0, paired: 0, pairing_pending: true, ...over });
-const overview = (tg: object) => ({
-  running: true,
-  presets: {},
+const card = (over: object) => ({
+  id: "telegram",
+  title: "Telegram",
+  available: true,
+  linked: false,
+  links: 0,
+  tag: "AB-12",
   bot: "@pith_bot",
-  channels: { telegram: tg, imap: { enabled: false, secret: null, submitted: 0 } },
+  ...over,
 });
 
-async function hosted(page: Page, channels = true, tg: object = status({})) {
-  await page.route("**/api/capabilities", (r) => r.fulfill({ json: caps(channels) }));
-  await page.route("**/api/channels", (r) => r.fulfill({ json: overview(tg) }));
+async function hosted(page: Page, tg: object = card({})) {
+  await page.route("**/api/capabilities", (r) => r.fulfill({ json: caps(true) }));
+  await page.route("**/api/channels", (r) => r.fulfill({ json: { hosted: true, channels: [tg] } }));
   await page.route("**/api/channels/telegram/pair", (r) =>
-    r.fulfill({ json: { code: "AB12CD", link: "https://t.me/pith_bot?start=AB12CD" } }),
+    r.fulfill({ json: { url: "https://t.me/pith_bot?start=AB12CD", code: "AB12CD", expires_in: 600 } }),
   );
 }
 
@@ -64,14 +67,14 @@ test("Skip and Escape end the tour; Back works", async ({ page }) => {
 });
 
 test("without Telegram the tour has four steps", async ({ page }) => {
-  await hosted(page, false);
+  await hosted(page, card({ available: false }));
   await open(page);
   await replay(page);
   await expect(page.getByRole("dialog")).toContainText("1 of 4");
 });
 
 test("a paired chat moves the guide on after a test save", async ({ page }) => {
-  await hosted(page, true, status({ paired: 1, pairing_pending: false, submitted: 3 }));
+  await hosted(page, card({ linked: true, links: 1 }));
   await open(page);
   await replay(page);
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Next" }).click();

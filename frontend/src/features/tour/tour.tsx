@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui";
+import { useHostedChannels } from "@/lib/hosted-channels";
 import { useAppState, useCapabilities } from "@/lib/queries";
 import { STEPS } from "./steps";
 import { TelegramGuide } from "./telegram-guide";
@@ -26,7 +27,9 @@ export function Tour() {
   useEffect(() => {
     if (open) nav("/");
   }, [open, nav]);
-  const steps = useMemo(() => STEPS.filter((s) => !s.needs || caps.shows(s.needs)), [caps]);
+  const telegram = useHostedChannels(caps.hosted && caps.shows("channels") && open).data?.channels.find((c) => c.id === "telegram");
+  const phone = !!telegram?.available;
+  const steps = useMemo(() => STEPS.filter((s) => !s.needs || phone), [phone]);
   const empty = state.data ? Object.values(state.data.counts).reduce((a, b) => a + b, 0) === 0 : false;
 
   useEffect(() => {
