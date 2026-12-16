@@ -9,6 +9,8 @@ import { ApiError, offlineStore } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import { setFocusMode, useFocusMode } from "@/lib/focus";
 import { useAppState, useCapabilities } from "@/lib/queries";
+import { Tour } from "@/features/tour/tour";
+import { startTour } from "@/features/tour/use-tour";
 import { CaptureProvider, useCapture } from "./capture";
 import "@/v5-shell.css";
 import "@/pith.css";
@@ -109,7 +111,7 @@ function Frame() {
         {!focusing && (
           <>
             <span className="v5-shell-brand">Pith</span>
-            <button type="button" className="v5-shell-save" onClick={open}>
+            <button type="button" className="v5-shell-save" data-tour="save" onClick={open}>
               <Plus size={18} aria-hidden />
               Save
             </button>
@@ -118,7 +120,7 @@ function Frame() {
                 <Home size={18} aria-hidden />
                 Home
               </NavLink>
-              <NavLink to="/inbox" className={linkClass}>
+              <NavLink to="/inbox" className={linkClass} data-tour="inbox">
                 <Inbox size={18} aria-hidden />
                 Inbox
                 {count > 0 && (
@@ -152,7 +154,7 @@ function Frame() {
       </aside>
       <div className="v5-shell-content">
         <main id="main" tabIndex={-1} className="v5-shell-main">
-          <div className={loc.pathname === "/" && !focusing ? "v5-shell-col wide" : "v5-shell-col"}>
+          <div data-tour="home" className={loc.pathname === "/" && !focusing ? "v5-shell-col wide" : "v5-shell-col"}>
             {offline && (
               <p role="status" className="v5-shell-offline">
                 Pith is not running. Showing your last saved copy. Saving and editing are paused.
@@ -189,9 +191,23 @@ function Frame() {
           </NavLink>
         </nav>
       )}
+      <Tour />
       {help && (
         <DeskDialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <div className="v5-dialog-body">
+            {caps.hosted && (
+              <p className="mb-3">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setHelp(false);
+                    startTour();
+                  }}
+                >
+                  Take the tour
+                </Button>
+              </p>
+            )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-[14px]">
               {SHORTCUTS.map(([key, description]) => (
                 <div key={key} className="contents">
