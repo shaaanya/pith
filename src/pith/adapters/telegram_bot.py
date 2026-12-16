@@ -46,6 +46,7 @@ _DEFAULT_NAME = {"document": "document", "photo": "photo.jpg", "voice": "voice.o
                  "audio": "audio.mp3", "video": "video.mp4", "video_note": "video.mp4"}
 _DEFAULT_MIME = {"photo": "image/jpeg", "voice": "audio/ogg", "video_note": "video/mp4"}
 OK, WARN = "\U0001F44D", "\U0001F622"  # Bot API has no warning sign; reactions are a fixed list
+RECEIPT = "\U0001F440"  # eyes: the message is saved, processing has not finished
 _WAITING = ("new", "pending", "processing")
 MSG_ASK = "Input the one-time code:"
 MSG_WRONG = "That code doesn't match. Try again:"
@@ -213,28 +214,46 @@ class TelegramChannel:
 
     def poll(self) -> int:
         """One getUpdates round; returns the number of items submitted."""
-        if not self._ready:
-            self._setup()
-        queue = self._react()  # settle finished items first; short polls while any is in flight
+        queue = self.settle()  # settle finished items first; short polls while any is in flight
         if self.reminders:
             self.reminders.check()
         short = queue or self.comments.any_held()
-        body = {"timeout": min(self.poll_timeout, 2) if short else self.poll_timeout,
+        updates = self.fetch(min(self.poll_timeout, 2) if short else self.poll_timeout)
+        return self.process(updates, lambda uid: self.state.set("offset", str(uid + 1)))
+
+    def fetch(self, timeout: int | None = None) -> list[dict]:
+        """Raw updates after the stored offset (long-polls for `timeout` seconds)."""
+        self._ready or self._setup()
+        body = {"timeout": self.poll_timeout if timeout is None else timeout,
                 "allowed_updates": ["message"]}
         if (off := self.state.get("offset")) is not None:
             body["offset"] = int(off)
-        updates = self._post("getUpdates", body)
+        return self._post("getUpdates", body)
+
+    def process(self, updates: list[dict], on_handled=None) -> int:
+        """Handle updates in order and return the number of items submitted. `on_handled(update_id)`
+        runs after each update is fully handled, so a caller can confirm it and never redo it."""
+        self._ready or self._setup()
         msgs = [u.get("message") for u in updates]
         kinds = [self._kind(m) for m in msgs]
         self.comments.plan([m for m, k in zip(msgs, kinds) if k == "comment"],
                            [m for m, k in zip(msgs, kinds) if k == "link"])
         n = 0
         for u, msg in zip(updates, msgs):
-            n += self._handle(msg)
+            saved = self._handle(msg)
+            n += saved
             self._track(msg)
-            self.state.set("offset", str(u["update_id"] + 1))
+            if saved and self.section.get("receipt_reaction"):
+                self._set_reaction(f"{msg['chat']['id']}:{msg['message_id']}", RECEIPT)
+            if on_handled:
+                on_handled(u["update_id"])
         dates = [m["date"] for m, k in zip(msgs, kinds) if k]
         return n + self.comments.finish(self._flush, max(dates, default=None))
+
+    def settle(self) -> list[str]:
+        """React to saved messages whose items are done; returns the messages still waiting."""
+        self._ready or self._setup()
+        return self._react()
 
     def _kind(self, msg) -> str | None:
         """'link' or 'comment' for a dated text that may pair with another message, else None."""
