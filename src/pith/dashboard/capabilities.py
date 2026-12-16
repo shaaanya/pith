@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pith.config import Config
 
-FEATURES = ("channels", "models", "tasks", "privacy", "data")
+FEATURES = ("channels", "models", "tasks", "privacy", "data", "media")
 
 
 def _flags(raw) -> dict[str, bool]:

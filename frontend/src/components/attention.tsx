@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { captionOf, COOKIE_HELP, explainError, needsLogin } from "@/lib/format";
-import { useAttach, useClarify, useRemoveInbox, useRetry } from "@/lib/queries";
+import { useAttach, useCapabilities, useClarify, useRemoveInbox, useRetry } from "@/lib/queries";
 import type { InboxRow } from "@/lib/schemas";
 import { safeHref } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
@@ -34,7 +34,9 @@ export function useRecover() {
 /** A button that picks the video or a screenshot and gives it to a stuck save, which Pith then reads instead of the link. */
 export function AttachFile({ id, className, children }: { id: string; className?: string; children?: ReactNode }) {
   const rec = useRecover();
+  const { shows } = useCapabilities();
   const input = useRef<HTMLInputElement>(null);
+  if (!shows("media")) return null;
   return (
     <>
       <button type="button" className={className} disabled={rec.busy} onClick={() => input.current?.click()}>

@@ -8,7 +8,7 @@ import { Modal } from "@/components/overlay";
 import { useToast } from "@/components/toast";
 import { Button, Label, Textarea, Input } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { useSubmit } from "@/lib/queries";
+import { useCapabilities, useSubmit } from "@/lib/queries";
 import { clipboardFiles, FileChips, isEditable } from "./capture-files";
 
 const Schema = z.object({
@@ -143,6 +143,7 @@ function CaptureDialog({
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const { shows } = useCapabilities();
   const form = useForm<Form>({ resolver: zodResolver(Schema), defaultValues: { text: "", context: "" } });
 
   useEffect(() => {
@@ -203,7 +204,7 @@ function CaptureDialog({
             }}
             {...form.register("text")}
           />
-          <p className="mt-1 text-[12.5px] text-mut">Paste or drop a link, text or image.</p>
+          <p className="mt-1 text-[12.5px] text-mut">{shows("media") ? "Paste or drop a link, text or image." : "Paste or drop a link or text, or attach a PDF or text file."}</p>
           {form.formState.errors.text && <p className="mt-1 text-[13px] text-bad">{form.formState.errors.text.message}</p>}
         </div>
         <div>
