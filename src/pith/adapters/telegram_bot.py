@@ -29,12 +29,12 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from pith.adapters.base import ChannelState, write_secret
+from pith.adapters.telegram_api import DEFAULT_API, Api, Refused
 from pith.adapters.telegram_comments import Waiting, short_text
 from pith.adapters.telegram_reminders import Reminders
 from pith.domain.models import Status
 
 NAME = "telegram"
-DEFAULT_API = "https://api.telegram.org"
 _TOKEN = re.compile(r"\d+:[A-Za-z0-9_-]+")
 log = logging.getLogger(__name__)
 _URL = re.compile(r"https?://\S+")
@@ -80,10 +80,6 @@ def save_token(cfg, token: str) -> Path:
     return write_secret(cfg.home, "telegram_token", token)
 
 
-class Refused(RuntimeError):
-    """Telegram refused one request for good (bad file id, file too big): skip, do not retry."""
-
-
 def load_token(cfg, env: Mapping = os.environ) -> str:
     """The bot token: PITH_TELEGRAM_TOKEN, else <home>/telegram_token; ValueError if neither."""
     token = (env.get("PITH_TELEGRAM_TOKEN") or "").strip()
@@ -127,49 +123,23 @@ class TelegramChannel:
     def _setup(self) -> None:
         sec = self.section
         token = self.token or load_token(self.svc.cfg)
-        self.base = str(sec.get("api_base", "https://api.telegram.org")).rstrip("/")
+        self.base = str(sec.get("api_base", DEFAULT_API)).rstrip("/")
         self.poll_timeout = int(sec.get("poll_timeout", 25))
         self.allowed = {int(c) for c in sec.get("allowed_chat_ids", [])}
+        self.api = Api(token, self.base, self.poll_timeout + 10)
         self.token, self._ready = token, True
 
     # -- transport -------------------------------------------------------------------------
 
     def _clean(self, text) -> str:
-        return str(text).replace(self.token, "***")[:200]
+        return self.api.clean(text)
 
     def _post(self, method: str, payload: dict):
-        req = urllib.request.Request(
-            f"{self.base}/bot{self.token}/{method}", data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=self.poll_timeout + 10) as r:
-                data = json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            # `from None`: the chained error carries the URL, and the URL carries the token
-            cls = Refused if e.code in (400, 404) else RuntimeError
-            raise cls(f"telegram {method}: HTTP {e.code}") from None
-        except (OSError, ValueError) as e:  # URLError is an OSError
-            raise RuntimeError(f"telegram {method}: {type(e).__name__}") from None
-        if not isinstance(data, dict) or not data.get("ok"):
-            raise Refused(f"telegram {method}: {self._clean((data or {}).get('description', 'error'))}")
-        return data["result"]
+        return self.api.post(method, payload)
 
     def _download(self, file_id: str, limit: int) -> bytes | None:
         """The file's bytes, or None when it is larger than `limit`."""
-        path = self._post("getFile", {"file_id": file_id}).get("file_path")
-        if not path:
-            return None
-        try:
-            with urllib.request.urlopen(f"{self.base}/file/bot{self.token}/{path}",
-                                        timeout=60) as r:
-                data = r.read(limit + 1)
-        except urllib.error.HTTPError as e:
-            # a 4xx will not get better on retry: skip the file, do not wedge the channel
-            cls = Refused if 400 <= e.code < 500 and e.code not in (401, 429) else RuntimeError
-            raise cls(f"telegram download: HTTP {e.code}") from None
-        except OSError as e:
-            raise RuntimeError(f"telegram download: {type(e).__name__}") from None
-        return None if len(data) > limit else data
+        return self.api.download(file_id, limit)
 
     # -- channel ---------------------------------------------------------------------------
 
