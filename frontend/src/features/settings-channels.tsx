@@ -3,12 +3,18 @@ import { useSearchParams } from "react-router";
 import { Section } from "@/components/page";
 import { ErrorState, Skeleton } from "@/components/ui";
 import { useChannels } from "@/lib/channels";
-import { useAppState, useConfig } from "@/lib/queries";
+import { useAppState, useCapabilities, useConfig } from "@/lib/queries";
+import { HostedChannels } from "./settings-hosted-channels";
 import { EmailCard } from "./settings-email";
 import { TelegramCard } from "./settings-telegram";
 
 /** Where saves come in from: Telegram and email set up here, plus the drop folder and share endpoint. */
 export function ChannelsSection() {
+  const { hosted } = useCapabilities();
+  return hosted ? <HostedChannels /> : <LocalChannels />;
+}
+
+function LocalChannels() {
   const q = useChannels();
   const capture = useAppState().data?.capture;
   const config = useConfig();
@@ -24,7 +30,10 @@ export function ChannelsSection() {
 
   return (
     <div id="channels" ref={anchor} className="scroll-mt-4">
-      <Section title="Telegram and email" hint="Send saves to Pith from your phone or your mailbox. You use your own bot and your own app password.">
+      <Section
+        title="Telegram and email"
+        hint="Send saves to Pith from your phone or your mailbox. You use your own bot and your own app password."
+      >
         {q.data && !q.data.running && (
           <p className="mb-4 max-w-2xl rounded-lg border border-line bg-panel px-4 py-3 text-[13.5px]">
             Telegram and email are checked only while Pith runs in full. Start Pith with <code className="font-mono">pith run</code>. What
@@ -53,7 +62,9 @@ export function ChannelsSection() {
             Paste, drop or attach anywhere. Press <kbd className="rounded border border-line px-1 font-sans text-[11px]">n</kbd>.
           </dd>
         </dl>
-        <p className="mt-2 text-[13px] text-mut">The drop folder and share endpoint are set in the config file; restart Pith after changing them.</p>
+        <p className="mt-2 text-[13px] text-mut">
+          The drop folder and share endpoint are set in the config file; restart Pith after changing them.
+        </p>
       </Section>
     </div>
   );
