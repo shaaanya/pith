@@ -40,6 +40,7 @@ export function Stills({ item }: { item: ItemDetail }) {
           <ol className="steps">{stills.slice(1).map((s, i) => thumb(s, i + 1, true))}</ol>
         </details>
       )}
+      {stills.some((s) => s.origin === "ai") && <p className="note">Picture names are an AI reading of the video, not checked.</p>}
       <Modal
         open={open !== null && !confirm}
         onOpenChange={(o) => !o && setAt(null)}
