@@ -51,7 +51,7 @@ test("Markdown, bare-URL titles and long leads read as clean text on Home and in
       await expect(up.getByRole("link", { name: SEEDED[n]!.title, exact: true })).toBeVisible();
       expect(await up.innerText()).not.toMatch(raw);
       if (n === 2) {
-        const lead = (await up.locator(".fact").innerText()).trim();
+        const lead = (await up.locator(".facts").innerText()).trim();
         expect(lead).toMatch(/ by hand…$/); // the 220th character falls inside "without": the cut lands on the word before
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.screenshot({ path: "test-results/clean-text-home-1440.png" });

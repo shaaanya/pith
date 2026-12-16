@@ -130,6 +130,7 @@ function Today({ next, why, focus }: { next: Placed; why: string; focus?: boolea
   const id = next.item.id;
   const title = cleanTitle(next.item.title, next.item.lead ?? next.item.host);
   const lead = unlessTitle(plainMd(leadOf(next)), title);
+  const points = lead.split(" · ").map((x) => x.trim()).filter(Boolean).slice(0, 2);
   return (
     <>
       {focus && <h2 className="focus-why">{why}</h2>}
@@ -140,7 +141,13 @@ function Today({ next, why, focus }: { next: Placed; why: string; focus?: boolea
             {title}
           </Link>
         </p>
-        {lead && <p className="fact">{lead}</p>}
+        {points.length > 0 && (
+          <ul className="facts">
+            {points.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        )}
         <div className="acts">
           <Link className="btn" to={`/note/${id}`} state={HOME_TRAIL}>
             Open

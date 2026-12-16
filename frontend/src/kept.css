@@ -18,18 +18,40 @@
   font-size: 14px;
 }
 .today .title {
-  margin: 0 0 8px;
-  font-weight: 600;
-  font-size: 16px;
+  margin: 0 0 12px;
+  font: 400 clamp(24px, 2.4vw, 30px) / 1.2 var(--font-serif);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.today .facts {
+  font: 400 15px / 1.45 var(--font-sans);
+  color: var(--soft);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
   overflow-wrap: anywhere;
 }
-.today .fact {
-  font: 400 clamp(19px, 1.8vw, 23px) / 1.45 var(--font-serif);
-  margin: 0;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-  max-height: calc(3 * 1lh);
+.today .facts li {
+  position: relative;
+  padding-left: 16px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
   overflow: hidden;
+}
+.today .facts li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0.6lh;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mut);
+  opacity: 0.6;
 }
 .today .acts {
   margin-top: 16px;
