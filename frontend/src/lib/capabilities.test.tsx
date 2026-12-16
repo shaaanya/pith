@@ -37,6 +37,18 @@ describe("useCapabilities", () => {
     expect(result.current.ai).toEqual({ paused: true, message: "AI is resting.", quota: { used: 2, limit: 5 } });
   });
 
+  it("keeps media on unless the server turns it off", async () => {
+    answer({
+      hosted: true,
+      demo: false,
+      features: { channels: true, models: true, tasks: true, privacy: true, data: true, media: false },
+      ai: { paused: false, message: null, quota: null },
+    });
+    const { result } = renderHook(() => useCapabilities(), { wrapper });
+    expect(result.current.shows("media")).toBe(true);
+    await waitFor(() => expect(result.current.shows("media")).toBe(false));
+  });
+
   it("falls back to the local defaults when the request fails", async () => {
     answer({ error: "nope" }, 500);
     const { result } = renderHook(() => useCapabilities(), { wrapper });

@@ -353,7 +353,7 @@ export type Desk = z.infer<typeof Desk>;
 export const OrganizeResult = z.object({ desk: Desk, created: z.number(), added: z.number(), skipped: z.boolean() });
 export type OrganizeResult = z.infer<typeof OrganizeResult>;
 
-const FEATURE_KEYS = ["channels", "models", "tasks", "privacy", "data"] as const;
+const FEATURE_KEYS = ["channels", "models", "tasks", "privacy", "data", "media"] as const;
 export type Feature = (typeof FEATURE_KEYS)[number];
 
 export const Capabilities = z.object({
