@@ -32,7 +32,7 @@ const Overview = z
 export type Channels = z.infer<typeof Overview>;
 
 const Check = z.object({ ok: z.boolean(), message: z.string() });
-const Code = z.object({ code: z.string() });
+const Code = z.object({ code: z.string(), link: z.string().optional() });
 
 export type ChannelName = "telegram" | "imap";
 export type MailSettings = { host: string; user: string; folder: string; password?: string };

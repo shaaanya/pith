@@ -1,0 +1,18 @@
+@keyframes tour-nudge {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--d, 1) * -10px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.tour-arrow {
+  animation: tour-nudge 600ms ease-out 1 both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-arrow {
+    animation: none;
+  }
+}
