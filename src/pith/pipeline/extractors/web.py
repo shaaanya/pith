@@ -33,7 +33,7 @@ _UA = "Mozilla/5.0 (compatible; Pith/0.1; +local personal knowledge tool)"
 _REDDIT_PATH = re.compile(r"^/r/[^/]+/comments/")
 REDDIT_HOSTS = ("reddit.com",)  # module-level so tests can point it at the fixture server
 PASTE = "login or paywall; paste the text"
-WALL_STATUSES = (401, 402, 403, 451)
+WALL_STATUSES = (401, 402, 403, 429, 451)
 
 
 @dataclass
