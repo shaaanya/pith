@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { cleanTitle, plural } from "@/lib/format";
 import type { ShelfData } from "@/lib/shelf-data";
 
-const SPINES = ["#a3552f", "#4a6787", "#687a4c", "#8a5a7a", "#86692a", "#3f7a78", "#5f5b8c", "#4f7f55", "#a34f5c", "#6b6a63"];
+const SPINES = ["#1f4d3a", "#6b2230", "#2d3a5c", "#8a6d2f", "#5a4a3a", "#3b5a66", "#4a3a5c", "#5f7040", "#8a3a2a", "#55584f"];
 const BOOKS = 6;
 
 /** The same shelf keeps its colour wherever it is drawn. */
