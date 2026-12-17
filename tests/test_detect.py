@@ -17,7 +17,7 @@ class Blobs:
 
 
 def test_detect_url_and_file_types(tmp_path):
-    assert detect(row(kind_hint="url", canonical_url="https://www.youtube.com/watch?v=1"), None) == "video"
+    assert detect(row(kind_hint="url", canonical_url="https://www.youtube.com/watch?v=1"), None) == "web"
     assert detect(row(kind_hint="url", canonical_url="https://x.org/a.pdf"), None) == "pdf"
     assert detect(row(kind_hint="url", canonical_url="https://x.org/post"), None) == "web"
     assert detect(row(kind_hint="text", payload_text="just a thought"), None) == "note"
@@ -44,5 +44,5 @@ def test_detect_media_by_magic_without_extension(tmp_path):
     assert f(b"\x00\x00\x00\x20ftypisom\x00") == "video"
     assert f(b"\x1a\x45\xdf\xa3\x00") == "video"
     assert detect(row(kind_hint="url", canonical_url="https://v.example/a.m4a"), None) == "audio"
-    assert detect(row(kind_hint="url", canonical_url="https://www.tiktok.com/@u/video/1"), None) == "video"
+    assert detect(row(kind_hint="url", canonical_url="https://www.tiktok.com/@u/video/1"), None) == "web"
     assert detect(row(kind_hint="file", original_filename="a.MOV", blob_sha256="x"), Blobs(tmp_path)) == "video"

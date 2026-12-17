@@ -7,8 +7,6 @@ from urllib.parse import urlparse
 from pith.domain.display import submitted_url
 from pith.pipeline.shapes import url_type
 
-_VIDEO_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "threads.net", "threads.com",
-                "tiktok.com", "vimeo.com")
 _EXT = {
     "pdf": "pdf",
     "mp3": "audio",
@@ -97,11 +95,8 @@ def detect(row, blobs) -> str:
     url = submitted_url(row)
     if url:
         p = urlparse(url)
-        host = (p.hostname or "").removeprefix("www.")
         if special := url_type(p):
             return special
-        if any(host == h or host.endswith("." + h) for h in _VIDEO_HOSTS):
-            return "video"
         return {"video": "video", "audio": "audio", "pdf": "pdf", "image": "image"}.get(
             _by_ext(p.path), "web"
         )

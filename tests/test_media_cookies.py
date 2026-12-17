@@ -54,7 +54,6 @@ def test_host_match_is_exact_not_a_suffix_trick(env):
 def test_threads_is_a_video_host_like_instagram(env, url):
     row = {"kind_hint": "url", "canonical_url": url, "payload_text": url,
            "original_filename": None, "mime": None, "blob_sha256": None}
-    assert detect(row, None) == "video"
     assert detect_platform(url) == "threads"
     assert "?" not in canonicalize_url(url)
     env.cfg.cookies_from_browser = "firefox:pith"

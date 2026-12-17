@@ -51,14 +51,14 @@ def test_variants_still_dedupe_to_one_item(svc):
         ("http://www.example.org/clip.MP4", "video"),
         ("http://example.org/paper.pdf", "pdf"),
         ("http://www.example.org/page", "web"),
-        ("https://m.youtube.com/watch?v=x", "video"),
-        ("https://www.youtube.com/watch?v=x", "video"),
-        ("https://youtu.be/x", "video"),
-        ("https://www.instagram.com/p/abc/", "video"),
+        ("https://m.youtube.com/watch?v=x", "web"),
+        ("https://www.youtube.com/watch?v=x", "web"),
+        ("https://youtu.be/x", "web"),
+        ("https://www.instagram.com/p/abc/", "web"),
     ],
 )
 def test_detect_routes_by_the_submitted_form(svc, url, kind):
-    """Media vs web vs pdf is decided from what was submitted, canonical form differing."""
+    """A link with a file extension is typed from it; any other link waits for its fetched content."""
     row = svc.inbox.get(svc.inbox.submit(adapter="t", text=url).id)
     assert row["canonical_url"] != url or url.startswith("https://youtu")
     assert detect(row, svc.blobs) == kind

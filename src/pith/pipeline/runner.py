@@ -372,8 +372,8 @@ def _extract(s, row, ct):
             raise
         ex = _from_clarification(s.conn, row, NeedsClarificationError(str(e), pasteable=True))
         ct = ex.content_type
-    if ct in shapes.API_TYPES:
-        ct = ex.content_type  # an API extractor that fell back to the plain page is a web page
+    if ct == "web" or ct in shapes.API_TYPES:
+        ct = ex.content_type  # a page that held a video is a video; an API fallback is a web page
     return ex, ct
 
 

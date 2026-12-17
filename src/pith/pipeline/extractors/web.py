@@ -14,10 +14,13 @@ from pith import netguard
 from pith.domain import dates
 from pith.pipeline import parsers
 from pith.pipeline.extractors import netopen
+from pith.pipeline.extractors import pagekind
 from pith.pipeline.extractors.base import (
+    EXTRACTORS,
     Extracted,
     ExtractCtx,
     NeedsClarificationError,
+    RateLimited,
     register,
 )
 from pith.pipeline.parse_html import decode, parse_html  # pylint: disable=unused-import
@@ -30,6 +33,7 @@ _UA = "Mozilla/5.0 (compatible; Pith/0.1; +local personal knowledge tool)"
 _REDDIT_PATH = re.compile(r"^/r/[^/]+/comments/")
 REDDIT_HOSTS = ("reddit.com",)  # module-level so tests can point it at the fixture server
 PASTE = "login or paywall; paste the text"
+WALL_STATUSES = (401, 402, 403, 451)
 
 
 @dataclass
@@ -179,10 +183,14 @@ def extract(ctx: ExtractCtx) -> Extracted:
         return _reddit(url, ctx)
     res = fetch(url, max_bytes=ctx.cfg.max_fetch_bytes, untrusted=netguard.untrusted(ctx.row),
                 public_only=ctx.cfg.public_only_fetch)
+    if res.status in WALL_STATUSES:
+        return _media(ctx, "video", NeedsClarificationError(f"HTTP {res.status}: {PASTE}", pasteable=True))
     _check_status(res)
     ct = res.content_type.split(";")[0].strip().lower()
     if ct == "application/pdf":
         raise NeedsClarificationError("URL serves a PDF; download it and submit the file")
+    if ct.startswith(("video/", "audio/")):
+        return _media(ctx, ct.split("/")[0])
     if ct and not (ct.startswith("text/") or ct in ("application/xhtml+xml", "application/xml")):
         raise NeedsClarificationError(
             f"URL serves {ct}, not a web page; download it and submit the file instead"
@@ -191,7 +199,14 @@ def extract(ctx: ExtractCtx) -> Extracted:
     m = re.search(r"charset=([\w-]+)", res.content_type)
     page = parsers.html(res.body, res.final_url, LIMITS, m.group(1) if m else None)
     if page.walled:
-        raise NeedsClarificationError(PASTE, pasteable=True)
+        return _media(ctx, "video", NeedsClarificationError(PASTE, pasteable=True))
+    if pagekind.declares_video(res.body):
+        try:
+            return _media(ctx, "video")
+        except RateLimited:
+            raise
+        except Exception:  # pylint: disable=broad-exception-caught  # the page's own text still reads
+            pass
     return Extracted(
         page.title,
         page.author,
@@ -202,3 +217,20 @@ def extract(ctx: ExtractCtx) -> Extracted:
         metadata=_with_http_dates(page.metadata, res),
         original_sha=sha,
     )
+
+
+def _media(ctx: ExtractCtx, kind: str, unreadable: NeedsClarificationError | None = None) -> Extracted:
+    """Hand the already-fetched URL to the media reader for `kind`. `unreadable` is the answer when
+    the page itself gave nothing and the reader has nothing to add (none registered, or it does not
+    recognise the URL); its own clarifications and rate limits still pass through."""
+    reader = EXTRACTORS.get(kind)
+    if reader is None:
+        raise unreadable or NeedsClarificationError(f"no extractor available for content type '{kind}'")
+    try:
+        return reader(ctx)
+    except (NeedsClarificationError, RateLimited):
+        raise
+    except Exception as e:  # pylint: disable=broad-exception-caught  # a probe of an unreadable page
+        if unreadable is None:
+            raise
+        raise unreadable from e
