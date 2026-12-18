@@ -40,6 +40,20 @@ def test_extract_main_returns_links_and_meta():
     assert "nearest neighbours" in text
 
 
+def test_wall_still_asks_for_text_when_the_media_tool_is_missing(svc, monkeypatch):
+    from pith.pipeline.extractors import base
+    from pith.pipeline.extractors.base import NeedsClarificationError
+
+    def missing(_ctx):
+        raise NeedsClarificationError("yt-dlp not found (yt-dlp); install it or set its path in config")
+
+    monkeypatch.setitem(base.EXTRACTORS, "video", missing)
+    with FixtureServer({"/f": Route(b"no", 403, "text/plain")}) as srv:
+        iid = svc.inbox.submit(adapter="t", text=srv.base + "/f").id
+        out = runner.process(svc, iid)
+    assert isinstance(out, NeedsClarification) and "paste the text" in out.reason
+
+
 def test_web_login_wall_needs_clarification(svc):
     routes = {"/w": Route(FIXTURES / "login_wall.html"), "/f": Route(b"no", 403, "text/plain")}
     with FixtureServer(routes) as srv:

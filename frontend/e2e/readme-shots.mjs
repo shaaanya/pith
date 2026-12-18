@@ -70,7 +70,7 @@ try {
     await page.goto(`${base}/?token=${TOKEN}`);
     await page.goto(`${base}/#/`);
     await page.locator("#main").waitFor();
-    await page.getByRole("region", { name: "Up next" }).waitFor();
+    await page.waitForTimeout(1200); // the page fades in
     await page.screenshot({ path: join(out, `dashboard${suffix}.png`) });
     if (theme === "light") {
       await page.goto(`${base}/#/note/${reading}`);

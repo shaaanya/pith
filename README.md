@@ -9,7 +9,7 @@ you saved.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
-  <img alt="The Pith dashboard: an Up next note, recently saved notes, groups and intentions" src="docs/assets/dashboard.png">
+  <img alt="The Pith dashboard: search or ask box, today's note, shelves of saved notes and kept groups" src="docs/assets/dashboard.png">
 </picture>
 
 - **Save from anywhere:** your own Telegram bot, your mailbox, a drop folder, the dashboard, the CLI or HTTP.

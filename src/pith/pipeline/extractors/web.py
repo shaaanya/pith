@@ -221,14 +221,19 @@ def extract(ctx: ExtractCtx) -> Extracted:
 
 def _media(ctx: ExtractCtx, kind: str, unreadable: NeedsClarificationError | None = None) -> Extracted:
     """Hand the already-fetched URL to the media reader for `kind`. `unreadable` is the answer when
-    the page itself gave nothing and the reader has nothing to add (none registered, or it does not
-    recognise the URL); its own clarifications and rate limits still pass through."""
+    the page itself gave nothing and the reader has nothing to add (none registered, it does not
+    recognise the URL, or its tool is not installed); its own pasteable clarifications and rate
+    limits still pass through."""
     reader = EXTRACTORS.get(kind)
     if reader is None:
         raise unreadable or NeedsClarificationError(f"no extractor available for content type '{kind}'")
     try:
         return reader(ctx)
-    except (NeedsClarificationError, RateLimited):
+    except NeedsClarificationError as e:
+        if unreadable is None or e.pasteable:
+            raise
+        raise unreadable from e
+    except RateLimited:
         raise
     except Exception as e:  # pylint: disable=broad-exception-caught  # a probe of an unreadable page
         if unreadable is None:
