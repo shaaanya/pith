@@ -15,8 +15,7 @@
 
 Every way goes through the same single entry point, the inbox, so they all behave alike: the same link or file
 sent twice is saved once, plain text is kept each time, and a failed item keeps its original. Details in
-[inbox-contract.md](inbox-contract.md). Channels only receive: they never reply in words to what you save. The
-Telegram bot can also bring back a note on the day you asked to be reminded, if you turn on `reminders`
+[inbox-contract.md](inbox-contract.md). Only the Telegram bot answers: once a save is read, it replies with the note's short headline. It can also bring back a note on the day you asked to be reminded, if you turn on `reminders`
 ([configuration.md](configuration.md#channelsname); UNVERIFIED).
 
 ## Read: what it understands

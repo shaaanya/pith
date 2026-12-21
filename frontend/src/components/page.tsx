@@ -19,7 +19,9 @@ export function Crumbs({ trail, title, small = false, sub }: { trail: Crumb[]; t
         <ol>
           {trail.map((c) => (
             <li key={c.to + c.label}>
-              <Link to={c.to}>{c.label}</Link>
+              <Link to={c.to}>
+                <span>{c.label}</span>
+              </Link>
             </li>
           ))}
           {!small && title && (

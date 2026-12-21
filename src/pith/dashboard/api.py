@@ -112,6 +112,7 @@ def _inbox_row(r) -> dict:
         "status": r["status"],
         "error": r["error"],
         "content_type": r["content_type"],
+        "kind_hint": r["kind_hint"],
         "what": _what(r),
         "url": safe_url(r["payload_text"] if r["kind_hint"] == "url" else None),
         "submitted_at": r["submitted_at"],
@@ -290,6 +291,8 @@ def item_detail(s, item_id: str) -> dict:
         "user_edited": bool(it["user_edited"]),
         "text_edited": bool(it["user_edited"]) and not data.get("renamed_only"),
         "flagged": bool(it["flagged"]),
+        "has_mentions": c.execute("SELECT 1 FROM knowledge_items WHERE source_id=? AND kind='mentions'"
+                                  " AND deleted_at IS NULL", (it["source_id"],)).fetchone() is not None,
         "version": it["version"],
         "extracted_by": it["extracted_by"],
         "created_at": it["created_at"],
@@ -297,7 +300,7 @@ def item_detail(s, item_id: str) -> dict:
         "dates": time_context.view(time_context.item_dates(c, it["source_id"], it["created_at"])),
         "evidence": data.get("evidence"),
         "support": (evidence.render(data["records"], it["body"], _segments_by_idx(c, it["source_id"]),
-                                    edited=bool(it["user_edited"])) if data.get("records") else None),
+                                    edited=bool(it["user_edited"]) and not data.get("renamed_only")) if data.get("records") else None),
         "read_as": shapes.read_as(src["content_type"], data.get("read_as")) if src and src["content_type"] else None,
         "source": {
             "id": src["id"],

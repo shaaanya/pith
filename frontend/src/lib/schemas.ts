@@ -25,6 +25,7 @@ export const InboxRow = z.object({
   user_context: optStr,
   preview: optStr,
   title: optStr,
+  kind_hint: optStr,
 });
 export type InboxRow = z.infer<typeof InboxRow>;
 
@@ -151,6 +152,7 @@ export const ItemDetail = z.object({
   provenance: optStr,
   confidence: z.number().nullish(),
   text_edited: z.boolean().default(false),
+  has_mentions: z.boolean().default(false),
   user_edited: z.boolean().default(false),
   flagged: z.boolean().default(false),
   version: z.number().nullish(),

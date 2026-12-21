@@ -371,9 +371,11 @@ def test_renaming_a_note_keeps_its_structured_view_and_editing_the_text_does_not
     r = api.inbox_submit(svc, {"text": NOTE})
     process(svc, r["id"])
     iid = api.inbox_get(svc, r["id"])["items"][0]["id"]
-    body = api.item_detail(svc, iid)["body"]
+    before = api.item_detail(svc, iid)
+    body = before["body"]
     d = api.item_update(svc, iid, {"title": "Quokka facts", "body": body})
     assert (d["title"], d["user_edited"], d["text_edited"]) == ("Quokka facts", True, False)
+    assert d["support"] == before["support"]
     d = api.item_update(svc, iid, {"body": body + "\nMore."})
     assert d["text_edited"] is True
     assert api.item_update(svc, iid, {"title": "Again"})["text_edited"] is True

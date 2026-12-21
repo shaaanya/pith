@@ -514,19 +514,6 @@ function Aside({ item, trail }: { item: ItemDetail; trail: Crumb[] }) {
           ))}
         </div>
       )}
-      {item.entities.length > 0 && (
-        <details>
-          <summary className="link">Names and tools · {item.entities.length}</summary>
-          <div className="tags plain">
-            {item.entities.map((t) => (
-              <Link key={t} to={`/search?q=${encodeURIComponent(t)}`} title="Find everywhere this appears">
-                {t}
-              </Link>
-            ))}
-          </div>
-        </details>
-      )}
-
       {item.related.length > 0 && (
         <section>
           <h2 className="lab" style={{ marginTop: 32 }}>
@@ -545,7 +532,7 @@ function Aside({ item, trail }: { item: ItemDetail; trail: Crumb[] }) {
         </section>
       )}
 
-      {first && (
+      {first && item.has_mentions && (
         <details onToggle={(e) => setOpenMentions((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="link">Also mentioned</summary>
           <div className="note">
@@ -554,15 +541,30 @@ function Aside({ item, trail }: { item: ItemDetail; trail: Crumb[] }) {
             ) : mentions.data ? (
               <Markdown source={mentions.data.body} className="prose-pith !text-[14px]" />
             ) : (
-              <p className="text-mut">Nothing was mentioned only briefly.</p>
+              <p className="text-mut">Could not load this.</p>
             )}
           </div>
         </details>
       )}
 
+      <details>
+        <summary className="link">Details</summary>
+      {item.entities.length > 0 && (
+        <>
+          <h3 className="lab">Names and tools · {item.entities.length}</h3>
+          <div className="tags plain">
+            {item.entities.map((t) => (
+              <Link key={t} to={`/search?q=${encodeURIComponent(t)}`} title="Find everywhere this appears">
+                {t}
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+
       {item.citations.length > 0 && (
-        <details>
-          <summary className="link">Source passages · {item.citations.length}</summary>
+        <>
+          <h3 className="lab">Source passages · {item.citations.length}</h3>
           <ul className="mt-2 space-y-2.5">
             {item.citations.map((c) => (
               <li key={c.segment_id} className="rounded-xl bg-side p-3">
@@ -571,11 +573,10 @@ function Aside({ item, trail }: { item: ItemDetail; trail: Crumb[] }) {
               </li>
             ))}
           </ul>
-        </details>
+        </>
       )}
 
-      <details>
-        <summary className="link">How this note was made</summary>
+      <h3 className="lab">How this note was made</h3>
         <dl className="note grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt className="text-mut">Method</dt>
           <dd>{item.extracted_by === "verbatim" ? "Kept as written (short text)" : (item.extracted_by ?? "unknown")}</dd>

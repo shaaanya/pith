@@ -11,7 +11,7 @@ export function UnitSource({ unit, head, children }: { unit: NoteUnit; head: Rea
   const shown = ev?.entries.filter((e) => e.quote && !e.stale) ?? [];
   const chips = (
     <>
-      {ev?.state === "check" && <Chip tone="warn">check this</Chip>}
+      {ev?.state === "check" && <small className="check">check this</small>}
       {ev?.state === "yours" && <Chip>yours</Chip>}
       {!ev && unit.support != null && unit.support < 0.7 && <Chip tone="warn">partly supported</Chip>}
     </>

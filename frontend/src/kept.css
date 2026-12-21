@@ -352,10 +352,9 @@ section > .lab {
   font: 13px/1.5 var(--font-sans);
   color: var(--mut);
 }
-.unit [class*="bg-warn-tint"] {
-  background: none;
-  padding: 0;
-  vertical-align: baseline;
+.unit .check {
+  display: inline;
+  color: var(--warn);
 }
 .unit .flag {
   font-weight: 600;

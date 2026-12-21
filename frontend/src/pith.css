@@ -65,6 +65,10 @@
   min-height: 44px;
   padding: 8px;
 }
+.crumbs.ct li:not(:last-child) a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .crumbs.ct li:not(:last-child) a::before {
   content: "←" / "";
   color: var(--mut);

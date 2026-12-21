@@ -1,4 +1,4 @@
-"""Pairing: a chat becomes allowed by sending the one-time code; the bot never replies."""
+"""Pairing: a chat becomes allowed by sending the one-time code; pairing itself gets no further replies."""
 import json
 import os
 import subprocess

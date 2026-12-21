@@ -70,7 +70,7 @@ export function Inbox() {
         <span>
           {needsYou(row.status) ? (
             nameOf(row)
-          ) : row.title && (row.url || !/\s/.test(row.what)) ? (
+          ) : row.title && row.kind_hint !== "text" ? (
             <span className="headline">
               <span>{row.title}</span>
               <span className="from">{friendlyWhat(row.what)}</span>
