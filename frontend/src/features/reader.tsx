@@ -8,7 +8,7 @@ import { Crumbs, type Crumb } from "@/components/page";
 import { useToast } from "@/components/toast";
 import { RemindMe } from "@/components/remind";
 import { DoneToggle, MoveMenu } from "@/components/shelf-bits";
-import { Stills } from "@/features/stills";
+import { SavedPicture, Stills } from "@/features/stills";
 import { UnitSource } from "@/features/unit-source";
 import { Button, Checkbox, EmptyState, ErrorState, Input, Label, Skeleton, Textarea } from "@/components/ui";
 import { ApiError, blobUrl } from "@/lib/api";
@@ -286,6 +286,8 @@ function NoteBody({ item }: { item: ItemDetail }) {
 
       <Facts detail={item} intent={intent} />
 
+      {item.source?.content_type === "image" && item.source.blob_sha256 && <SavedPicture sha={item.source.blob_sha256} />}
+
       {structured && (
         <div role="group" aria-label="Note view" className="seg" style={{ marginTop: 24, marginBottom: 0 }}>
           {(["structured", "markdown"] as const).map((m) => (
@@ -464,7 +466,6 @@ function Facts({ detail, intent }: { detail: ItemDetail; intent: { state?: strin
 function Aside({ item, trail }: { item: ItemDetail; trail: Crumb[] }) {
   const src = item.source;
   const href = safeHref(src?.url);
-  const isImage = src?.content_type === "image";
   const first = item.inbox[0]?.inbox_id ?? null;
   const [openMentions, setOpenMentions] = useState(false);
   const mentionsInbox = useInboxDetail(openMentions ? first : null);
@@ -488,11 +489,10 @@ function Aside({ item, trail }: { item: ItemDetail; trail: Crumb[] }) {
           </a>
         )}
       </div>
-      {src?.blob_sha256 && (
+      {src?.blob_sha256 && src.content_type !== "image" && (
         <div className="note">
-          {isImage && <img src={blobUrl(src.blob_sha256)} alt="" className="mb-2 max-h-48 rounded-xl" />}
           <a href={blobUrl(src.blob_sha256)} className="link" download>
-            {isImage ? "Download image" : "Download saved file"}
+            Download saved file
           </a>
         </div>
       )}

@@ -81,3 +81,23 @@ export function Stills({ item }: { item: ItemDetail }) {
     </section>
   );
 }
+
+/** A picture you sent yourself: large on the note, full size on a click. */
+export function SavedPicture({ sha }: { sha: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="saved-picture">
+      <button type="button" onClick={() => setOpen(true)} aria-label="Saved picture. Open full size">
+        <img src={blobUrl(sha)} alt="" />
+      </button>
+      <Modal open={open} onOpenChange={setOpen} title="Saved picture" className="still-view">
+        <img src={blobUrl(sha)} alt="Full size, as you sent it" />
+        <div className="still-actions">
+          <a href={blobUrl(sha)} className="link ml-auto" download>
+            Download image
+          </a>
+        </div>
+      </Modal>
+    </div>
+  );
+}

@@ -61,3 +61,19 @@ test("@mobile the steps strip fits a phone without sideways scroll and opens ful
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(await axeViolations(page)).toEqual([]);
 });
+
+test("a picture you sent is shown large and opens full size", async ({ page, request }) => {
+  const id = await noteId(request, "Desk setup tip");
+  const item = await (await request.get(`/api/items/${id}`, { headers: { "X-Token": TOKEN } })).json();
+  const source = { ...item.source, content_type: "image", blob_sha256: item.stills[0].blob_sha256 };
+  await page.route(`**/api/items/${id}`, (r) => r.fulfill({ json: { ...item, source, stills: [] } }));
+  await open(page, `/note/${id}`);
+  const picture = page.getByRole("button", { name: "Saved picture. Open full size" });
+  await expect.poll(() => picture.locator("img").evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({ path: "test-results/saved-picture.png", fullPage: true });
+  await picture.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("img", { name: "Full size, as you sent it" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Download image" })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+});

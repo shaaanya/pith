@@ -573,6 +573,16 @@
   outline: 2px solid var(--mut);
   outline-offset: 2px;
 }
+.saved-picture {
+  margin-top: 24px;
+}
+.saved-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 60dvh;
+  border-radius: 12px;
+  background: var(--side);
+}
 .still-view img {
   display: block;
   max-width: 100%;
