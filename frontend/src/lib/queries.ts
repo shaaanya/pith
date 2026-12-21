@@ -42,7 +42,7 @@ export function useAppState() {
 }
 
 /** Library pages: newest first, cursor = the `next` value. The first page also carries active/attention. */
-export function useLibrary(filter: { type?: string; topic?: string }, polling: boolean) {
+export function useLibrary(filter: { type?: string; topic?: string; unsorted?: string }, polling: boolean) {
   return useInfiniteQuery({
     queryKey: keys.library(filter),
     initialPageParam: "" as string,

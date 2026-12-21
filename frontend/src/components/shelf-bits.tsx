@@ -70,6 +70,34 @@ export function MoveMenu({ placed, label = "Move", size = "sm" }: { placed: Plac
   );
 }
 
+/** Put every selected note on one shelf. */
+export function MoveSelected({ ids, onMoved }: { ids: Set<string>; onMoved: (n: number, shelf: string) => void }) {
+  const { shelves } = useShelfData();
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button size="sm">
+          <FolderInput className="size-3.5" aria-hidden /> Move to shelf
+        </Button>
+      </MenuTrigger>
+      <MenuContent align="start">
+        {shelves.map((s) => (
+          <MenuItem
+            key={s.id}
+            onSelect={() => {
+              ids.forEach((id) => mind.move(id, s.id));
+              onMoved(ids.size, s.name);
+            }}
+          >
+            <ShelfIcon id={s.id} className="size-4 text-mut" />
+            {s.name}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}
+
 /** Done toggle with a per-shelf verb ("Watched", "Tried"). */
 export function DoneToggle({ placed, doneLabel, compact }: { placed: Placed; doneLabel?: string; compact?: boolean }) {
   const done = !!placed.state.done;

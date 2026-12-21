@@ -100,8 +100,8 @@ and email has never been run against a real mail server. UNVERIFIED.
 3. Get a one-time pairing code (**Get a pairing code** in the dashboard; `pith setup` prints one). Open your bot,
    press Start and send the code.
 4. Share any link, note, file, photo or voice message to the bot. The item appears in the dashboard's Inbox and
-   becomes a note. The bot never replies to it in words; it is meant to react 👍 when the item is processed and
-   😢 when it failed or needs input (reactions are UNVERIFIED).
+   becomes a note. The bot is meant to react 👍 when the item is processed, then reply with the note's short
+   headline, and to react 😢 when it failed or needs input (UNVERIFIED).
 
 ### Email
 

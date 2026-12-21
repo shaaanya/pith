@@ -12,8 +12,6 @@ test("steps from a video are listed in order, open full size, and one can be rem
   await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
   const steps = page.getByRole("region", { name: "Pictures from the video" });
   await expect(steps).toBeVisible();
-  await expect(steps.getByRole("button")).toHaveCount(1);
-  await steps.getByText("Show the other 2 pictures, in order").click();
   const buttons = steps.getByRole("button");
   await expect(buttons).toHaveCount(3);
   await expect(buttons.nth(0)).toHaveAccessibleName(/Wall kneel/);
@@ -52,7 +50,6 @@ test("a note with no video has no pictures section", async ({ page, request }) =
 test("@mobile the steps strip fits a phone without sideways scroll and opens full size", async ({ page, request }) => {
   await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
   const steps = page.getByRole("region", { name: "Pictures from the video" });
-  await steps.getByText(/Show the other \d+ pictures?, in order/).click();
   await expect(steps.getByRole("button")).not.toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "test-results/stills-mobile.png" });
@@ -62,5 +59,21 @@ test("@mobile the steps strip fits a phone without sideways scroll and opens ful
   const box = await dialog.getByRole("img").boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test("a picture you sent is shown large and opens full size", async ({ page, request }) => {
+  const id = await noteId(request, "Desk setup tip");
+  const item = await (await request.get(`/api/items/${id}`, { headers: { "X-Token": TOKEN } })).json();
+  const source = { ...item.source, content_type: "image", blob_sha256: item.stills[0].blob_sha256 };
+  await page.route(`**/api/items/${id}`, (r) => r.fulfill({ json: { ...item, source, stills: [] } }));
+  await open(page, `/note/${id}`);
+  const picture = page.getByRole("button", { name: "Saved picture. Open full size" });
+  await expect.poll(() => picture.locator("img").evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({ path: "test-results/saved-picture.png", fullPage: true });
+  await picture.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("img", { name: "Full size, as you sent it" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Download image" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 });

@@ -354,3 +354,28 @@ def test_notes_expose_their_takeaway_or_null(svc):
                      ('{"context": "Quokkas of Rottnest Island", "units": []}', iid))
     assert api.library(svc, {})["items"][0]["takeaway"] == "Quokkas of Rottnest Island"
     assert api.item_detail(svc, iid)["note"]["takeaway"] == "Quokkas of Rottnest Island"
+
+
+def test_inbox_rows_carry_the_notes_headline_and_unsorted_drops_what_you_shelved(svc):
+    r = api.inbox_submit(svc, {"text": NOTE})
+    process(svc, r["id"])
+    (row,) = api.inbox_list(svc, None)
+    note = api.inbox_get(svc, r["id"])["items"][0]
+    assert row["title"] == note["title"]
+    assert [i["id"] for i in api.library(svc, {"unsorted": "1"})["items"]] == [note["id"]]
+    api.item_update(svc, note["id"], {"shelf": "read"})
+    assert api.library(svc, {"unsorted": "1"})["items"] == []
+
+
+def test_renaming_a_note_keeps_its_structured_view_and_editing_the_text_does_not(svc):
+    r = api.inbox_submit(svc, {"text": NOTE})
+    process(svc, r["id"])
+    iid = api.inbox_get(svc, r["id"])["items"][0]["id"]
+    before = api.item_detail(svc, iid)
+    body = before["body"]
+    d = api.item_update(svc, iid, {"title": "Quokka facts", "body": body})
+    assert (d["title"], d["user_edited"], d["text_edited"]) == ("Quokka facts", True, False)
+    assert d["support"] == before["support"]
+    d = api.item_update(svc, iid, {"body": body + "\nMore."})
+    assert d["text_edited"] is True
+    assert api.item_update(svc, iid, {"title": "Again"})["text_edited"] is True

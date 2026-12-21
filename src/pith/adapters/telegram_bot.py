@@ -1,11 +1,11 @@
 """Telegram bot channel: the user shares links, notes and files to a bot they own.
 
-Outbound only: long-polls `getUpdates` (no webhook, no open port). It sends three short messages,
-all in the pairing handshake and only to an unpaired chat while a pairing code is active
-(`pith setup` started one): "Input the one-time code:", a "doesn't match" hint, and the
-confirmation. With `reminders = true` it also sends each "Remind me…" note once on its day
-(telegram_reminders.py). It never replies to content in words; it only reacts to your message
-once the item is done: OK (processed) or WARN (failed / needs your input). Only allowlisted chats
+Outbound only: long-polls `getUpdates` (no webhook, no open port). To an unpaired chat it sends
+three short handshake messages, only while a pairing code is active (`pith setup` started one):
+"Input the one-time code:", a "doesn't match" hint, and the confirmation. With `reminders = true`
+it also sends each "Remind me…" note once on its day (telegram_reminders.py). Once an item is done
+it reacts to your message, OK (processed) or WARN (failed / needs your input), and on success
+replies to it with the note's headline. Only allowlisted chats
 are accepted; every other message is ignored silently. One update is confirmed (stored `offset`
 advanced) only after it was fully handled, and `external_id = "<chat_id>:<message_id>"` makes a
 redelivery a no-op, so a crash never loses or duplicates an item.
@@ -32,6 +32,7 @@ from pith.adapters.base import ChannelState, write_secret
 from pith.adapters.telegram_api import DEFAULT_API, Api, Refused
 from pith.adapters.telegram_comments import Waiting, short_text
 from pith.adapters.telegram_reminders import Reminders
+from pith.domain.display import display_title
 from pith.domain.models import Status
 
 NAME = "telegram"
@@ -270,13 +271,16 @@ class TelegramChannel:
         waiting. A message Telegram refuses (deleted, reactions off) is dropped, not retried."""
         queue = json.loads(self.state.get("react_queue") or "[]")
         waiting = []
-        for key in queue:
+        for i, key in enumerate(queue):
             st = self._statuses(key)
             if st & set(_WAITING):
                 waiting.append(key)
             elif st:
                 emoji = OK if st == {"processed"} else WARN
                 self._set_reaction(key, emoji)
+                if emoji == OK and self._headline(key):
+                    # saved at once, so a later failure in this round cannot send it twice
+                    self.state.set("react_queue", json.dumps(waiting + queue[i + 1:]))
                 if "degraded" in st:  # saved, but the model step did not run: flip to OK once it has
                     degraded = json.loads(self.state.get("react_degraded") or "[]")
                     self.state.set("react_degraded", json.dumps([*degraded, key][-200:]))
@@ -284,6 +288,24 @@ class TelegramChannel:
             self.state.set("react_queue", json.dumps(waiting))
         self._settle_degraded()
         return waiting
+
+    def _headline(self, key: str) -> bool:
+        """Reply to message `key` with its notes' titles; False when there is none to send."""
+        titles = [display_title(r[0]) for r in self.svc.conn.execute(
+            "SELECT DISTINCT k.title, k.created_at FROM external_ids e JOIN inbox_items i ON i.id=e.inbox_id"
+            " JOIN knowledge_items k ON k.source_id=i.source_id AND k.kind IN ('note','summary') AND k.deleted_at IS NULL"
+            " WHERE e.adapter=? AND (e.external_id=? OR e.external_id LIKE ?) ORDER BY k.created_at",
+            (NAME, key, key + ":%"))]
+        if not titles:
+            return False
+        chat, mid = key.split(":")
+        try:
+            self._post("sendMessage", {"chat_id": int(chat), "text": "\n".join(titles),
+                                       "reply_parameters": {"message_id": int(mid),
+                                                            "allow_sending_without_reply": True}})
+        except RuntimeError as e:
+            log.warning("telegram: could not send the headline for %s: %s", key, e)
+        return True
 
     def _set_reaction(self, key: str, emoji: str) -> None:
         chat, mid = key.split(":")
@@ -304,6 +326,7 @@ class TelegramChannel:
             st = self._statuses(key)
             if st == {"processed"}:
                 self._set_reaction(key, OK)
+                self._headline(key)
             elif st and st <= {"degraded", *_WAITING}:
                 keep.append(key)
         if keep != keys:

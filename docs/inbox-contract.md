@@ -121,7 +121,7 @@ A bot you create yourself with @BotFather; Pith long-polls it, so nothing is exp
 `pith setup` (see [configuration.md](configuration.md#channelsname)). Chats join by sending a one-time pairing
 code; messages from other chats are ignored. Links, notes, documents, photos, voice, audio and video become one
 submission each (`adapter = telegram`, external id `<chat>:<message>`), so a redelivered update is a no-op. The
-bot never replies to content in words (only the pairing handshake, and with `reminders = true` one message per "Remind me…" date when it comes). It reacts 👍 to a saved message once processed and 😢 when it failed or needs clarification (`setMessageReaction`; Telegram has no ⚠ reaction to use). A plain-text reply (no link) to a message you
+bot reacts 👍 to a saved message once processed and replies to it with the note's short headline. Its only other messages are the pairing handshake and, with `reminders = true`, one per "Remind me…" date when it comes. It reacts 😢 when it failed or needs clarification (`setMessageReaction`; Telegram has no ⚠ reaction to use). A plain-text reply (no link) to a message you
 already sent adds that text as a note on the saved item instead of creating a new one. A short text (no link, up to 300
 characters) sent within a second of exactly one link in the same chat becomes that link's reason instead of a note of
 its own, also when the link arrives in the next poll; if two links share that second, nothing merges. Files over the Telegram bot download limit (20 MB)

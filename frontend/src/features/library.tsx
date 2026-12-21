@@ -3,6 +3,7 @@ import { Check, Copy, RotateCcw, Tag, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { NoteRow } from "@/components/note-row";
+import { MoveSelected } from "@/components/shelf-bits";
 import { Confirm, Pop, PopContent, PopTrigger } from "@/components/overlay";
 import { useToast } from "@/components/toast";
 import { Crumbs } from "@/components/page";
@@ -66,6 +67,8 @@ function NotesView() {
   const [params, setParams] = useSearchParams();
   const type = params.get("type") ?? undefined;
   const topic = params.get("topic") ?? undefined;
+  const unsorted = params.get("unsorted") ?? undefined;
+  const filtered = !!(type || topic || unsorted);
   const view = params.get("view") === "duplicates" ? "duplicates" : "all";
   const set = (k: string, v?: string) =>
     setParams(
@@ -78,7 +81,7 @@ function NotesView() {
       { replace: true },
     );
 
-  const lib = useLibrary({ type, topic }, false);
+  const lib = useLibrary({ type, topic, unsorted }, false);
   const first = lib.data?.pages[0];
   const items = useMemo(() => lib.data?.pages.flatMap((p) => p.items) ?? [], [lib.data]);
   const total = first?.total ?? 0;
@@ -87,7 +90,7 @@ function NotesView() {
   return (
     <div className="enter">
       <p className="sub" style={{ marginBottom: 12 }}>
-        {lib.isSuccess ? `${plural(total, "note")}${type || topic ? " match" : ""} · newest first` : "Everything Pith has read for you"}
+        {lib.isSuccess ? `${plural(total, "note")}${filtered ? " match" : ""} · newest first` : "Everything Pith has read for you"}
         {" · "}
         <button
           type="button"
@@ -106,6 +109,8 @@ function NotesView() {
             types={types}
             type={type}
             topic={topic}
+            unsorted={!!unsorted}
+            onUnsorted={() => set("unsorted", unsorted ? undefined : "1")}
             onType={(v) => set("type", v)}
             onTopic={(v) => set("topic", v)}
             onClear={() =>
@@ -114,6 +119,7 @@ function NotesView() {
                   const n = new URLSearchParams(p);
                   n.delete("type");
                   n.delete("topic");
+                  n.delete("unsorted");
                   return n;
                 },
                 { replace: true },
@@ -125,7 +131,7 @@ function NotesView() {
           ) : lib.isError ? (
             <ErrorState error={lib.error} retry={() => void lib.refetch()} />
           ) : items.length === 0 ? (
-            <LibraryEmpty filtered={!!(type || topic)} clear={() => setParams({ by: "notes" }, { replace: true })} />
+            <LibraryEmpty filtered={filtered} clear={() => setParams({ by: "notes" }, { replace: true })} />
           ) : (
             <NoteList
               items={items}
@@ -179,6 +185,8 @@ function Filters({
   types,
   type,
   topic,
+  unsorted,
+  onUnsorted,
   onType,
   onTopic,
   onClear,
@@ -186,6 +194,8 @@ function Filters({
   types: Record<string, number>;
   type?: string;
   topic?: string;
+  unsorted: boolean;
+  onUnsorted: () => void;
   onType: (v?: string) => void;
   onTopic: (v?: string) => void;
   onClear: () => void;
@@ -198,8 +208,11 @@ function Filters({
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <div role="group" aria-label="Filter by type" className="seg" style={{ marginBottom: 0 }}>
-        <FilterChip active={!type} onClick={() => onType(undefined)}>
+        <FilterChip active={!type && !unsorted} onClick={onClear}>
           All
+        </FilterChip>
+        <FilterChip active={unsorted} onClick={onUnsorted}>
+          Unsorted
         </FilterChip>
         {typeEntries.map(([t, n]) => (
           <FilterChip key={t} active={type === t} onClick={() => onType(type === t ? undefined : t)}>
@@ -380,6 +393,7 @@ function NoteList({
           <Button size="sm" disabled={busy} onClick={() => void run((id) => re.mutateAsync(id), "queued to read again")}>
             <RotateCcw className="size-3.5" aria-hidden /> Read again
           </Button>
+          <MoveSelected ids={selected} onMoved={(n, shelf) => (setSelected(new Set()), toast(`${plural(n, "note")} moved to ${shelf}.`))} />
           <Button size="sm" variant="danger" onClick={() => setConfirm(true)}>
             <Trash2 className="size-3.5" aria-hidden /> Delete
           </Button>
