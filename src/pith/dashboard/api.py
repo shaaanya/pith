@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from pith import digest as digest_mod
 from pith import doctor
-from pith.domain.display import clip, inbox_label, plain
+from pith.domain.display import clip, display_title, inbox_label, plain
 from pith.inbox.ingest import handle, safe_filename
 from pith.retrieval import ask as ask_mod
 from pith.retrieval import search as search_mod
@@ -124,12 +124,12 @@ def _inbox_row(r) -> dict:
     }
 
 
-def _preview(s, source_id, n=240) -> str | None:
-    """First lines of the source's note (knowledge, not commentary), for the inbox row."""
-    r = s.conn.execute("SELECT body FROM knowledge_items WHERE source_id=? AND kind='note'"
-                       " AND deleted_at IS NULL LIMIT 1", (source_id,)).fetchone() \
+def _from_note(s, source_id, n=240) -> dict:
+    """The headline and first lines of the source's note (knowledge, not commentary), for an inbox row."""
+    r = s.conn.execute("SELECT title, body FROM knowledge_items WHERE source_id=? AND kind IN ('note','summary')"
+                       " AND deleted_at IS NULL ORDER BY kind LIMIT 1", (source_id,)).fetchone() \
         if source_id else None
-    return _lead(r["body"], n) if r else None
+    return {"title": display_title(r["title"]) if r else None, "preview": _lead(r["body"], n) if r else None}
 
 
 def inbox_list(s, status: str | None, limit: int = 200) -> list[dict]:
@@ -137,7 +137,7 @@ def inbox_list(s, status: str | None, limit: int = 200) -> list[dict]:
     asked for by status: the dashboard has no surface for them yet (`pith inbox` shows them)."""
     if status and status not in _STATUSES:
         raise ValueError("unknown status")
-    return [{**_inbox_row(r), "preview": _preview(s, r["source_id"])}
+    return [{**_inbox_row(r), **_from_note(s, r["source_id"])}
             for r in s.inbox.list(status or None, limit) if status or r["status"] != "routed"]
 
 
@@ -288,6 +288,7 @@ def item_detail(s, item_id: str) -> dict:
         "provenance": it["provenance"],
         "confidence": it["confidence"],
         "user_edited": bool(it["user_edited"]),
+        "text_edited": bool(it["user_edited"]) and not data.get("renamed_only"),
         "flagged": bool(it["flagged"]),
         "version": it["version"],
         "extracted_by": it["extracted_by"],
@@ -399,7 +400,9 @@ def item_update(s, item_id: str, body) -> dict:
     if flags:
         state_store.set_state(s.conn, state_store.owner_of(s.conn, item_id), **flags)
     if fields:
-        knowledge.update_item(s.conn, item_id, **fields)
+        renamed_only = fields.get("body", it["body"]).strip() == it["body"].strip() and (
+            not it["user_edited"] or bool(it["data"].get("renamed_only")))
+        knowledge.update_item(s.conn, item_id, **fields, data={**it["data"], "renamed_only": renamed_only})
     return item_detail(s, item_id)
 
 
@@ -588,6 +591,7 @@ def _lead(body: str, n: int = 220) -> str | None:
 
 def library(s, q: dict, limit: int = 40) -> dict:
     """Notes newest first (cursor = created_at|id), plus what is in flight and what needs the user.
+    `unsorted=1` keeps the notes you have not put on a shelf yourself.
 
     `active` and `attention` are only returned for the first page. Filters: topic, type
     (sources.content_type)."""
@@ -605,6 +609,8 @@ def library(s, q: dict, limit: int = 40) -> dict:
         args.append(q["shelf"])
     if q.get("done") in ("0", "1"):
         where.append("ns.done_at IS " + ("NOT NULL" if q["done"] == "1" else "NULL"))
+    if q.get("unsorted") == "1":
+        where.append("COALESCE(k.placement_by,'') != 'user'")
     viewed = q.get("viewed") == "1"
     if viewed:
         where.append("k.last_viewed_at IS NOT NULL")

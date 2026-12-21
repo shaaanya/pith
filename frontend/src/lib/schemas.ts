@@ -24,6 +24,7 @@ export const InboxRow = z.object({
   source_id: optStr,
   user_context: optStr,
   preview: optStr,
+  title: optStr,
 });
 export type InboxRow = z.infer<typeof InboxRow>;
 
@@ -71,8 +72,8 @@ export const LibraryPage = z.object({
   total: z.number(),
   next: optStr,
   types: z.record(str, z.number()).optional(),
-  active: z.array(InboxRow.omit({ preview: true })).optional(),
-  attention: z.array(InboxRow.omit({ preview: true })).optional(),
+  active: z.array(InboxRow.omit({ preview: true, title: true })).optional(),
+  attention: z.array(InboxRow.omit({ preview: true, title: true })).optional(),
 });
 export type LibraryPage = z.infer<typeof LibraryPage>;
 
@@ -149,6 +150,7 @@ export const ItemDetail = z.object({
   body: z.string().default(""),
   provenance: optStr,
   confidence: z.number().nullish(),
+  text_edited: z.boolean().default(false),
   user_edited: z.boolean().default(false),
   flagged: z.boolean().default(false),
   version: z.number().nullish(),

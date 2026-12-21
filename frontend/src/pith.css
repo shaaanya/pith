@@ -58,13 +58,17 @@
 .crumbs.ct li:not(:last-child) {
   display: inline-block;
 }
-.crumbs.ct li:not(:last-child)::before {
+.crumbs.ct li:not(:last-child) a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px;
+}
+.crumbs.ct li:not(:last-child) a::before {
   content: "←" / "";
   color: var(--mut);
-  padding-left: 8px;
-}
-.crumbs.ct li:not(:last-child) a {
-  padding: 8px 4px;
+  line-height: 1;
 }
 .crumbs.ct h1 {
   margin: 0;
@@ -439,14 +443,13 @@
   flex-wrap: wrap;
   gap: 16px;
   margin-top: 40px;
-  padding: 16px 20px;
-  background: var(--side);
-  border-radius: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
   font-size: 14px;
   color: var(--soft);
 }
 .srcbox b {
-  display: block;
+  margin-right: 8px;
   font-weight: 500;
   color: var(--ink);
   font-size: 15px;
@@ -466,15 +469,16 @@
 .props div {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 12px;
   padding: 4px 0;
 }
 .props dt {
   color: var(--mut);
   font-size: 14px;
-  padding-top: 2px;
 }
 .props dd {
+  font-size: 15px;
   flex: 1;
   margin: 0;
   color: var(--ink);
@@ -512,31 +516,17 @@
 .stills {
   margin-top: 32px;
 }
-.stills summary {
-  cursor: pointer;
-  font-size: 14px;
-  color: var(--soft);
-  margin: 8px 0 12px;
-}
 .stills ol {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  scroll-snap-type: x proximity;
+  display: grid;
+  gap: 20px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: start;
 }
-.stills li {
-  flex: none;
-  scroll-snap-align: start;
-}
-.stills ol.steps li {
-  width: 132px;
-}
-.stills ol.cover li {
-  width: 168px;
+.stills ol.cover {
+  grid-template-columns: minmax(0, 220px);
 }
 .stills li button {
   position: relative;
@@ -569,7 +559,7 @@
 }
 .stills .cap {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 6px;
@@ -734,15 +724,20 @@
   color: var(--ink);
 }
 .read details {
-  margin-top: 4px;
+  margin-top: 0;
+}
+.read details > summary.link {
+  min-height: 36px;
+  padding-block: 6px;
+  font-size: 14px;
 }
 .read summary {
   cursor: pointer;
 }
 .read .prose-pith {
-  font-size: clamp(18px, 0.3vw + 16px, 22px);
+  font-size: 17px;
   line-height: 1.7;
-  max-width: none;
+  max-width: 68ch;
 }
 
 /* Clamps hide whole lines (max-height in lines) instead of -webkit-line-clamp, whose ellipsis cuts mid-word. */

@@ -257,23 +257,17 @@ function NoteBody({ item }: { item: ItemDetail }) {
   const typedReason = saved.data?.user_context?.trim();
   const intent = noteIntent?.text ? noteIntent : typedReason ? { state: "explicit", text: typedReason } : null;
   const units = item.note?.units ?? [];
-  const structured = units.length > 0 && !item.user_edited;
+  const structured = units.length > 0 && !item.text_edited;
   const [mode, setMode] = useState<"structured" | "markdown">(structured ? "structured" : "markdown");
   const low = item.confidence != null && item.confidence < 0.5;
   const sourceUrl = item.source?.url;
-  const meta = [
-    item.source?.platform && item.source.platform !== "unknown" ? item.source.platform : null,
-    hostOf(sourceUrl),
-    item.read_as ?? item.source?.content_type,
-  ].filter(Boolean);
-  const own = item.source?.content_type === "note" && !sourceUrl;
   const title = cleanTitle(item.title, item.source?.title ?? hostOf(sourceUrl));
   const takeaway = takeawayOf(item.note?.takeaway, title);
+  const platform = item.source?.platform;
   const bits = [
-    ...meta,
+    platform && platform !== "unknown" ? sourceOf({ platform, kind: "" }) : hostOf(sourceUrl),
     `Saved ${when(item.created_at)}`,
     item.user_edited ? "Edited by you" : "",
-    item.provenance === "inferred" ? (own ? "Your own words" : "Written by Pith") : "",
     low ? "Low confidence" : "",
     item.flagged ? "Flagged" : "",
   ].filter(Boolean);
@@ -292,7 +286,7 @@ function NoteBody({ item }: { item: ItemDetail }) {
 
       <Facts detail={item} intent={intent} />
 
-      {units.length > 0 && !item.user_edited && (
+      {structured && (
         <div role="group" aria-label="Note view" className="seg" style={{ marginTop: 24, marginBottom: 0 }}>
           {(["structured", "markdown"] as const).map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -345,8 +339,10 @@ function Units({ units, platform, url, entries }: { units: NoteUnit[]; platform?
 
   const loc = (u: NoteUnit) => {
     if (!u.locator) return null;
-    const href = deepLink(platform, url, u.locator);
     const label = niceLocator(u.locator);
+    // "passage" or "description" says nothing to a reader; the source is linked below the note
+    if (label === "passage" || label === u.locator) return null;
+    const href = deepLink(platform, url, u.locator);
     return href ? (
       <a href={href} target="_blank" rel="noopener noreferrer" className="locator" title="Open the source at this point">
         {label}
@@ -373,7 +369,7 @@ function Units({ units, platform, url, entries }: { units: NoteUnit[]; platform?
               const mark = (
                 <>
                   {u.focus && <small className="flag">Your focus</small>}
-                  {kind === "warning" && <small className="flag bad">Watch out</small>}
+                  {kind === "warning" && groups.length === 1 && <small className="flag bad">Watch out</small>}
                 </>
               );
               return (
@@ -452,11 +448,8 @@ function Facts({ detail, intent }: { detail: ItemDetail; intent: { state?: strin
         <dt>Shelf</dt>
         <dd>
           <span className="flex flex-wrap items-center gap-x-3">
-            <span>
-              {shelf?.name ?? "Other"}
-              {p.placement.why ? <span className="text-mut"> · {p.placement.why}</span> : null}
-            </span>
-            <span className="ml-auto flex items-center gap-1">
+            <span title={p.placement.why || undefined}>{shelf?.name ?? "Other"}</span>
+            <span className="flex items-center gap-1">
               {shelf?.todo && <DoneToggle placed={p} doneLabel={shelf.doneLabel} />}
               <MoveMenu placed={p} label="Move" />
             </span>

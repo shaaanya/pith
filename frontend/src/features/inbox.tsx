@@ -68,7 +68,16 @@ export function Inbox() {
     >
       <summary>
         <span>
-          {needsYou(row.status) ? nameOf(row) : friendlyWhat(row.what)}
+          {needsYou(row.status) ? (
+            nameOf(row)
+          ) : row.title && (row.url || !/\s/.test(row.what)) ? (
+            <span className="headline">
+              <span>{row.title}</span>
+              <span className="from">{friendlyWhat(row.what)}</span>
+            </span>
+          ) : (
+            row.title || friendlyWhat(row.what)
+          )}
           <small title={fullDate(row.submitted_at)}>{note}</small>
         </span>
       </summary>

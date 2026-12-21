@@ -9,7 +9,7 @@ import type { ItemDetail, Still } from "@/lib/schemas";
 
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
-/** Pictures kept from a video: one that recalls it, and the ordered steps on request. Open one for full size. */
+/** Pictures kept from a video, all of them, in order. Open one for full size. */
 export function Stills({ item }: { item: ItemDetail }) {
   const stills = item.stills;
   const [at, setAt] = useState<number | null>(null);
@@ -21,25 +21,19 @@ export function Stills({ item }: { item: ItemDetail }) {
   const open: Still | null = at === null ? null : (stills[Math.min(at, stills.length - 1)] ?? null);
   const label = (s: Still, i: number) => s.caption || (steps ? `Step ${i + 1}` : "Picture from the video");
 
-  const thumb = (s: Still, i: number, inStrip: boolean) => (
-    <li key={`${inStrip}${s.id}`}>
+  const thumb = (s: Still, i: number) => (
+    <li key={s.id}>
       <button type="button" onClick={() => setAt(i)} aria-label={`${label(s, i)}, at ${clock(s.t)}. Open full size`}>
         <img src={blobUrl(s.blob_sha256)} alt="" loading="lazy" />
-        {steps && inStrip && <span className="n">{i + 1}</span>}
-        {steps && inStrip && s.caption && <span className="cap">{s.caption}</span>}
+        {steps && <span className="n">{i + 1}</span>}
+        {steps && s.caption && <span className="cap">{s.caption}</span>}
       </button>
     </li>
   );
 
   return (
     <section className="stills" aria-label={steps ? "Pictures from the video" : "Picture from the video"}>
-      <ol className="cover">{thumb(stills[0]!, 0, false)}</ol>
-      {steps && (
-        <details>
-          <summary>Show the other {stills.length - 1} pictures, in order</summary>
-          <ol className="steps">{stills.slice(1).map((s, i) => thumb(s, i + 1, true))}</ol>
-        </details>
-      )}
+      <ol className={steps ? "steps" : "cover"}>{stills.map(thumb)}</ol>
       {stills.some((s) => s.origin === "ai") && <p className="note">Picture names are an AI reading of the video, not checked.</p>}
       <Modal
         open={open !== null && !confirm}

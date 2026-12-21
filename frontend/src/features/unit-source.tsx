@@ -3,7 +3,7 @@ import { Chip } from "@/components/ui";
 import type { NoteUnit } from "@/lib/schemas";
 
 /**
- * One line of a note. When there is a cited passage, the whole line opens it ("show source");
+ * One line of a note. When there is a cited passage, the whole line opens it (the + at its end);
  * "check this" marks weak or machine-described support. `children` is the link to that point of the original.
  */
 export function UnitSource({ unit, head, children }: { unit: NoteUnit; head: ReactNode; children?: ReactNode }) {
@@ -34,7 +34,6 @@ export function UnitSource({ unit, head, children }: { unit: NoteUnit; head: Rea
         <summary>
           <span>
             {head} {chips}
-            <small>show source</small>
           </span>
         </summary>
         {shown.map((e, i) => (

@@ -12,8 +12,6 @@ test("steps from a video are listed in order, open full size, and one can be rem
   await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
   const steps = page.getByRole("region", { name: "Pictures from the video" });
   await expect(steps).toBeVisible();
-  await expect(steps.getByRole("button")).toHaveCount(1);
-  await steps.getByText("Show the other 2 pictures, in order").click();
   const buttons = steps.getByRole("button");
   await expect(buttons).toHaveCount(3);
   await expect(buttons.nth(0)).toHaveAccessibleName(/Wall kneel/);
@@ -52,7 +50,6 @@ test("a note with no video has no pictures section", async ({ page, request }) =
 test("@mobile the steps strip fits a phone without sideways scroll and opens full size", async ({ page, request }) => {
   await open(page, `/note/${await noteId(request, "Five mobility moves")}`);
   const steps = page.getByRole("region", { name: "Pictures from the video" });
-  await steps.getByText(/Show the other \d+ pictures?, in order/).click();
   await expect(steps.getByRole("button")).not.toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "test-results/stills-mobile.png" });
