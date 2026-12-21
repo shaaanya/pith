@@ -79,8 +79,8 @@ def check(answer: str, excerpts) -> list[dict]:
         reasons = _reasons(claim, "\n".join(by_n[n] for n in cites)) if cites else ["no citation"]
         status = UNVERIFIED if reasons else MATCHED
         note = None if not reasons else (
-            "check this against " + ", ".join(f"[{n}]" for n in cites) if cites
-            else "check this: no source is cited")
+            "Verify here " + ", ".join(f"[{n}]" for n in cites) if cites
+            else "no source is cited")
         out.append({"text": claim, "cites": cites, "status": status, "reasons": reasons,
                     "note": note, "start": start, "end": end})
     return out

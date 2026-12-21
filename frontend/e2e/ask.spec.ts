@@ -200,9 +200,9 @@ test("F · an answer: label above the wording, one muted note per run of uncheck
   const label = a.getByRole("heading", { name: "Written by local:test-model from the passages below." });
   await expect(label).toBeVisible();
   await expect(label).toBeFocused();
-  await expect(a.getByText("check these against [2]")).toHaveCount(1);
+  await expect(a.locator(".chk", { hasText: "Verify here 2" })).toHaveCount(1);
   await expect(a.getByText("No source is cited for this.")).toHaveCount(1);
-  await expect(a.getByText(/check this against \[1\]/)).toHaveCount(0);
+  await expect(a.locator(".chk", { hasText: "Verify here 1" })).toHaveCount(0);
   await expect(a.getByText("From your saves")).toBeVisible();
   await expect(a.locator("blockquote.quote").first()).toBeVisible();
   await expect(a.getByText("Written by a model. Check the sources before relying on it.")).toBeVisible();

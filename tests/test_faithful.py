@@ -44,7 +44,7 @@ def test_supported_sentences_are_mechanically_matched(sentence):
 def test_unsupported_sentences_are_unverified_with_a_quiet_note(sentence, reason):
     r = one(sentence)
     assert r["status"] == UNVERIFIED and any(reason in x for x in r["reasons"])
-    assert r["note"] == "check this against [1]" and r["text"] == sentence.replace(" [1]", "")
+    assert r["note"] == "Verify here [1]" and r["text"] == sentence.replace(" [1]", "")
 
 
 def test_an_uncited_sentence_is_unverified_not_removed():

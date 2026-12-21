@@ -48,7 +48,7 @@ are assigned automatically; you can edit, reprocess or delete a note, and edits 
   answer model it shows the matching excerpts instead. `--shelf`, `--group`, `--topic`, `--kind`, `--since`
   and `--ids` limit it to part of your notes. When the excerpts share almost none of your question's
   words, Pith says so and shows the closest passages instead of writing an answer; sentences it cannot
-  match to their cited excerpts get a quiet "check this" note.
+  match to their cited excerpts get a quiet "Verify here" note.
   `--since` compares with when Pith made the note (a reprocess counts as making it again), not with
   the date the source was published.
 - **Dates**: Pith keeps four dates apart: saved (when you saved it), published and modified (the source's

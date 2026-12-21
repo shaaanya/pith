@@ -7,14 +7,10 @@ const SPLIT = /((?<=[.!?])\s+|\n+)/;
 const MARK = /\s*\[\d+(?:, \d+)*\]/g;
 const UNVERIFIED = "unverified";
 
-/** "check this against [2]" for a cited sentence, "No source is cited for this." for a bare one. */
+/** "Verify here [2]" for a cited sentence, "No source is cited for this." for a bare one. */
 export function checkNote(cites: number[]): string {
-  return cites.length > 0 ? `check this against ${cites.map((n) => `[${n}]`).join(", ")}` : "No source is cited for this.";
+  return cites.length > 0 ? `Verify here ${cites.map((n) => `[${n}]`).join(", ")}` : "No source is cited for this.";
 }
-
-/** Same wording for a run: "check these against [2]". */
-const runNote = (cites: number[], size: number) =>
-  size > 1 && cites.length > 0 ? checkNote(cites).replace("this", "these") : checkNote(cites);
 
 /**
  * Cut the answer into blocks and attach each unverified sentence's note after it. Neighbouring sentences with
@@ -48,20 +44,16 @@ export function placeChecks(text: string, checks: SentenceCheck[]): Block[] | nu
   const key = (c?: SentenceCheck) => (c && c.status === UNVERIFIED ? c.cites.join(",") || "-" : null);
   const blocks: Block[] = [];
   let open = "";
-  let run = 0;
   sentences.forEach((s, i) => {
     open += s.raw;
     const k = key(s.check);
     const following = key(sentences[i + 1]?.check);
     if (k === null) {
-      run = 0;
       return;
     }
-    run++;
     if (following === k) return;
-    blocks.push({ text: open.trimEnd(), note: runNote(s.check!.cites, run) });
+    blocks.push({ text: open.trimEnd(), note: checkNote(s.check!.cites) });
     open = "";
-    run = 0;
   });
   if (open.trim()) blocks.push({ text: open.trimEnd(), note: null });
   return blocks;

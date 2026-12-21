@@ -47,12 +47,14 @@ function AnswerText({ a }: { a: Answer }) {
           <p className="ans whitespace-pre-line">
             <WithCites text={b.text} />
           </p>
-          {b.note && <p className="note chk">{b.note}</p>}
+          {b.note && <p className="note chk">
+              <WithCites text={b.note} />
+            </p>}
         </Fragment>
       ))}
       {loose.map((l) => (
         <p key={l} className="note chk">
-          {l}
+          <WithCites text={l} />
         </p>
       ))}
     </>

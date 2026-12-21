@@ -98,3 +98,15 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: test.info().outputPath(`tour-${width}.png`) });
   });
 }
+
+test("a phone-width tour shows every step, Inbox included", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await hosted(page);
+  await open(page);
+  await replay(page);
+  const card = page.getByRole("dialog");
+  for (const title of ["Inbox", "Home", "Ask your saves", "Save from your phone"]) {
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(card.getByRole("heading", { name: title })).toBeVisible();
+  }
+});

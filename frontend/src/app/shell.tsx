@@ -176,7 +176,7 @@ function Frame() {
             <Home size={20} aria-hidden />
             Home
           </NavLink>
-          <NavLink to="/inbox" className={tabClass}>
+          <NavLink to="/inbox" className={tabClass} data-tour="inbox">
             <Inbox size={20} aria-hidden />
             Inbox
             {count > 0 && (

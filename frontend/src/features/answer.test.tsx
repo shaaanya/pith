@@ -47,8 +47,8 @@ describe("AnswerCard", () => {
 
   it("shows one muted note for adjacent unverified sentences with the same source, none for the matched one", () => {
     show(base);
-    expect(screen.getAllByText(/check (this|these) against/)).toHaveLength(1);
-    expect(screen.getByText("check these against [2]")).toBeInTheDocument();
+    expect(screen.getAllByText(/Verify here/)).toHaveLength(1);
+    expect(document.querySelector(".chk")).toHaveTextContent("Verify here 2");
   });
 
   it("keeps the words of the answer as written", () => {
@@ -64,7 +64,7 @@ describe("AnswerCard", () => {
     });
     const own = [...container.querySelectorAll(".lab, .note, .chk, .link, summary, h3, .cite")].map((e) => e.textContent ?? "");
     expect(own.join(" | ")).not.toMatch(/verified|matched|confidence|score|%|0\.93/i);
-    expect(screen.queryByText(/check (this|these)/)).toBeNull();
+    expect(screen.queryByText(/Verify here/)).toBeNull();
   });
 
   it("opens the full passage under show source and words an AI description as one, not a quote", () => {
@@ -78,7 +78,7 @@ describe("AnswerCard", () => {
   it("renders a response that has none of the new fields", () => {
     show({ question: "q", mode: "answer", retrieved: [], interpretation: "Plain [1].", citations: [1] });
     expect(screen.getByText(/Plain/)).toBeInTheDocument();
-    expect(screen.queryByText(/check this/)).toBeNull();
+    expect(screen.queryByText(/Verify here/)).toBeNull();
   });
 
   it("abstained: shows the server message, closest passages, no cited marks, and Widen only when asked", () => {
