@@ -2,6 +2,9 @@
 import pytest
 from stubs.fake_telegram import FakeTelegram
 
+from pith.domain.display import display_title
+from pith.pipeline import runner
+from pith.worker import Worker
 from pith.adapters.telegram_bot import TelegramChannel, load_token
 from pith.config import ConfigError, load_config
 from pith.domain.models import Candidate
@@ -408,3 +411,18 @@ def test_reminders_setting_must_be_a_boolean(tmp_path):
     (tmp_path / "config.toml").write_text('[channels.telegram]\nreminders = "yes"\n')
     with pytest.raises(ConfigError, match="reminders"):
         load_config(tmp_path / "config.toml")
+
+
+def test_a_finished_save_is_answered_once_with_its_headline(svc, fake):
+    mid = fake.message(CHAT, "Quokkas are small marsupials from Australia. They eat grass on Rottnest Island.")
+    bot = channel(svc, fake)
+    assert bot.poll() == 1
+    assert fake.sent() == []
+    w = Worker(svc.conn, svc.inbox, svc.queue, lambda i: runner.process(svc, i))
+    while w.run_once():
+        pass
+    bot.settle()
+    bot.settle()
+    (title,) = [r[0] for r in svc.conn.execute("SELECT title FROM knowledge_items WHERE kind IN ('note','summary')")]
+    assert fake.sent() == [(CHAT, display_title(title))]
+    assert [(c, m) for c, m, _ in fake.reactions()] == [(CHAT, mid)]

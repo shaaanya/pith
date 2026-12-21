@@ -64,7 +64,7 @@ PROMPT = (
     "'-t flaskapp .', 'colon' -> ':', 'underscore' -> '_', 'slash' -> '/'.\n"
     "- If the speaker corrects an earlier statement ('correction', 'I was wrong', 'not X'), keep "
     "ONLY the corrected value and add a caveat unit saying it was corrected. Never keep both.\n"
-    "- title: a short noun phrase naming the subject, at most 8 words, in the language of the "
+    "- title: a headline of 1 to 5 words saying what this is about, in the language of the "
     "source, plain text without markdown or a final full stop, e.g. 'Payments interview prep'.\n"
     "- context: one short plain phrase naming the subject, starting with the subject itself, e.g. "
     "'Interview prep plan for a Payments engineering role'. Name the speaker only if the source "
