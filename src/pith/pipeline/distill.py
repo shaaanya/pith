@@ -66,23 +66,28 @@ def system_prompt(profile):
 
 _SCAN_CHARS = 256 * 1024  # a reply is never legitimately larger; bounds hostile input
 _MAX_STARTS = 200  # '{' positions tried before giving up
+_SCAN_BUDGET = 4 * _SCAN_CHARS  # characters decoded across all failed starts
 
 
 def _first_object(text: str):
     """The first balanced JSON object embedded in `text` (prose and fences around it ignored).
 
-    Work is bounded: only the first 256 KB are scanned and at most 200 '{' start positions are
-    tried, so hostile output cannot cost quadratic time."""
+    Work is bounded: only the first 256 KB are scanned, at most 200 '{' start positions are
+    tried and failed attempts share one decoding budget, so hostile output stays cheap."""
     decoder = json.JSONDecoder(strict=False)
     text = text[:_SCAN_CHARS]
-    pos = -1
+    pos, spent = -1, 0
     for _ in range(_MAX_STARTS):
         pos = text.find("{", pos + 1)
-        if pos < 0:
+        if pos < 0 or spent >= _SCAN_BUDGET:
             return None
         try:
             obj, _ = decoder.raw_decode(text, pos)
-        except (ValueError, RecursionError):
+        except json.JSONDecodeError as e:
+            spent += e.pos - pos
+            continue
+        except (ValueError, RecursionError):  # no error position: charge the whole tail
+            spent += len(text) - pos
             continue
         if isinstance(obj, dict):
             return obj
