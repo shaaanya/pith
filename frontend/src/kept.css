@@ -266,6 +266,7 @@ section > .lab {
   gap: 0 16px;
 }
 .fold > summary .from {
+  margin-left: auto;
   color: var(--mut);
 }
 .fold > summary small {
