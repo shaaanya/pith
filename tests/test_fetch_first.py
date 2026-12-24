@@ -6,7 +6,9 @@ import pytest
 from stubs.http_fixture_server import FIXTURES, FixtureServer, Route
 
 from pith.pipeline import runner
-from pith.worker import NeedsClarification, Processed
+from pith.pipeline.extractors.base import EXTRACTORS
+from pith.providers.ports import ProviderError
+from pith.worker import Failed, NeedsClarification, Processed
 
 FAKE = str(FIXTURES.parent / "stubs" / "fake_ytdlp.py")
 BODY = "A long enough paragraph about quokkas on Rottnest Island and how they live. " * 8
@@ -55,6 +57,14 @@ def test_a_page_with_no_content_and_no_media_asks_for_a_paste(svc, ytdlp, monkey
     monkeypatch.setenv("FAKE_YTDLP_MODE", "fail")
     done, _ = read(svc, Route((FIXTURES / "login_wall.html").read_bytes()))
     assert isinstance(done, NeedsClarification)
+
+
+def test_a_model_failure_while_reading_a_walled_video_is_retried_not_called_a_wall(svc, monkeypatch):
+    def busy(_ctx):
+        raise ProviderError("m: HTTP 503")
+    monkeypatch.setitem(EXTRACTORS, "video", busy)
+    done, _ = read(svc, Route((FIXTURES / "login_wall.html").read_bytes()))
+    assert isinstance(done, Failed) and "HTTP 503" in done.error
 
 
 def test_a_declared_video_the_reader_cannot_take_keeps_the_page_text(svc, ytdlp, monkeypatch):
